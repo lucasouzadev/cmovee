@@ -1,4 +1,6 @@
-# Bússola
+# Cmovee
+
+Antigo nome de trabalho: Bússola.
 
 Tarefas como missões num mapa de jogo. Uma bússola com cidade 3D aponta para onde cada missão está.
 Veja `PROMPT.md` para o escopo completo e as fases.
