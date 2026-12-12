@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, test, afterEach } from 'vitest';
+import { areaFromTiles, latAt, lonAt, merge, parseTile, tileOf, tilesAround, useTileGetter } from './tiles';
+
+const load = (n: string) => new Uint8Array(readFileSync(new URL(`./tiles-fixtures/${n}`, import.meta.url)));
+const paulista = { z: 14, x: 6068, y: 9295 }, barra = { z: 14, x: 6219, y: 9266 };
+const mid = (t: { z: number; x: number; y: number }) => ({ lat: latAt(t.z, t.y + 0.5), lon: lonAt(t.z, t.x + 0.5) });
+afterEach(() => useTileGetter(null));
+
+describe('blocos de mapa', () => {
+  test('ponto → bloco e de volta', () => {
+    const c = mid(paulista);
+    expect(tileOf(c.lat, c.lon)).toEqual(paulista);
+    expect(tilesAround(c, 100)).toEqual([paulista]);
+    expect(tilesAround({ lat: latAt(14, 9295), lon: lonAt(14, 6068) }, 200).length).toBe(4);   // canto: 4 blocos
+  });
+  test('Paulista: prédios, ruas, caminhos, dentro do raio e com alturas válidas', () => {
+    const p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 550);
+    expect(p.buildings.length).toBeGreaterThan(200);
+    expect(p.roads.length).toBeGreaterThan(50);
+    expect(p.paths.length).toBeGreaterThan(0);
+    for (const b of p.buildings) { expect(b.h).toBeGreaterThanOrEqual(3); expect(b.h).toBeLessThanOrEqual(150); expect(b.ring.length).toBeGreaterThanOrEqual(3); }
+    const far = Math.max(...p.roads.flatMap(r => r.pts.map(q => Math.hypot(q[0], q[1]))));
+    expect(far).toBeLessThan(2500);   // linhas só são mantidas se tocam o raio; nada na casa dos km
+  });
+  test('Barra: lê sem erro e acha água ou verde', () => {
+    const p = parseTile(load('barra-14-6219-9266.mvt'), barra, mid(barra), 1200);
+    expect(p.water.length + p.parks.length + p.rivers.length).toBeGreaterThan(0);
+  });
+  test('juntar: tira repetidos e respeita o limite', () => {
+    const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 550);
+    const a = merge([p, p], c, 0), b = merge([p], c, 0);
+    expect(a.buildings.length).toBe(b.buildings.length);
+    expect(a.buildings.length).toBeLessThanOrEqual(1800);
+    const d = a.buildings.map(x => Math.hypot(...x.ring[0]));
+    expect([...d].sort((x, y) => x - y)).toEqual(d);   // mais perto primeiro
+  });
+  test('areaFromTiles: monta o bairro; sem bloco devolve null', async () => {
+    const c = mid(paulista);
+    useTileGetter(async t => (t.x === paulista.x && t.y === paulista.y ? load('paulista-14-6068-9295.mvt') : null));
+    const a = await areaFromTiles(c, undefined, 300);
+    expect(a?.buildings.length).toBeGreaterThan(0);
+    expect(a?.info).toContain('mapa.ponto.club');
+    useTileGetter(async () => null);
+    expect(await areaFromTiles({ lat: -23.3, lon: -46.1 })).toBeNull();
+  });
+});

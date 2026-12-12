@@ -1,0 +1,622 @@
+<script module lang="ts">
+  export function fadeIn(_: Element) { return { duration: 260, css: (t: number) => `opacity:${t}` }; }
+</script>
+
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import Compass, { type Spot } from './lib/Compass.svelte';
+  import { delta, meters, norm, turnHint, distTo, bearingTo, toMeters, type Fix, type Pos } from './lib/geo';
+  import { startGps, type GpsFix } from './lib/gps';
+  import { loadArea, type Area } from './lib/osm';
+  import { warmAhead } from './lib/tiles';
+  import { loadAvatar, loadDefs, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { startCompass } from './lib/heading';
+  import { sunPosition } from './lib/sun';
+  import { glass, refreshGlass } from './lib/glass/action';
+  import { blendHex, mixHex } from './lib/tint';
+  import Icon from './lib/Icon.svelte';
+  import MissionForm from './lib/MissionForm.svelte';
+  import IconPicker from './lib/IconPicker.svelte';
+  import ColorPicker from './lib/ColorPicker.svelte';
+  import WherePicker from './lib/WherePicker.svelte';
+  import Profile from './lib/Profile.svelte';
+  import MapCard from './lib/MapCard.svelte';
+  import Sheet from './lib/Sheet.svelte';
+  import Notice, { type Note } from './lib/Notice.svelte';
+  import LevelUp from './lib/LevelUp.svelte';
+  import { CHROME, setChrome } from './lib/chrome';
+  import { compassCapable } from './lib/profile';
+  import { levelOf, titleOf, totalXp } from './lib/game';
+  import { BASIC } from './lib/iconsBasic';
+  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { locate, start as origin } from './lib/mock';
+
+  let missions = $state(loadMissions() ?? []);
+  let defs = $state<PlaceDef[]>(loadDefs() ?? []);
+  let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
+  let name = $state(loadName());
+  let avatar = $state(loadAvatar());
+  let now = $state(Date.now());
+  let target = $state(0), heading = $state(0);
+  let me = $state<Pos>(origin);
+  let trail = $state<Pos[]>([origin]);
+
+  // Folhas empilhadas. Cada lugar se edita em sub-folhas curtas (nome, ícone, cor, onde fica), em vez de um formulário gigante.
+  // target null = o rascunho do lugar novo; senão, o id do lugar salvo.
+  type Panel =
+    | { k: 'missions'; place: string } | { k: 'places' } | { k: 'place'; id: string } | { k: 'placeNew' }
+    | { k: 'pName' | 'pIcon' | 'pColor' | 'pWhere'; target: string | null }
+    | { k: 'edit'; mission: Mission | null; preset: string };
+  let stack = $state<Panel[]>([]);
+  const top = $derived(stack.at(-1));
+  let dir = $state(1);   // 1 = entrando numa sub-folha, -1 = voltando (o conteúdo desliza para o lado certo)
+  const push = (p: Panel) => { dir = 1; stack = [...stack, p]; };
+  const pop = () => { dir = -1; stack = stack.slice(0, -1); };
+  const closeAll = () => (stack = []);
+  let openId = $state<string | null>(null);
+  const wideQ = matchMedia('(min-width: 820px)');
+  let wide = $state(wideQ.matches);
+  let mapFrom = $state<DOMRect | null>(null), mapOpen = $state(false);
+
+  type Draft = { name: string; iconName: string; icon: string; color: string; address?: string; at?: Fix };
+  const blank = (): Draft => { const b = BASIC[BASIC.length - 1]; return { name: '', iconName: b.icon, icon: b.path, color: '#b98cff' }; };
+  let draft = $state<Draft>(blank());
+
+  // Avisos e celebrações.
+  let note = $state<Note | null>(null);
+  let levelUp = $state<number | null>(null);
+  let pop_ = $state<{ id: string; n: number } | null>(null);   // ícone que acabou de ganhar missão: cai na borda da bússola
+  let pulse = $state(0);                                       // onda saindo da seta ao chegar
+  let flyXp = $state<{ n: number; xp: number } | null>(null);  // "+25" voando até o anel do perfil
+  let ringBump = $state(0);
+
+  let gps = $state<'ask' | 'wait' | 'on' | 'denied' | 'unavailable'>('ask');
+  let fix = $state<GpsFix | null>(null);
+  let anchor = $state<Fix | null>(null);
+  let stored = $state<Record<string, Fix>>(loadPlaces());
+  let area = $state<Area | null>(null);
+  let areaMsg = $state('');
+  let areaBusy = false, areaRetry = 0;
+  let areaErr = $state(false);
+  let stopGps: (() => void) | undefined;
+  let sensor = $state<'off' | 'on' | 'missing' | 'denied'>('off');
+  let stop: (() => void) | undefined;
+
+  const known = $derived(anchor ? defs.filter(d => stored[d.id]).map(d => ({ id: d.id, name: d.name, icon: d.icon, color: d.color, ...toMeters(stored[d.id], anchor!) })) : []);
+  const places = $derived(locate(known, me));
+  const world = $derived<World>({ missions, places, now: new Date(now) });
+  const open = $derived(missions.filter(m => m.status !== 'done').sort((a, b) => b.priority - a.priority || a.due - b.due));
+  const active = $derived(open.find(m => m.status === 'active'));
+  // Todo lugar salvo aparece na bússola. Sem missão, fica apagado e sem arco.
+  const spots = $derived.by<Spot[]>(() =>
+    places.map(place => {
+      const list = open.filter(m => m.placeId === place.id);
+      return { place, missions: list, locked: list.length > 0 && list.every(m => locked(m, world)) };
+    }));
+  const def = (id: string | null) => defs.find(d => d.id === id);
+  const located = (id: string) => places.find(p => p.id === id);
+  const placeOf = (m: Mission) => located(m.placeId ?? '');
+  const listPlace = $derived(top?.k === 'missions' ? top.place : null);
+  const here = $derived(located(listPlace ?? ''));
+  const shown = $derived(listPlace === 'all' ? open : open.filter(m => m.placeId === listPlace));
+  const goal = $derived(active && placeOf(active));
+  // O vidro da interface toma o tom dos pins: a pílula, o do lugar que você segue (ou o da missão mais urgente);
+  // os botões, a mistura de todos os pins com missão. Escurecido, para continuar sendo vidro e não um botão colorido.
+  const urgent = (s: Spot) => Math.min(...s.missions.map(m => m.due));
+  const guideColor = $derived(goal?.color ?? spots.filter(s => s.missions.length && !s.locked && s.place.distance > HERE).sort((a, b) => urgent(a) - urgent(b))[0]?.place.color ?? null);
+  const pinMix = $derived(blendHex(spots.filter(s => s.missions.length).map(s => s.place.color)));
+  const glassTone = (c: string | null) => (c ? { tintColor: mixHex(c, '#000000', 0.58) } : undefined);
+  const turn = $derived(goal ? delta(heading, goal.bearing) : 0);
+  const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? ['Arraste o', 'disco'] : ['Toque e gire', 'o celular']);
+  const arrived = $derived(!!goal && goal.distance <= ARRIVED);
+  const label = $derived(
+    active ? (goal ? (arrived ? `Você chegou · ${goal.name}` : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
+    : open.length ? `${open.length} ${open.length > 1 ? 'missões' : 'missão'}` : 'Criar missão');
+  const xp = $derived(totalXp(missions));
+  const lv = $derived(levelOf(xp));
+  const status = $derived({
+    ask: 'Localização ainda não permitida', wait: 'Procurando sinal de GPS…',
+    on: [fix ? `Precisão de ${Math.round(fix.acc)} m` : '', areaMsg || (area ? `bairro com ${area.buildings.length} prédios e ${area.roads.length + (area.paths?.length ?? 0)} ruas e caminhos` : '')].filter(Boolean).join(' · '),
+    denied: 'Localização negada nos ajustes do navegador', unavailable: 'Sem sinal de GPS agora',
+  }[gps]);
+  const dot = $derived(gps === 'denied' || gps === 'unavailable' || areaErr ? 'bad' : gps === 'on' && area ? 'ok' : 'wait');
+  const initials = $derived(name.match(/\p{L}+/gu)?.slice(0, 2).map(w => w[0].toUpperCase()).join('') ?? '');
+  const RING = 2 * Math.PI * 22;
+  // Lugar que uma sub-folha está editando (rascunho ou salvo), com os mesmos campos.
+  const editing = $derived.by<Draft | null>(() => {
+    if (!top || !('target' in top)) return null;
+    if (top.target === null) return draft;
+    const d = def(top.target);
+    return d ? { name: d.name, iconName: d.iconName, icon: d.icon, color: d.color, address: d.address } : null;
+  });
+
+  $effect(() => saveMissions($state.snapshot(missions)));
+  $effect(() => saveDefs($state.snapshot(defs)));
+  $effect(() => saveName(name));
+  $effect(() => saveAvatar(avatar));
+  // Folha, mapa ou nível abrindo/fechando: depois da animação o vidro refaz a foto do que está atrás dele.
+  $effect(() => {
+    void stack.length; void top?.k; void mapOpen; void levelUp; void view;
+    const t = [setTimeout(refreshGlass, 80), setTimeout(refreshGlass, 650)];
+    return () => t.forEach(clearTimeout);
+  });
+  $effect(() => setChrome(mapOpen || levelUp || (top && !wide && view === 'bussola') ? CHROME.dimmed : CHROME.base));
+  $effect(() => { if (top?.k === 'missions' && !shown.length) pop(); });
+
+  onMount(() => {
+    const onWide = () => (wide = wideQ.matches);
+    wideQ.addEventListener('change', onWide);
+    const t = setInterval(() => (now = Date.now()), 1000);
+    navigator.permissions?.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') useGps(); }).catch(() => {});
+    return () => { clearInterval(t); stop?.(); stopGps?.(); wideQ.removeEventListener('change', onWide); };
+  });
+
+  // Chegada com folga: avisa ao entrar em 80 m e só "desarma" depois de sair de 130 m.
+  // Antes, o GPS oscilando na borda repetia o aviso a cada poucos segundos.
+  let armed = true, arrivedFor: string | null = null;
+  $effect(() => {
+    if (!active || !goal) { armed = true; arrivedFor = null; return; }
+    if (arrivedFor !== active.id) { armed = true; arrivedFor = active.id; }
+    if (armed && goal.distance <= ARRIVED) {
+      armed = false;
+      navigator.vibrate?.([40, 60, 40]);
+      pulse++;
+      say({ title: `Você chegou: ${goal.name}`, body: `Conclua “${active.title}” quando terminar.`, icon: goal.icon, color: goal.color });
+    } else if (!armed && goal.distance > 130) armed = true;
+  });
+  let wasAligned = false;
+  $effect(() => {
+    const ok = !!goal && Math.abs(turn) <= 8;
+    if (ok && !wasAligned) navigator.vibrate?.(30);
+    wasAligned = ok;
+  });
+
+  async function useSensor() {
+    if (sensor === 'on') return;
+    try { stop = await startCompass(deg => (target = deg)); sensor = 'on'; }
+    catch (e) { sensor = (e as Error).message === 'no-sensor' ? 'missing' : 'denied'; }
+  }
+  function manual() { stop?.(); stop = undefined; if (sensor === 'on') sensor = 'off'; }
+
+  async function ensureArea(f: GpsFix) {
+    if (f.acc > 120) { areaMsg = 'esperando o GPS ficar mais preciso'; return; }
+    const off = area ? distTo(toMeters(f, area.center), { x: 0, y: 0 }) : Infinity;
+    if (off < 250) return;
+    if (off > (area?.radius ?? 300) + 30) area = null;   // passou do dado que tinha: some em vez de mostrar o bairro errado
+    if (areaBusy || Date.now() < areaRetry) return;
+    areaBusy = true; areaMsg = 'carregando o bairro';
+    try { area = await loadArea(f); areaMsg = ''; areaErr = false; }
+    catch { areaErr = true; areaMsg = 'mapa do bairro indisponível; tento de novo em 30 s'; areaRetry = Date.now() + 30000; }
+    finally { areaBusy = false; }
+    if (fix) ensureArea(fix);
+  }
+  // Sol de verdade (hora + lugar): a luz da bússola cai do lado dele.
+  const sun = $derived(sunPosition(fix?.lat ?? -23.55, fix?.lon ?? -46.63, new Date(now)).azimuth);
+  const areaPos = $derived<Pos>(area && fix ? toMeters(fix, area.center) : { x: 0, y: 0 });
+
+  function onFix(f: GpsFix) {
+    ensureArea(f);
+    fix = f; gps = 'on';
+    anchor ??= { lat: f.lat, lon: f.lon };
+    me = toMeters(f, anchor);
+    if (distTo(me, trail[trail.length - 1]) >= 8) {
+      const last = trail[trail.length - 1];
+      // Rumo do movimento (GPS, não a bússola): adianta o bloco para onde a pessoa está indo.
+      if (last && trail.length > 1) warmAhead(f, bearingTo(last, me));
+      trail = [...trail.slice(-199), me];
+    }
+  }
+  function useGps() {
+    if (stopGps) return;
+    gps = 'wait';
+    stopGps = startGps(onFix, e => { gps = e; if (e === 'denied') { stopGps?.(); stopGps = undefined; } });
+  }
+
+  let noteTimer: ReturnType<typeof setTimeout>;
+  function say(n: Omit<Note, 'id'>, ms = 4200) {
+    clearTimeout(noteTimer);
+    note = { ...n, id: Date.now() };
+    noteTimer = setTimeout(() => (note = null), n.undo ? 6000 : ms);
+  }
+
+  function saveMission(m: Mission) {
+    const i = missions.findIndex(x => x.id === m.id);
+    if (i < 0) missions.push(m); else missions[i] = m;
+    pop();
+    const p = def(m.placeId);
+    if (i < 0) {
+      if (m.placeId) pop_ = { id: m.placeId, n: (pop_?.n ?? 0) + 1 };
+      navigator.vibrate?.(20);
+      say({ title: 'Missão criada', body: `${m.title}${p ? ` · ${p.name}` : ''} · vale ${PRIORITIES[m.priority - 1].xp} XP`, icon: p?.icon, color: p?.color });
+    } else say({ title: 'Missão salva', body: m.title, icon: p?.icon, color: p?.color });
+  }
+  function deleteMission(m: Mission) {
+    const i = missions.findIndex(x => x.id === m.id);
+    if (i < 0) return;
+    const [gone] = missions.splice(i, 1);
+    missions.forEach(x => (x.conditions = x.conditions.filter(c => !(c.kind === 'after' && c.missionId === gone.id))));
+    closeAll();
+    say({ title: 'Missão apagada', body: gone.title, undo: () => { missions.splice(Math.min(i, missions.length), 0, gone); note = null; } });
+  }
+  // Mudança vinda de uma sub-folha: vai para o rascunho ou direto para o lugar salvo.
+  function patch(target: string | null, p: Partial<Draft>) {
+    if (target === null) { Object.assign(draft, p); return; }
+    const { at, ...rest } = p;
+    defs = defs.map(d => (d.id === target ? { ...d, ...rest } : d));
+    if (at) { stored = { ...stored, [target]: at }; savePlaces(stored); }
+  }
+  function saveDraft() {
+    if (!draft.at) return;
+    const id = uid();
+    const fallback = draft.address?.split(',')[0].trim() || BASIC.find(b => b.icon === draft.iconName)?.label || 'Novo lugar';
+    defs.push({ id, name: draft.name.trim() || fallback, iconName: draft.iconName, icon: draft.icon, color: draft.color, ...(draft.address ? { address: draft.address } : {}) });
+    stored = { ...stored, [id]: draft.at }; savePlaces(stored);
+    pop_ = { id, n: (pop_?.n ?? 0) + 1 };
+    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }];
+    say({ title: 'Lugar salvo', body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
+  }
+  const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
+  function removePlace(id: string) {
+    const before = $state.snapshot({ defs, stored });
+    defs = defs.filter(d => d.id !== id);
+    const next = { ...stored }; delete next[id]; stored = next; savePlaces(next);
+    pop();
+    say({ title: 'Lugar removido', body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); note = null; } });
+  }
+  function start(m: Mission) {
+    missions.forEach(x => { if (x.status === 'active') x.status = 'open'; });
+    m.status = 'active';
+    closeAll();
+  }
+  async function complete(m: Mission) {
+    const before = m.status, level = lv.level;
+    const shut = new Set(open.filter(x => locked(x, world)).map(x => x.id));
+    const at = Date.now();
+    m.status = 'done'; m.doneAt = at; m.xp = xpFor(m, at);
+    const gain = m.xp;
+    const freed = open.find(x => shut.has(x.id) && !locked(x, world));
+    const up = levelOf(totalXp(missions)).level;
+    const p = def(m.placeId);
+    navigator.vibrate?.([20, 40, 20]);
+    const undo = () => { m.status = before; delete m.doneAt; delete m.xp; note = null; };
+    say({ title: 'Missão concluída', body: freed ? `${m.title} · liberou “${freed.title}”` : m.title, xp: gain, icon: p?.icon, color: p?.color, undo });
+    // O XP voa até o anel do perfil; quando chega, o anel pulsa e enche.
+    await tick();
+    flyXp = { n: (flyXp?.n ?? 0) + 1, xp: gain };
+    setTimeout(() => { ringBump++; if (up > level) setTimeout(() => (levelUp = up), 350); }, 900);
+  }
+  function pill() {
+    if (open.length) { openId = active?.id ?? open[0]?.id ?? null; dir = 1; stack = [{ k: 'missions', place: 'all' }]; }
+    else { dir = 1; stack = [{ k: 'edit', mission: null, preset: '' }]; }
+  }
+  function pick(id: string) {
+    const list = open.filter(m => m.placeId === id);
+    dir = 1;
+    if (!list.length) { stack = [{ k: 'place', id }]; return; }
+    openId = (list.find(m => m.status === 'active') ?? list.find(m => !locked(m, world)) ?? list[0])?.id ?? null;
+    stack = [{ k: 'missions', place: id }];
+  }
+  function expand() {
+    mapFrom = document.querySelector('.disc')?.getBoundingClientRect() ?? null;
+    closeAll(); mapOpen = true;
+  }
+  const go = (v: 'bussola' | 'perfil') => { view = v; stack = []; saveView(v); };
+
+  // Voo do XP: do aviso (topo) até o botão do perfil (canto), em arco.
+  function fly(node: HTMLElement) {
+    const to = document.querySelector('.me-btn')?.getBoundingClientRect();
+    const from = document.querySelector('.notice')?.getBoundingClientRect();
+    if (!to || !from) return;
+    const x0 = from.left + 64, y0 = from.top + from.height / 2, x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
+    node.animate([
+      { transform: `translate(${x0}px, ${y0}px) scale(.6)`, opacity: 0 },
+      { transform: `translate(${(x0 + x1) / 2}px, ${y0 + 90}px) scale(1.15)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${x1}px, ${y1}px) scale(.3)`, opacity: 0.2 },
+    ], { duration: 900, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
+  }
+
+  // Conteúdo da folha desliza ao entrar/voltar de sub-folha, curto e suave.
+  function shift(_: Element, o: { d: number; out?: boolean }) {
+    return { duration: 240, easing: (t: number) => 1 - Math.pow(1 - t, 3), css: (t: number) => `transform: translateX(${(1 - t) * 28 * (o.out ? -o.d : o.d)}px); opacity:${t}` };
+  }
+
+  const head = $derived.by(() => {
+    if (!top) return { title: '' };
+    switch (top.k) {
+      case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? 'Missões', sub: here ? meters(here.distance) : `${shown.length}` };
+      case 'places': return { title: 'Lugares', sub: defs.length ? `${defs.length}` : undefined };
+      case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? 'Lugar', sub: p ? meters(p.distance) : undefined }; }
+      case 'placeNew': return { title: 'Novo lugar' };
+      case 'pName': return { title: 'Nome' };
+      case 'pIcon': return { title: 'Ícone' };
+      case 'pColor': return { title: 'Cor' };
+      case 'pWhere': return { title: 'Onde fica' };
+      case 'edit': return { title: top.mission ? 'Editar missão' : 'Nova missão' };
+    }
+  });
+</script>
+
+<svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
+
+{#if view === 'perfil'}
+  <Profile {missions} places={defs} {now} {name} {avatar} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+{:else}
+<main class:aside={wide && !!top} class:under={mapOpen}>
+  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
+    {#key ringBump}
+      <svg class="ring" viewBox="0 0 48 48" aria-hidden="true" class:bump={ringBump > 0}><circle cx="24" cy="24" r="22" class="track" /><circle cx="24" cy="24" r="22" class="fill" style="stroke-dasharray:{RING};stroke-dashoffset:{RING * (1 - lv.progress)}" /></svg>
+    {/key}
+    {#if avatar}<img src={avatar} alt="" />{:else if initials}<span>{initials}</span>{:else}<span class="anon"><Icon name="footprints" /></span>{/if}
+    <b>{lv.level}</b>
+  </button>
+  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
+    <Icon name="map-pin" />
+    <i class={dot}></i>
+  </button>
+
+  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} {trail} route={goal ?? null} pop={pop_} {pulse} {sun}
+    onturn={d => (target = norm(d))} ondrag={manual} ontap={useSensor} onpick={s => pick(s.place.id)} onexpand={expand} />
+
+  {#if gps === 'ask' || gps === 'denied'}
+    <div class="invite" role="dialog" aria-label="Permitir localização">
+      <i><Icon name="navigation-arrow" /></i>
+      <h2>{gps === 'denied' ? 'A localização está bloqueada' : 'A bússola aponta para os seus lugares'}</h2>
+      <p>{gps === 'denied' ? 'Libere a localização deste site nos ajustes do navegador e tente de novo.' : 'Para isso ela precisa saber onde você está. A posição e os lugares ficam só neste aparelho.'}</p>
+      <button class="btn primary" style="--c:var(--home)" onclick={() => { stopGps = undefined; useGps(); }}>{gps === 'denied' ? 'Tentar de novo' : 'Permitir localização'}</button>
+    </div>
+  {:else}
+    <!-- Pílula principal: maior e mais baixa, no espaço vazio entre a bússola e a borda. -->
+    <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor) }} onclick={pill}>
+      {#if goal}<i><Icon d={goal.icon} /></i>{:else if !open.length}<i class="plus"><Icon name="plus" /></i>{/if}
+      {#key label}<span>{label}</span>{/key}
+    </button>
+  {/if}
+  {#if area}<p class="osm">© OpenStreetMap</p>{/if}
+</main>
+{/if}
+
+{#if top}
+  {#if !wide}<button class="scrim" onclick={closeAll} aria-label="Fechar" tabindex="-1" transition:fadeIn></button>{/if}
+  <Sheet {wide} title={head.title} sub={head.sub} depth={stack.length} tall={top.k === 'pIcon'} back={stack.length > 1 ? pop : undefined} onclose={closeAll}>
+    {#snippet action()}
+      {#if top?.k === 'missions'}
+        <button class="add" onclick={() => newMission(listPlace === 'all' ? '' : listPlace ?? '')} aria-label="Nova missão">Nova</button>
+      {:else if top?.k === 'places'}
+        <button class="add" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }} aria-label="Novo lugar">Novo</button>
+      {/if}
+    {/snippet}
+
+    {#key stack.length + (top?.k ?? '')}
+    <div class="pane" in:shift={{ d: dir }}>
+    {#if top.k === 'missions'}
+      <div class="group">
+        {#each shown as m (m.id)}
+          {@const off = locked(m, world)}
+          {@const d = def(m.placeId)}
+          {@const isOpen = openId === m.id}
+          {@const late = m.due < now}
+          <div class="mission" class:isOpen style="--c:{d?.color ?? 'var(--none)'}">
+            <button class="row" onclick={() => (openId = isOpen ? null : m.id)} aria-expanded={isOpen}>
+              <i class:off>{#if off}<Icon name="lock-simple" />{:else}<Icon d={d?.icon} />{/if}</i>
+              <span><b>{m.title}</b><small>{m.status === 'active' ? 'Seguindo · ' : ''}{listPlace === 'all' ? `${d?.name ?? 'Sem lugar'} · ` : ''}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em></small></span>
+              <span class="end" class:late>{timeLeft(m.due, now)}</span>
+            </button>
+            {#if isOpen}
+              <div class="more">
+                {#if m.notes}<p class="notes">{m.notes}</p>{/if}
+                {#each m.conditions as c}
+                  <p class="cond" class:ok={met(c, world)}>{met(c, world) ? '✓' : '✕'} {describe(c, world)}</p>
+                {/each}
+                {#if off}<p class="cond">Ainda bloqueada.</p>{/if}
+                <div class="acts tiles">
+                  {#if !off}
+                    <button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? 'Parar' : 'Seguir'}</button>
+                    <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />Concluir +{xpFor(m, now)}</button>
+                  {/if}
+                  <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label="Editar {m.title}"><Icon name="pencil-simple" />Editar</button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+
+    {:else if top.k === 'places'}
+      <p class="status"><i class="d {dot}"></i>{status}</p>
+      {#if defs.length}
+        <div class="group">
+          {#each defs as d (d.id)}
+            {@const p = located(d.id)}
+            {@const n = open.filter(m => m.placeId === d.id).length}
+            <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'place', id: d.id })}>
+              <i><Icon d={d.icon} /></i>
+              <span><b>{d.name}</b><small>{n ? `${n} ${n > 1 ? 'missões' : 'missão'}` : 'Sem missões'}{p ? ` · ${meters(p.distance)}` : ''}</small></span>
+              <span class="end"><span class="chev"></span></span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <div class="empty">
+          <i><Icon name="map-pin" /></i>
+          <p>Salve os lugares das suas missões: casa, trabalho, a padaria da esquina.</p>
+          <button class="btn primary" style="--c:var(--home)" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }}>Salvar primeiro lugar</button>
+        </div>
+      {/if}
+
+    {:else if top.k === 'place'}
+      {@const d = def(top.id)}
+      {@const count = open.filter(m => m.placeId === top.id).length}
+      {#if d}
+        <div class="hero" style="--c:{d.color}">
+          <i><Icon d={d.icon} /></i>
+          <p>{d.address ?? (stored[d.id] ? 'Posição salva neste aparelho' : 'Ainda sem posição')}</p>
+        </div>
+        <button class="btn primary full" style="--c:{d.color}" onclick={() => newMission(d.id)}>Criar missão aqui</button>
+        {#if count}
+          <div class="group gap">
+            <button class="row" onclick={() => pick(d.id)}><i><Icon name="calendar-check" /></i><span><b>Missões aqui</b></span><span class="end">{count}<span class="chev"></span></span></button>
+          </div>
+        {/if}
+        <span class="glabel">Personalizar</span>
+        <div class="group">
+          <button class="row" onclick={() => push({ k: 'pName', target: d.id })}><i><Icon name="text-aa" /></i><span><b>Nome</b></span><span class="end"><span class="val">{d.name}</span><span class="chev"></span></span></button>
+          <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'pIcon', target: d.id })}><i><Icon d={d.icon} /></i><span><b>Ícone</b></span><span class="end"><span class="chev"></span></span></button>
+          <button class="row" onclick={() => push({ k: 'pColor', target: d.id })}><i class="sw" style="--s:{d.color}"></i><span><b>Cor</b></span><span class="end"><span class="chev"></span></span></button>
+          <button class="row" onclick={() => push({ k: 'pWhere', target: d.id })}><i><Icon name="map-pin" /></i><span><b>Onde fica</b><small>{d.address ?? 'Posição salva'}</small></span><span class="end"><span class="chev"></span></span></button>
+        </div>
+        <div class="group gap">
+          <button class="row danger" style="--c:#ff6b6b" onclick={() => removePlace(d.id)}><i><Icon name="trash" /></i><span><b>Remover lugar</b></span><span class="end"></span></button>
+        </div>
+      {/if}
+
+    {:else if top.k === 'placeNew'}
+      <div class="who" style="--c:{draft.color}">
+        <button class="tile" onclick={() => push({ k: 'pIcon', target: null })} aria-label="Trocar ícone"><Icon d={draft.icon} /></button>
+        <input class="field big" bind:value={draft.name} placeholder="Nome do lugar" maxlength="40" aria-label="Nome do lugar" />
+      </div>
+      <div class="group gap">
+        <button class="row" style="--c:{draft.color}" onclick={() => push({ k: 'pIcon', target: null })}><i><Icon d={draft.icon} /></i><span><b>Ícone</b></span><span class="end"><span class="chev"></span></span></button>
+        <button class="row" onclick={() => push({ k: 'pColor', target: null })}><i class="sw" style="--s:{draft.color}"></i><span><b>Cor</b></span><span class="end"><span class="chev"></span></span></button>
+        <button class="row" class:need={!draft.at} onclick={() => push({ k: 'pWhere', target: null })}>
+          <i><Icon name="map-pin" /></i><span><b>Onde fica</b><small>{draft.address ?? (draft.at ? 'Onde você estava' : 'Obrigatório')}</small></span><span class="end"><span class="chev"></span></span>
+        </button>
+      </div>
+
+    {:else if top.k === 'pName' && editing}
+      {@const t = top.target}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="field big" value={editing.name} oninput={e => patch(t, { name: e.currentTarget.value })} onkeydown={e => e.key === 'Enter' && pop()} maxlength="40" aria-label="Nome" autofocus />
+
+    {:else if top.k === 'pIcon' && editing}
+      {@const t = top.target}
+      <IconPicker current={editing.iconName} color={editing.color} onpick={(n, d, c) => { patch(t, { iconName: n, icon: d, ...(c && t === null && !draft.name ? { color: c } : {}) }); pop(); }} />
+
+    {:else if top.k === 'pColor' && editing}
+      {@const t = top.target}
+      <ColorPicker current={editing.color} onpick={c => { patch(t, { color: c }); pop(); }} />
+
+    {:else if top.k === 'pWhere' && editing}
+      {@const t = top.target}
+      <WherePicker {fix} onpick={(h, isHere) => { patch(t, { at: { lat: h.lat, lon: h.lon }, address: isHere ? undefined : h.label }); pop(); }} />
+
+    {:else if top.k === 'edit'}
+      <MissionForm mission={top.mission} preset={top.preset} {missions} places={defs} onsave={saveMission} />
+    {/if}
+    </div>
+    {/key}
+
+    {#snippet footer()}
+      {#if top?.k === 'placeNew'}
+        <button class="btn primary full" style="--c:{draft.color}" disabled={!draft.at} onclick={saveDraft}>{draft.at ? 'Salvar lugar' : 'Escolha onde fica'}</button>
+      {:else if top?.k === 'pName'}
+        <button class="btn full" onclick={pop}>Pronto</button>
+      {:else if top?.k === 'edit'}
+        {@const m = top.mission}
+        <div class="btns">
+          {#if m}<button class="btn danger" onclick={() => deleteMission(m)}>Apagar</button>{/if}
+          <button type="submit" form="mf" class="btn primary" style="--c:var(--home)">{m ? 'Salvar' : 'Criar missão'}</button>
+        </div>
+      {/if}
+    {/snippet}
+  </Sheet>
+{/if}
+
+{#if mapOpen}
+  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
+    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} />
+{/if}
+
+{#if note}
+  {#key note.id}<Notice {note} onclose={() => (note = null)} />{/key}
+{/if}
+{#if flyXp}
+  {#key flyXp.n}<b class="xpfly" use:fly aria-hidden="true">+{flyXp.xp}</b>{/key}
+{/if}
+{#if levelUp}
+  <LevelUp level={levelUp} onclose={() => (levelUp = null)} />
+{/if}
+
+
+<style>
+  main { height: 100svh; display: grid; place-items: center; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: padding-right .3s cubic-bezier(.2,.8,.2,1); }
+  main.aside { padding-right: 416px; }
+  main.under .me-btn, main.under .places-btn { visibility: hidden; }
+  .me-btn, .places-btn { position: fixed; z-index: 1; top: calc(12px + env(safe-area-inset-top)); width: 52px; height: 52px; }
+  .me-btn { left: calc(14px + env(safe-area-inset-left)); }
+  .places-btn { right: calc(14px + env(safe-area-inset-right)); }
+  /* Tamanho do ícone aqui (estilo da tela): o do componente Icon ganharia do CSS global. */
+  .places-btn :global(svg), .acts :global(svg) { width: 22px; height: 22px; }
+  .places-btn i { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2.5px #161616; }
+  /* O anel ocupa o botão inteiro (o .round global encolhia todo svg para 22 px e o anel saía do círculo). */
+  .me-btn svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .me-btn svg.ring.bump { animation: bump .7s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bump { 40% { transform: rotate(-90deg) scale(1.12); } }
+  .me-btn circle { fill: none; stroke-width: 2.5; }
+  .me-btn .track { stroke: transparent; }
+  .me-btn .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
+  .me-btn img, .me-btn span { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+  .me-btn span { display: grid; place-items: center; background: #262626; font-size: 15px; font-weight: 600; color: #e8e8e8; }
+  .me-btn .anon { padding: 10px; color: #8a8a8a; background: none; }
+  .me-btn .anon :global(svg) { width: 100%; height: 100%; }
+  .me-btn b { position: absolute; right: -4px; bottom: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--home); color: #111; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 3px var(--bg); }
+  i.ok { background: var(--bar); }
+  i.wait { background: #c9a227; animation: blink 1.4s infinite; }
+  i.bad { background: #ff5a5a; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: #3a3a3a; pointer-events: none; }
+
+  /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */
+  .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
+    background: #161616; color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
+  .pill:active { transform: scale(.96); }
+  .pill span { overflow: hidden; text-overflow: ellipsis; animation: swap .35s cubic-bezier(.2,.8,.2,1); }
+  @keyframes swap { from { opacity: 0; transform: translateY(5px); } }
+  .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c); }
+  .pill .plus { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--home); color: #111; }
+  .pill.goal { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
+  .pill.arrived { animation: glow 1.6s ease-in-out 3; }
+  @keyframes glow { 50% { box-shadow: inset 0 0 0 1.5px var(--c); transform: scale(1.03); } }
+
+  .invite { position: fixed; z-index: 2; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom) * .3); max-width: 560px; margin: 0 auto; padding: 26px 20px 18px; border-radius: 30px;
+    background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); animation: up .45s cubic-bezier(.2,.9,.3,1.05); }
+  @keyframes up { from { transform: translateY(110%); } }
+  .invite i { display: block; width: 28px; height: 28px; margin-bottom: 14px; color: var(--home); }
+  .invite h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
+  .invite p { margin: 8px 0 20px; font-size: 15px; font-weight: 400; color: var(--dim); }
+  .invite .btn { width: 100%; }
+
+  .pane { will-change: transform; }
+  .mission { position: relative; border-radius: 14px; transition: background .25s; }
+  .mission.isOpen { background: var(--fill); }
+  .mission.isOpen .row:active { background: none; }
+  .row i.off { opacity: .45; }
+  .row em { font-style: normal; }
+  .row em[data-p='3'] { color: #ff7a6b; } .row em[data-p='2'] { color: #d9b54a; }
+  .more { padding: 0 10px 10px 50px; display: flex; flex-direction: column; gap: 4px; animation: open .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
+  .notes { font-size: 15px; font-weight: 400; color: #bdbdbd; margin-bottom: 4px; }
+  .cond { font-size: 14px; font-weight: 400; color: var(--dim); }
+  .cond.ok { color: #c9c9c9; }
+  .acts { margin: 10px 0 0 -40px; }
+
+  .status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 400; color: var(--dim); }
+  .status .d { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+  .empty { padding: 12px 0 4px; }
+  .empty > i { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--dim); }
+  .empty p { color: var(--dim); font-weight: 400; font-size: 15px; margin-bottom: 18px; }
+  .empty .btn { width: 100%; }
+  /* Topo do lugar: ícone solto na cor do lugar, endereço embaixo. Sem caixa, sem brilho. */
+  .hero { display: flex; align-items: center; gap: 14px; padding: 2px 0 18px; }
+  .hero i { flex: none; width: 34px; height: 34px; color: var(--c); }
+  .hero p { font-size: 14px; font-weight: 400; color: var(--dim); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gap { margin-top: 10px; }
+  .val { max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sw { width: 20px !important; height: 20px !important; border-radius: 50%; background: var(--s); }
+  .row.need small { color: #d9b54a; }
+  .who { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+  .tile { flex: none; width: 50px; height: 50px; padding: 12px; border-radius: 14px; color: var(--c); background: var(--fill); }
+  .big { font-size: 19px; font-weight: 600; min-height: 50px; }
+  .full { width: 100%; }
+
+  .xpfly { position: fixed; z-index: 12; left: 0; top: 0; margin: -14px 0 0 -24px; padding: 4px 10px; border-radius: 14px; background: var(--home); color: #111; font-size: 15px; font-weight: 700; pointer-events: none; }
+</style>

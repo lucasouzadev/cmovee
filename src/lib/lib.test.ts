@@ -1,0 +1,307 @@
+import { describe as suite, expect, test, vi } from 'vitest';
+import { bearingTo, delta, distTo, follow, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
+import { readHeading } from './heading';
+import { parseNominatim } from './geocode';
+import { buildArea } from './areaMesh';
+import { loadArea, parseOverpass, query } from './osm';
+import { dayLabel, journal, summary } from './profile';
+import { loadDefs, loadMissions, saveMissions } from './store';
+import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
+import { badges, levelOf, streak, titleOf, week } from './game';
+import { locate, start } from './mock';
+import { missions, places } from './fixtures';
+
+const world = (): World => ({ missions: missions(0), places: locate(places, start), now: new Date(2026, 11, 10, 15) });
+
+suite('giro', () => {
+  test('cruza o norte pelo caminho curto', () => {
+    expect(delta(350, 10)).toBe(20);
+    expect(delta(10, 350)).toBe(-20);
+    let h = 350;
+    for (let i = 0; i < 120; i++) h = follow(h, 10, 1 / 60, 0.12);
+    expect(norm(h)).toBeCloseTo(10, 1);
+    expect(h).toBeGreaterThan(350);
+  });
+  test('sensor tremendo de ±3° (6° no total) oscila menos de 2°', () => {
+    let h = 90, seed = 1;
+    const seen: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      seed = (seed * 16807) % 2147483647;
+      h = follow(h, 90 + ((seed / 2147483647) * 6 - 3), 1 / 60, SMOOTH);
+      if (i > 60) seen.push(h);
+    }
+    expect(Math.max(...seen.map((v, i) => Math.abs(v - (seen[i - 1] ?? v))))).toBeLessThan(0.35);
+    expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(2);
+  });
+  test('texto da direção', () => {
+    expect(turnHint(5)).toBe('Em frente');
+    expect(turnHint(40)).toBe('40° à direita');
+    expect(turnHint(-40)).toBe('40° à esquerda');
+  });
+});
+
+suite('sensor', () => {
+  test('iOS e Android', () => {
+    expect(readHeading({ webkitCompassHeading: 90 } as never, 0)).toBe(90);
+    expect(readHeading({ absolute: true, alpha: 270 } as never, 0)).toBe(90);
+    expect(readHeading({ absolute: false, alpha: 270 } as never, 0)).toBeNull();
+  });
+});
+
+suite('missões', () => {
+  test('trava até concluir a anterior', () => {
+    const w = world(), dinner = w.missions.find(m => m.id === 'm2')!;
+    expect(locked(dinner, w)).toBe(true);
+    w.missions.find(m => m.id === 'm1')!.status = 'done';
+    expect(locked(dinner, w)).toBe(false);
+  });
+  test('horário que vira a noite, dia e local', () => {
+    const w = world();
+    expect(met({ kind: 'hours', from: 22, to: 6 }, w)).toBe(false);
+    expect(met({ kind: 'hours', from: 14, to: 18 }, w)).toBe(true);
+    expect(met({ kind: 'weekdays', days: [4] }, w)).toBe(true);
+    expect(met({ kind: 'at', placeId: 'casa' }, w)).toBe(true);
+    expect(met({ kind: 'at', placeId: 'bar' }, w)).toBe(false);
+  });
+  test('arco encolhe com o prazo', () => {
+    expect(arcSpan(3.6e6, 0)).toBeLessThan(arcSpan(7.2e6, 0));
+    expect(arcSpan(-1, 0)).toBe(4);
+    expect(timeLeft(5.4e6, 0)).toBe('1 h 30 min');
+    expect(timeLeft(0, 6e5)).toBe('Atrasada 10 min');
+  });
+  test('critério da fase: 5+ missões, 3+ lugares, uma travada e uma sem lugar', () => {
+    const w = world();
+    expect(w.missions.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(w.missions.map(m => m.placeId).filter(Boolean)).size).toBeGreaterThanOrEqual(3);
+    expect(w.missions.some(m => locked(m, w))).toBe(true);
+    expect(w.missions.some(m => m.placeId === null)).toBe(true);
+  });
+});
+
+suite('posição', () => {
+  test('rumo e distância entre dois pontos', () => {
+    expect(bearingTo({ x: 0, y: 0 }, { x: 0, y: 10 })).toBe(0);
+    expect(bearingTo({ x: 0, y: 0 }, { x: 10, y: 0 })).toBe(90);
+    expect(bearingTo({ x: 0, y: 0 }, { x: -10, y: -10 })).toBeCloseTo(225, 6);
+    expect(distTo({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
+  });
+  test('lugares de exemplo ficam onde o desenho original os colocava', () => {
+    const [casa, academia, bar] = locate(places, start);
+    expect(Math.round(casa.bearing)).toBe(94);
+    expect(Math.round(casa.distance)).toBe(60);
+    expect(Math.round(academia.bearing)).toBe(150);
+    expect(Math.round(academia.distance)).toBe(850);
+    expect(Math.round(bar.bearing)).toBe(265);
+    expect(Math.round(bar.distance)).toBe(1400);
+  });
+  test('andar na direção do lugar encurta a distância até chegar', () => {
+    const academia = places[1];
+    let me = start;
+    for (let i = 0; i < 100 && distTo(me, academia) > ARRIVED; i++) me = walk(me, bearingTo(me, academia), 10);
+    expect(distTo(me, academia)).toBeLessThanOrEqual(ARRIVED);
+    expect(distTo(me, academia)).toBeGreaterThan(ARRIVED - 10 - 1e-6);
+  });
+  test('chegar libera a condição "estar em"', () => {
+    const w = world();
+    expect(met({ kind: 'at', placeId: 'academia' }, w)).toBe(false);
+    w.places = locate(places, walk(start, 150, 800));
+    expect(met({ kind: 'at', placeId: 'academia' }, w)).toBe(true);
+  });
+});
+
+suite('GPS', () => {
+  test('latitude/longitude viram metros', () => {
+    const o = { lat: -23.55, lon: -46.63 };
+    const n = toMeters({ lat: o.lat + 0.001, lon: o.lon }, o);   // ~110 m ao norte
+    expect(n.x).toBeCloseTo(0, 6);
+    expect(n.y).toBeGreaterThan(105);
+    expect(n.y).toBeLessThan(115);
+    const e = toMeters({ lat: o.lat, lon: o.lon + 0.001 }, o);   // ~102 m a leste em -23°
+    expect(e.x).toBeGreaterThan(98);
+    expect(e.x).toBeLessThan(108);
+    expect(bearingTo({ x: 0, y: 0 }, toMeters({ lat: o.lat + 0.001, lon: o.lon + 0.001 }, o))).toBeGreaterThan(40);
+  });
+});
+
+suite('salvar no aparelho', () => {
+  const fake = () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) });
+    return mem;
+  };
+  test('nunca salvou → null; salvou → volta igual, com doneAt', () => {
+    fake();
+    expect(loadMissions()).toBeNull();
+    const list = missions(0);
+    list[0].status = 'done';
+    list[0].doneAt = 123;
+    saveMissions(list);
+    expect(loadMissions()).toEqual(list);
+  });
+  test('dado estragado é descartado, não trava', () => {
+    const mem = fake();
+    mem.set('bussola.missoes.v1', JSON.stringify([{ id: 'x' }, null, { id: 'ok', title: 'a', due: 1, status: 'open', conditions: [] }]));
+    expect(loadMissions()?.map(m => m.id)).toEqual(['ok']);
+    mem.set('bussola.missoes.v1', '{lixo');
+    expect(loadMissions()).toBeNull();
+    mem.set('bussola.lugares-defs.v1', JSON.stringify([{ id: 'a', name: 'A', type: 'gym' }, { id: 'b', name: 'B', type: 'xx' }]));
+    // Lugar da versão antiga (só "tipo") vira ícone + cor; tipo desconhecido é descartado.
+    expect(loadDefs()?.map(p => [p.id, p.iconName])).toEqual([['a', 'barbell']]);
+  });
+});
+
+suite('perfil', () => {
+  const NOW = new Date(2026, 11, 10, 15).getTime();
+  const H = 3.6e6;
+  const done = (id: string, ago: number, placeId: string | null = null) =>
+    ({ id, title: id, notes: '', placeId, due: NOW, conditions: [], status: 'done' as const, doneAt: NOW - ago, priority: 2 as const });
+
+  test('frases: semana, hoje, abertas e atrasadas', () => {
+    const list = [done('a', 1 * H), done('b', 30 * H), done('velha', 10 * 24 * H),
+      { ...missions(NOW)[0], due: NOW - H }, missions(NOW)[1]];
+    expect(summary(list, NOW)).toEqual(['2 missões concluídas nos últimos 7 dias, 1 hoje.', '2 em aberto, 1 atrasada.']);
+    expect(summary([], NOW)).toEqual(['Nenhuma missão concluída nos últimos 7 dias.', 'Nada em aberto.']);
+    expect(summary([done('x', H)], NOW)[0]).toBe('1 missão concluída nos últimos 7 dias, 1 hoje.');
+  });
+  test('diário: mais recente primeiro, agrupado por dia', () => {
+    const j = journal([done('antiga', 50 * H), done('nova', 1 * H, 'casa'), done('meio', 2 * H)], examplesDefs, NOW);
+    expect(j).toHaveLength(2);
+    expect(j[0].label).toBe('Hoje');
+    expect(['Hoje', 'Ontem']).not.toContain(j[1].label);   // 2 dias atrás vira data
+    expect(j[0].items.map(i => i.id)).toEqual(['nova', 'meio']);
+    expect(j[0].items[0].place).toBe('Casa');
+    expect(dayLabel(NOW - 24 * H, NOW)).toBe('Ontem');
+  });
+});
+const examplesDefs = places.map(({ id, name, icon, color }) => ({ id, name, icon, color, iconName: 'x' }));
+
+suite('bairro (OpenStreetMap)', () => {
+  const C = { lat: -23.55, lon: -46.63 };
+  const sq = (dlat: number, dlon: number, s = 0.0002) => [
+    { lat: C.lat + dlat, lon: C.lon + dlon }, { lat: C.lat + dlat, lon: C.lon + dlon + s },
+    { lat: C.lat + dlat + s, lon: C.lon + dlon + s }, { lat: C.lat + dlat + s, lon: C.lon + dlon },
+    { lat: C.lat + dlat, lon: C.lon + dlon }];
+  const json: Parameters<typeof parseOverpass>[0] = { elements: [
+    { id: 1, tags: { building: 'yes', height: '25 m' }, geometry: sq(0.0005, 0.0005) },
+    { id: 2, tags: { building: 'house', 'building:levels': '3' }, geometry: sq(-0.0006, 0.0003) },
+    { id: 3, tags: { building: 'yes' }, geometry: sq(0.001, -0.001) },
+    { id: 4, tags: { building: 'yes' }, geometry: sq(0.0002, 0.0002).slice(0, 3) },            // aberto: descartado
+    { id: 5, tags: { highway: 'residential' }, geometry: [{ lat: C.lat, lon: C.lon - 0.002 }, { lat: C.lat, lon: C.lon + 0.002 }] },
+    { id: 6, tags: { highway: 'footway' }, geometry: [{ lat: C.lat, lon: C.lon }, { lat: C.lat + 0.001, lon: C.lon }] },   // caminho: vira tracejado, não rua
+    { id: 7, tags: { natural: 'water' }, geometry: sq(-0.002, -0.002, 0.0008) },
+    { id: 8, tags: { waterway: 'river' }, geometry: [{ lat: C.lat - 0.003, lon: C.lon }, { lat: C.lat - 0.003, lon: C.lon + 0.003 }] },
+    { id: 9, tags: { leisure: 'park' }, geometry: sq(0.002, 0.002, 0.0006) },
+  ] };
+
+  test('classifica, mede e ordena', () => {
+    const a = parseOverpass(json, C, 1);
+    expect(a.buildings).toHaveLength(3);
+    const tall = a.buildings.find(b => b.h === 25)!;                      // height="25 m"
+    expect(tall).toBeTruthy();
+    expect(a.buildings.some(b => Math.abs(b.h - 9.6) < 1e-9)).toBe(true); // 3 pavimentos × 3,2 m
+    expect(tall.ring).toHaveLength(4);                                    // anel sem o ponto repetido
+    expect(tall.ring[0][0]).toBeGreaterThan(40);                          // ~51 m a leste
+    expect(tall.ring[0][1]).toBeGreaterThan(50);                          // ~55 m ao norte
+    expect(a.roads).toHaveLength(1);
+    expect(a.roads[0].w).toBe(6);
+    expect(a.water).toHaveLength(1);
+    expect(a.rivers).toHaveLength(1);
+    expect(a.parks).toHaveLength(1);
+    expect(a.paths).toHaveLength(1);
+    const dist = a.buildings.map(b => Math.hypot(...b.ring[0]));
+    expect(dist).toEqual([...dist].sort((x, y) => x - y));               // mais perto primeiro
+  });
+  test('consulta pede só o que usamos', () => {
+    const q = query(C, 400);
+    expect(q).toContain('around:400,-23.550000,-46.630000');
+    expect(q).toContain('["building"]');
+    expect(q).toContain('out geom');
+  });
+  test('geometria 3D sai sem NaN', () => {
+    const g = buildArea(parseOverpass(json, C, 1));
+    // parque + contorno, água, ruas finas + bordas, caminho tracejado, paredes, tetos, quinas; sem textura não há postes
+    expect(g.children.length).toBe(9);
+    const solid = g.children.find(c => (c as import('three').Mesh).geometry.getAttribute('color')) as import('three').Mesh;
+    const col = solid.geometry.getAttribute('color').array;
+    expect(Math.max(...col)).toBeGreaterThan(Math.min(...col));   // teto e parede em tons diferentes
+    for (const m of g.children as import('three').Mesh[]) {
+      const p = m.geometry.attributes.position.array;
+      expect(p.length).toBeGreaterThan(0);
+      expect([...p].every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+
+suite('endereço', () => {
+  test('lê o Nominatim e ignora lixo', () => {
+    const hits = parseNominatim([
+      { display_name: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: '-23.5505', lon: '-46.6333' },
+      { display_name: 'sem coordenada' },
+      { lat: '1', lon: '2' },
+      { display_name: 'Outro', lat: 'x', lon: '2' },
+    ]);
+    expect(hits).toEqual([{ label: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: -23.5505, lon: -46.6333 }]);
+    expect(parseNominatim({ erro: 1 })).toEqual([]);
+    expect(parseNominatim(Array.from({ length: 9 }, () => ({ display_name: 'x', lat: '1', lon: '2' })))).toHaveLength(5);
+  });
+});
+
+suite('carregar bairro', () => {
+  const C = { lat: -23.55, lon: -46.63 };
+  const ok = { elements: [{ id: 1, tags: { highway: 'residential' }, geometry: [{ lat: C.lat, lon: C.lon }, { lat: C.lat, lon: C.lon + 0.001 }] }] };
+  const setup = (replies: unknown[]) => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) });
+    const f = vi.fn(async () => ({ ok: true, json: async () => replies.shift() }));
+    vi.stubGlobal('fetch', f);
+    return { f, mem };
+  };
+  test('servidor com "remark" e lista vazia é falha: tenta o próximo e guarda o bom', async () => {
+    const { f, mem } = setup([{ elements: [], remark: 'runtime error: Query timed out' }, ok]);
+    const a = await loadArea(C);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(a.roads).toHaveLength(1);
+    expect(JSON.parse(mem.get('bussola.bairros.v3')!)).toHaveLength(1);
+  });
+  test('todos os servidores vazios: falha (não finge bairro vazio) e não guarda cache', async () => {
+    const { mem } = setup([{ elements: [] }, { elements: [] }, { elements: [] }]);
+    await expect(loadArea(C)).rejects.toThrow(/0 elementos/);
+    expect(mem.get('bussola.bairros.v3')).toBeUndefined();
+  });
+  test('mesmo lugar de novo usa o cache, sem rede', async () => {
+    const { f } = setup([ok]);
+    await loadArea(C);
+    await loadArea({ lat: C.lat + 0.0005, lon: C.lon });   // ~55 m depois
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+suite('jogo', () => {
+  const NOW = new Date(2026, 11, 10, 15).getTime(), D = 864e5;
+  const d = (ago: number, xp: number, priority: 1 | 2 | 3 = 2) =>
+    ({ id: String(Math.random()), title: 't', notes: '', placeId: null, due: NOW, conditions: [], status: 'done' as const, doneAt: NOW - ago, xp, priority });
+  test('XP: prioridade define a base; dentro do prazo vale +20%', () => {
+    expect(xpFor({ priority: 1, due: 10 }, 5)).toBe(12);
+    expect(xpFor({ priority: 3, due: 10 }, 20)).toBe(50);
+  });
+  test('nível sobe com degraus crescentes', () => {
+    expect(levelOf(0).level).toBe(1);
+    expect(levelOf(99).level).toBe(1);
+    expect(levelOf(100).level).toBe(2);
+    expect(levelOf(250)).toMatchObject({ level: 3, into: 0 });
+    expect(titleOf(1)).toBe('Recruta');
+    expect(titleOf(7)).toBe('Explorador');
+  });
+  test('sequência: dias seguidos, atual e recorde', () => {
+    const s = streak([d(0, 10), d(D, 10), d(2 * D, 10), d(5 * D, 10), d(6 * D, 10)], NOW);
+    expect(s).toEqual({ current: 3, best: 3 });
+    expect(streak([d(3 * D, 10)], NOW).current).toBe(0);
+  });
+  test('semana e conquistas saem do histórico', () => {
+    const list = [d(0, 30, 3), d(D, 12)];
+    expect(week(list, NOW)).toEqual([0, 0, 0, 0, 0, 12, 30]);
+    const b = badges(list, [], NOW);
+    expect(b.find(x => x.id === 'first')?.got).toBe(true);
+    expect(b.find(x => x.id === 'ten')?.got).toBe(false);
+  });
+});

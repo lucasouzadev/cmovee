@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bússola</string>
+    <string name="title_activity_main">Bússola</string>
+    <string name="package_name">com.lucasouzadev.bussola</string>
+    <string name="custom_url_scheme">com.lucasouzadev.bussola</string>
+</resources>

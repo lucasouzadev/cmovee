@@ -1,0 +1,74 @@
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+@import '@fontsource/reenie-beanie/latin-400.css';
+/* Uma superfície (--sheet), um preenchimento (--fill), um fio (--line). Cor só nos lugares e numa pílula de destaque. */
+:root{color-scheme:dark;--bg:#0c0c0c;--sheet:#1b1b1bd0;--fill:#ffffff12;--fill2:#ffffff1f;--line:#ffffff17;--ink:#f4f4f4;--dim:#8a8a8a;--faint:#555;
+--field:var(--fill);
+--home:#ffd00d;--gym:#ff3c82;--bar:#28e882;--work:#4aa8ff;--market:#ff9f2e;--custom:#b98cff;--none:#d0d0d0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.4 'Inter',-apple-system,system-ui,sans-serif;font-feature-settings:'cv11','ss01';transition:background-color .25s}
+body{overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid #fff8;outline-offset:3px}
+h1,h2,h3,p,ul{margin:0;padding:0;font-weight:500}ul{list-style:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Fundo atrás da folha: escurece pouco, para o desfoque da folha ainda mostrar o que está atrás (como no Spotify). */
+.scrim { position: fixed; inset: 0; z-index: 2; background: #0007; cursor: default; }
+
+/* Botão redondo: fundo escuro e fio fino. O mesmo em cima da bússola, no mapa e no perfil. */
+.round { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: #161616; box-shadow: inset 0 0 0 1px var(--line); color: #cfcfcf; transition: transform .15s; }
+.round:active { transform: scale(.94); }
+.round svg { width: 22px; height: 22px; }
+
+/* Título em dois tons: a primeira linha cinza, a segunda branca. */
+.headline { font-size: 32px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; }
+.headline span { display: block; color: #6f6f6f; }
+
+/* Linhas planas: sem caixa em volta. O toque acende a linha inteira. */
+.list, .group { display: flex; flex-direction: column; margin: 0 -10px; }
+.group + .group { margin-top: 10px; }
+.row, .li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 8px 10px; border-radius: 14px; text-align: left; position: relative; }
+button.row:active, button.li:active { background: var(--fill); }
+@media (hover: hover) { button.row:hover, button.li:hover { background: #ffffff0a; } }
+.row > i, .li > i { width: 24px; height: 24px; justify-self: center; color: var(--c, #bdbdbd); }
+.row b, .li b { display: block; font-weight: 500; font-size: 16px; letter-spacing: -.01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row small, .li small { display: block; font-size: 13px; color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .end, .li .end { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.danger b { color: #ff6b6b; }
+.chev { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border: solid #5a5a5a; border-width: 1.8px 1.8px 0 0; transform: rotate(45deg); }
+
+/* Rótulo de seção com fio embaixo. */
+.glabel { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--dim); }
+.glabel:first-child { margin-top: 4px; }
+
+/* Botões: pílulas. Primário = cor sólida (a do lugar, ou amarelo). */
+.btn { min-height: 50px; padding: 0 20px; border-radius: 25px; background: var(--fill); font-weight: 600; font-size: 16px; letter-spacing: -.01em; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .15s; }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--c, var(--ink)); color: #0c0c0c; }
+.btn.danger { background: none; color: #ff6b6b; }
+.btn.quiet { background: none; color: var(--dim); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btns { display: flex; gap: 8px; }
+.btns > .btn { flex: 1; }
+
+/* Blocos de ação iguais (ícone em cima, texto embaixo), como a barra da fila do Spotify. */
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tile-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 60px; padding: 8px 4px; border-radius: 14px; background: var(--fill); font-size: 12px; font-weight: 500; color: #d6d6d6; transition: transform .15s; }
+.tile-btn:active { transform: scale(.96); }
+.tile-btn svg { width: 22px; height: 22px; }
+.tile-btn.primary { background: var(--c, var(--home)); color: #0c0c0c; }
+
+/* Chips: escolha entre poucas opções. */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { min-height: 40px; padding: 0 16px; border-radius: 20px; background: var(--fill); font-size: 15px; font-weight: 500; color: #cfcfcf; display: inline-flex; align-items: center; gap: 6px; }
+.chip.on, .chip[aria-checked='true'] { background: var(--c, var(--home)); color: #0c0c0c; }
+
+.note { font-size: 13px; color: var(--dim); }
+.field { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--fill); border: 0; border-radius: 14px; padding: 0 14px; min-height: 50px; -webkit-user-select: text; user-select: text; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s; }
+.field:focus { outline: 0; box-shadow: inset 0 0 0 1px #ffffff40; }
+.field::placeholder { color: #6a6a6a; }
+.label { display: block; margin: 18px 0 8px; font-size: 13px; color: var(--dim); }
+.late { color: #ff7a6b !important; }

@@ -1,0 +1,119 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+
+  // Uma folha só para o app inteiro, no jeito das folhas do Spotify: uma superfície translúcida, sem borda brilhante e sem caixas dentro.
+  // Celular: sobe de baixo, a altura acompanha o conteúdo com animação e fecha arrastando para baixo.
+  // Tela larga: painel fixo à direita, a bússola continua à vista.
+  type Props = {
+    title: string; sub?: string; wide: boolean; tall?: boolean; depth?: number;
+    back?: () => void; onclose: () => void;
+    action?: Snippet; footer?: Snippet; children: Snippet;
+  };
+  let { title, sub, wide, tall = false, depth = 0, back, onclose, action, footer, children }: Props = $props();
+
+  let el: HTMLElement, inner: HTMLElement, head: HTMLElement, foot = $state<HTMLElement>();
+  let dy = $state(0);
+  let h = $state(0);           // altura animada (px); 0 = ainda medindo
+  let drag: { y: number; t: number } | null = null;
+
+  // Altura = cabeçalho + conteúdo + rodapé, até 88% da tela. Muda com transição: trocar de folha "respira" em vez de pular.
+  function measure() {
+    if (!inner || !head) return;
+    const max = innerHeight * 0.88;
+    const want = head.offsetHeight + inner.scrollHeight + (foot?.offsetHeight ?? 0) + (footer ? 0 : 20);
+    h = Math.round(tall ? max : Math.min(max, want));
+  }
+
+  function down(e: PointerEvent) {
+    if (wide || (e.target as HTMLElement).closest('button, input, select, textarea')) return;
+    drag = { y: e.clientY, t: performance.now() };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function move(e: PointerEvent) { if (drag) dy = Math.max(0, e.clientY - drag.y) * (dy > 160 ? 0.6 : 1); }
+  function up() {
+    if (!drag) return;
+    const speed = dy / Math.max(1, performance.now() - drag.t);
+    drag = null;
+    if (dy > 110 || (dy > 30 && speed > 0.6)) onclose(); else dy = 0;
+  }
+
+  // Entrada e saída com mola: passa um pouco do ponto e assenta (o "peso" de uma folha do iOS).
+  function slide(_: Element, o: { wide: boolean }) {
+    return {
+      duration: 420,
+      easing: (t: number) => 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 0.5),
+      css: (t: number) => o.wide
+        ? `transform: translateX(calc(${(1 - t) * 100}% + ${(1 - t) * 16}px)); opacity:${Math.min(1, t * 2)}`
+        : `transform: translateY(calc(${(1 - t) * 100}% + ${t * dy}px)) scale(${0.96 + 0.04 * t})`,
+    };
+  }
+
+  onMount(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const ro = new ResizeObserver(measure);
+    ro.observe(inner);
+    addEventListener('resize', measure);
+    measure();
+    return () => { ro.disconnect(); removeEventListener('resize', measure); before?.focus?.({ preventScroll: true }); };
+  });
+  $effect(() => { void depth; void tall; queueMicrotask(measure); });
+</script>
+
+<div bind:this={el} class="sheet" class:wide class:moving={dy > 0} role="dialog" aria-modal={!wide} aria-label={title} tabindex="-1"
+  style:height={wide || !h ? undefined : `${h}px`} style:transform={dy ? `translateY(${dy}px)` : undefined} transition:slide={{ wide }}>
+  <!-- Arrastar é atalho de toque; no teclado, Esc e o botão Fechar fazem o mesmo. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <header bind:this={head} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    {#if !wide}<span class="grab" aria-hidden="true"></span>{/if}
+    <div class="bar">
+      <span class="lead">
+        {#if back}
+          <button class="icon" onclick={back} aria-label="Voltar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+        {/if}
+      </span>
+      <h2>{title}{#if sub}<small>{sub}</small>{/if}</h2>
+      <span class="trail">
+        {#if action}{@render action()}{/if}
+        <button class="icon close" onclick={onclose} aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </span>
+    </div>
+  </header>
+  <div class="body"><div class="inner" bind:this={inner}>{@render children()}</div></div>
+  {#if footer}<div class="foot" bind:this={foot}>{@render footer()}</div>{/if}
+</div>
+
+<style>
+  /* overflow: clip (e não hidden): hidden ainda deixa o foco rolar a folha por dentro e esconder o cabeçalho. */
+  .sheet { position: fixed; z-index: 3; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom) * .3); max-width: 560px; max-height: 90svh; margin: 0 auto;
+    display: flex; flex-direction: column; overflow: clip; outline: 0; border-radius: 30px;
+    background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8);
+    box-shadow: 0 20px 50px #0008; }
+  .sheet.moving { transition: none; }
+  .sheet:not(.moving) { transition: height .4s cubic-bezier(.2,.9,.25,1), transform .3s cubic-bezier(.2,.8,.2,1); }
+  .sheet.wide { left: auto; top: 12px; right: 12px; bottom: 12px; width: 392px; max-width: calc(100vw - 24px); max-height: none; }
+
+  header { flex: none; padding: 7px 14px 0; touch-action: none; cursor: grab; }
+  .wide header { cursor: default; padding-top: 14px; }
+  .grab { display: block; width: 36px; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: #ffffff38; }
+  /* Três colunas fixas: as pontas têm sempre o mesmo tamanho, então o título nunca desalinha entre folhas. */
+  .bar { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+  .bar h2 { flex: 1; }
+  .lead:empty { display: none; }
+  .lead, .trail { display: flex; align-items: center; gap: 8px; }
+  h2 { display: flex; align-items: baseline; gap: 8px; font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  h2 small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--dim); }
+  .icon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: #d0d0d0; }
+  .icon:active { background: #ffffff2c; }
+  .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .close svg { width: 13px; height: 13px; }
+  .trail :global(.add) { height: 32px; padding: 0 14px; display: grid; place-items: center; border-radius: 16px; background: var(--fill2); color: var(--ink); font-size: 14px; font-weight: 600; }
+
+  .body { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .inner { padding: 8px 18px 20px; }
+  .foot { flex: none; padding: 10px 18px 16px; }
+</style>

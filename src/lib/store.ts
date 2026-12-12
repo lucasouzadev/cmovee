@@ -1,0 +1,78 @@
+import type { Fix } from './geo';
+import type { Mission, PlaceDef } from './missions';
+import { BASIC } from './iconsBasic';
+
+const KEY = 'bussola.lugares.v1';
+
+/** Lugares salvos (id → latitude/longitude). Ficam só neste aparelho. */
+export function loadPlaces(): Record<string, Fix> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const out: Record<string, Fix> = {};
+    for (const [id, v] of Object.entries(raw as Record<string, Fix>))
+      if (Number.isFinite(v?.lat) && Number.isFinite(v?.lon)) out[id] = { lat: v.lat, lon: v.lon };
+    return out;
+  } catch { return {}; }
+}
+
+export function savePlaces(p: Record<string, Fix>) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* modo privado: segue sem salvar */ }
+}
+
+function read<T>(key: string): T | null {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; }
+}
+function write(key: string, v: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* modo privado: segue sem salvar */ }
+}
+
+const STATUS = new Set(['open', 'active', 'done']);
+// Lugares da versão anterior tinham só um tipo fixo; viram ícone + cor equivalentes.
+const LEGACY: Record<string, string> = { home: 'house', work: 'briefcase', gym: 'barbell', market: 'basket', bar: 'martini', custom: 'map-pin' };
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Lê e descarta o que estiver estragado, em vez de travar o app. null = nunca salvou. */
+export function loadMissions(): Mission[] | null {
+  const raw = read<Mission[]>('bussola.missoes.v1');
+  if (!Array.isArray(raw)) return null;
+  return raw.filter(m => m && typeof m.id === 'string' && typeof m.title === 'string'
+    && Number.isFinite(m.due) && STATUS.has(m.status) && Array.isArray(m.conditions))
+    .map(m => ({ ...m, notes: typeof m.notes === 'string' ? m.notes : '', placeId: m.placeId ?? null,
+      priority: m.priority === 1 || m.priority === 3 ? m.priority : 2 }));
+}
+export const saveMissions = (m: Mission[]) => write('bussola.missoes.v1', m);
+
+export function loadDefs(): PlaceDef[] | null {
+  const raw = read<PlaceDef[]>('bussola.lugares-defs.v1');
+  if (!Array.isArray(raw)) return null;
+  const out: PlaceDef[] = [];
+  for (const p of raw as (PlaceDef & { type?: string })[]) {
+    if (!p || typeof p.id !== 'string' || typeof p.name !== 'string') continue;
+    if (typeof p.icon === 'string' && p.icon && HEX.test(p.color)) { out.push(p); continue; }
+    const b = BASIC.find(x => x.icon === LEGACY[p.type ?? '']);
+    if (!b) continue;   // nem ícone novo nem tipo antigo conhecido: descarta
+    out.push({ id: p.id, name: p.name, iconName: b.icon, icon: b.path, color: b.color, ...(p.address ? { address: p.address } : {}) });
+  }
+  return out;
+}
+export const saveDefs = (p: PlaceDef[]) => write('bussola.lugares-defs.v1', p);
+
+/** Vista escolhida à mão; sem escolha, o aparelho decide (ver compassCapable). */
+export const loadView = (): 'bussola' | 'perfil' | null => {
+  const v = read<string>('bussola.vista.v1');
+  return v === 'bussola' || v === 'perfil' ? v : null;
+};
+export const saveView = (v: 'bussola' | 'perfil') => write('bussola.vista.v1', v);
+
+export const loadName = (): string => {
+  const v = read<string>('bussola.nome.v1');
+  return typeof v === 'string' ? v.slice(0, 40) : '';
+};
+export const saveName = (v: string) => write('bussola.nome.v1', v);
+
+/** Foto do perfil (data URL pequena, ~256 px). Vazia = iniciais. */
+export const loadAvatar = (): string => {
+  const v = read<string>('bussola.avatar.v1');
+  return typeof v === 'string' && v.startsWith('data:image/') ? v : '';
+};
+export const saveAvatar = (v: string) => write('bussola.avatar.v1', v);
