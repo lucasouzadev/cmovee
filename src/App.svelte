@@ -25,6 +25,7 @@
   const debug = new URLSearchParams(location.search).has('debug');
   const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
+  import Tasks from './lib/Tasks.svelte';
   import Notice, { type Note } from './lib/Notice.svelte';
   import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
@@ -40,6 +41,7 @@
   let missions = $state(loadMissions() ?? []);
   let defs = $state<PlaceDef[]>(loadDefs() ?? []);
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
+  let tasksOpen = $state(false);
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
   let mail = $state(loadMail());
@@ -402,7 +404,11 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
+  {#if tasksOpen}
+    <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
+      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
+  {/if}
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
   <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
