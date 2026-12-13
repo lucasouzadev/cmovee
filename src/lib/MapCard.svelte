@@ -34,7 +34,9 @@
   const turned = $derived(heading + spin);
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
-  let pins = $state<{ id: string; x: number; y: number; front: boolean }[]>([]);
+  // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
+  let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
+  let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
   let trailPts = $state('');
   const centered = $derived(Math.hypot(pan.x, pan.y) < 1);
@@ -49,13 +51,14 @@
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
   // Ilhas: lugares fora do bairro (até 4 km, os 6 mais perto) ganham ~250 m de mapa em volta.
+  // Mais longe que isso, a ilha só é baixada quando você pede para ir até lá (asked).
   const R = $derived(area?.radius ?? 550);
+  let asked = $state<string[]>([]);
+  const outside = $derived(area ? places.map(p => ({ p, off: inArea(p) })).map(o => ({ ...o, d: Math.hypot(o.off.x, o.off.y) })).filter(o => o.d > R - 60).sort((a, b) => a.d - b.d) : []);
   const wanted = $derived.by(() => {
     if (!area) return [];
-    return places.map(p => ({ p, off: inArea(p) }))
-      .map(o => ({ ...o, d: Math.hypot(o.off.x, o.off.y) }))
-      .filter(o => o.d > R - 60 && o.d < ISLE_MAX)
-      .sort((a, b) => a.d - b.d).slice(0, ISLE_COUNT)
+    const near = outside.filter(o => o.d < ISLE_MAX).slice(0, ISLE_COUNT);
+    return [...near, ...outside.filter(o => asked.includes(o.p.id) && !near.includes(o))]
       .map(({ p, off }) => { const f = toFix(off, area.center); return { id: p.id, off, fix: f, key: `${isleKey(f)}@${isleKey(area.center)}` }; });
   });
   const wantSig = $derived(wanted.map(w => w.key).join('|'));
@@ -70,6 +73,8 @@
       const ok = got.filter(g => !!g);
       city.setIslands(ok.map(g => ({ key: g.key, area: g.area, x: g.off.x, y: g.off.y })));
       isles = ok.map(g => ({ id: g.id, x: g.off.x, y: g.off.y, r: ISLE }));
+      // Pediu para ir a um lugar cuja ilha ainda não existia: agora existe, vai.
+      if (waiting) { const p = places.find(x => x.id === waiting); waiting = null; if (p && ok.some(g => g.id === p.id)) goTo(p); }
     });
     return () => { stop = true; };
   });
@@ -77,11 +82,12 @@
   const disks = $derived<Disk[]>([{ x: 0, y: 0, r: R }, ...isles]);
   const limit = (p: Pos) => { const v = clampView({ x: areaPos.x + p.x, y: areaPos.y + p.y }, disks); return { x: v.x - areaPos.x, y: v.y - areaPos.y }; };
 
-  // Tocar num pino preso na borda leva até ele (o bairro ou a ilha dele), deslizando.
+  // Tocar num pino preso na borda (ou num destino da faixa de baixo) leva até ele, deslizando.
   let flying = 0;
+  let waiting = $state<string | null>(null);     // ilha pedida, ainda baixando
   function fly(to: Pos) {
     cancelAnimationFrame(flying);
-    const from = { ...pan }, t0 = performance.now(), T = 650;
+    const from = { ...pan }, t0 = performance.now(), T = Math.min(1100, 500 + Math.hypot(to.x - pan.x, to.y - pan.y) / 10);
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 3);
       pan = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
@@ -89,13 +95,15 @@
     };
     flying = requestAnimationFrame(step);
   }
+  function goTo(p: Located) {
+    picked = p.id;
+    const a = inArea(p);
+    if (disks.some(d => Math.hypot(a.x - d.x, a.y - d.y) <= d.r)) { waiting = null; fly({ x: a.x - areaPos.x, y: a.y - areaPos.y }); return; }
+    if (!asked.includes(p.id)) asked = [...asked, p.id];   // longe demais para ter ilha: baixa agora e vai quando chegar
+    waiting = p.id;
+  }
   function tapPin(p: Located, edge: boolean) {
-    if (edge) {
-      const a = inArea(p);
-      if (disks.some(d => Math.hypot(a.x - d.x, a.y - d.y) <= d.r)) fly({ x: a.x - areaPos.x, y: a.y - areaPos.y });
-      picked = p.id;
-      return;
-    }
+    if (edge) return goTo(p);
     picked = picked === p.id ? null : p.id;
   }
 
@@ -138,7 +146,17 @@
       city.frame(turned, t / 1000, view);
       // O vidro dos botões refaz a foto só quando o mapa embaixo mudou de verdade (não pela poeira).
       if (changed) glassDirty(canvas);
-      pins = places.map(p => { const a = inArea(p); return { id: p.id, ...city!.project(a.x, a.y) }; });
+      // Direção de cada lugar pela própria cena: projeto um ponto no chão a poucos metros do centro, na reta até o lugar.
+      // Uma reta no chão continua reta na tela, então isso dá o lado certo mesmo para quem está a km (atrás da câmera ou além da névoa).
+      const c = city.project(view.x, view.y), L = city.dist * 32 * 0.3;
+      cen = { x: c.x, y: c.y };
+      pins = places.map(p => {
+        const a = inArea(p), q = city!.project(a.x, a.y);
+        const dx = a.x - view.x, dy = a.y - view.y, d = Math.hypot(dx, dy), k = d > L ? L / d : 1;
+        const n = d > 1 ? city!.project(view.x + dx * k, view.y + dy * k) : { x: c.x, y: c.y - 1 };
+        const m = Math.hypot(n.x - c.x, n.y - c.y) || 1;
+        return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
+      });
       mine = city.project(shown.x, shown.y);
       trailPts = trail.map(p => { const a = inArea(p), q = city!.project(a.x, a.y); return `${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ');
     };
@@ -238,15 +256,28 @@
     return Math.min(40, Math.max(6, (far / 32) * 2.2));
   }
   // Pino fora da tela fica preso na borda, menor, para você saber para que lado está.
+  // "Fora" = atrás da câmera ou além do cartão; aí o lugar vem da direção (ux, uy) a partir do centro, não da projeção.
   const EDGE = 34;
-  const clampPin = (x: number, y: number) => {
+  type Box = { l: number; r: number; t: number; b: number };
+  // Onde a semirreta que sai de c na direção u bate na caixa, e em que lado.
+  const ray = (c: { x: number; y: number }, ux: number, uy: number, box: Box) => {
+    const tx = ux > 1e-6 ? (box.r - c.x) / ux : ux < -1e-6 ? (box.l - c.x) / ux : Infinity;
+    const ty = uy > 1e-6 ? (box.b - c.y) / uy : uy < -1e-6 ? (box.t - c.y) / uy : Infinity;
+    const t = Math.max(0, Math.min(tx, ty));
+    const side: Side = tx < ty ? (ux > 0 ? 'r' : 'l') : (uy > 0 ? 'b' : 't');
+    return { x: c.x + ux * t, y: c.y + uy * t, side };
+  };
+  const clampPin = (p: { x: number; y: number; front: boolean; ux: number; uy: number }) => {
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
-    const cx = Math.min(w - EDGE, Math.max(EDGE, x)), cy = Math.min(h - EDGE - 60, Math.max(EDGE + 70, y));
-    // Lado em que ficou preso (o mais longe que passou), para o arco de borda.
-    const over = { l: EDGE - x, r: x - (w - EDGE), t: EDGE + 70 - y, b: y - (h - EDGE - 60) };
-    const [far, by] = (Object.entries(over) as [Side, number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
-    const side = by > 0 ? far : null;
-    return { x: cx, y: cy, edge: cx !== x || cy !== y, side, rx: x, ry: y };
+    const box = { l: EDGE, r: w - EDGE, t: EDGE + 70, b: h - EDGE - 60 };   // longe dos botões de cima e da faixa de baixo
+    const out = !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
+    if (!out) {
+      const x = Math.min(box.r, Math.max(box.l, p.x)), y = Math.min(box.b, Math.max(box.t, p.y));
+      return { x, y, edge: x !== p.x || y !== p.y, out };
+    }
+    const c = { x: Math.min(box.r, Math.max(box.l, cen.x)), y: Math.min(box.b, Math.max(box.t, cen.y)) };
+    const hit = ray(c, p.ux, p.uy, box);
+    return { x: hit.x, y: hit.y, edge: true, out };
   };
   type Side = 'l' | 'r' | 't' | 'b';
 
@@ -254,8 +285,8 @@
   // Assim o ícone nunca cobre você nem a linha-guia; um lugar a poucos metros fica logo abaixo da seta, como na bússola.
   const KEEP = 46, GAP = 40;
   const layout = $derived.by(() => {
-    const out = new Map<string, { x: number; y: number; edge: boolean; side: Side | null; rx: number; ry: number }>();
-    const list = pins.filter(p => p.front).map(p => ({ id: p.id, ...clampPin(p.x, p.y) }));
+    const out = new Map<string, { x: number; y: number; edge: boolean; out: boolean; ux: number; uy: number }>();
+    const list = pins.map(p => ({ id: p.id, ux: p.ux, uy: p.uy, ...clampPin(p) }));
     for (let pass = 0; pass < 4; pass++) {
       for (const a of list) {
         if (mine.front) {
@@ -276,29 +307,30 @@
   });
   // Arcos de borda, como os da bússola: pino com missão fora da tela ganha um traço colado na borda do cartão,
   // no ponto em que a direção dele cruza a borda; o comprimento cresce com a urgência (arcSpan, em graus → px).
+  // Só para lugares realmente fora da vista, e na direção real deles (a mesma do pino na borda).
   const RIM = 7, CORNER = 48, PX_PER_DEG = 5;
   const rims = $derived.by(() => {
     const lay = layout;   // lido antes de tudo: é ele que faz isto ser refeito (o canvas não é reativo)
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
     if (!w || !h) return [];
     const out: { id: string; color: string; off: boolean; x1: number; y1: number; x2: number; y2: number }[] = [];
+    const c = { x: Math.min(w - CORNER, Math.max(CORNER, cen.x)), y: Math.min(h - CORNER, Math.max(CORNER, cen.y)) };
     for (const p of places) {
       const at = lay.get(p.id);
-      if (!at?.side || !withMissions(p.id)) continue;
+      if (!at?.out || !withMissions(p.id)) continue;
       const ms = missions.filter(m => m.status !== 'done' && m.placeId === p.id);
       const half = (arcSpan(due(p.id), now) * PX_PER_DEG) / 2;
-      // Onde a reta de mim até o pino cruza a borda (o pino solto fica afastado por causa dos botões).
-      const ox = mine.front ? mine.x : w / 2, oy = mine.front ? mine.y : h / 2;
-      const k = at.side === 'l' ? (RIM - ox) / (at.rx - ox) : at.side === 'r' ? (w - RIM - ox) / (at.rx - ox) : at.side === 't' ? (RIM - oy) / (at.ry - oy) : (h - RIM - oy) / (at.ry - oy);
-      const along = at.side === 'l' || at.side === 'r' ? oy + (at.ry - oy) * k : ox + (at.rx - ox) * k;
-      const len = at.side === 'l' || at.side === 'r' ? h : w;
-      const c = Math.min(len - CORNER - half, Math.max(CORNER + half, along));
-      const x = at.side === 'l' ? RIM : w - RIM, y = at.side === 't' ? RIM : h - RIM;
-      const seg = at.side === 'l' || at.side === 'r' ? { x1: x, y1: c - half, x2: x, y2: c + half } : { x1: c - half, y1: y, x2: c + half, y2: y };
+      const hit = ray(c, at.ux, at.uy, { l: RIM, r: w - RIM, t: RIM, b: h - RIM });
+      const vert = hit.side === 'l' || hit.side === 'r', len = vert ? h : w;
+      const mid = Math.min(len - CORNER - half, Math.max(CORNER + half, vert ? hit.y : hit.x));
+      const seg = vert ? { x1: hit.x, y1: mid - half, x2: hit.x, y2: mid + half } : { x1: mid - half, y1: hit.y, x2: mid + half, y2: hit.y };
       out.push({ id: p.id, color: p.color, off: ms.every(m => locked(m, world)), ...seg });
     }
     return out;
   });
+
+  // Faixa de destinos longe (fora do bairro): os com missão primeiro, depois o mais perto. Tocar leva até a ilha.
+  const far = $derived(outside.map(o => o.p).sort((a, b) => Number(withMissions(b.id)) - Number(withMissions(a.id)) || a.distance - b.distance).slice(0, 8));
 
   // Linha-guia igual à da bússola: o lugar seguido; sem seguir, o da missão mais urgente.
   const guide = $derived(route ?? places.filter(p => withMissions(p.id)).sort((a, b) => due(a.id) - due(b.id))[0] ?? null);
@@ -338,7 +370,7 @@
     {#each pins as pin (pin.id)}
       {@const p = places.find(x => x.id === pin.id)}
       {@const at = layout.get(pin.id)}
-      {#if p && pin.front && at}
+      {#if p && at}
         <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
           onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}">
           <i><Icon d={p.icon} /></i>
@@ -393,6 +425,14 @@
         <p class="none">Nenhuma missão aqui.</p>
       {/each}
     </div>
+  {:else if far.length}
+    <nav class="far" aria-label="Destinos longe">
+      {#each far as p (p.id)}
+        <button style="--c:{p.color}" class:quiet={!withMissions(p.id)} onclick={() => goTo(p)}>
+          <i><Icon d={p.icon} /></i><span><b>{p.name}</b><small>{waiting === p.id ? 'Carregando…' : meters(p.distance)}</small></span>
+        </button>
+      {/each}
+    </nav>
   {:else}
     <p class="hint">{places.length ? 'Toque num pino para ver as missões' : 'Salve lugares para vê-los no mapa'}</p>
   {/if}
@@ -428,7 +468,7 @@
     background: radial-gradient(60% 18% at 64% 0%, #b39a7620, transparent), linear-gradient(#00000070, transparent 22%, transparent 70%, #00000080);
     border-radius: inherit; }
   /* Longe da curva do canto (raio 44): os botões não são cortados. */
-  .top { position: absolute; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
+  .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
   .g { pointer-events: auto; transition: opacity .2s; }
   .g :global(svg) { width: 22px; height: 22px; }
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -442,7 +482,15 @@
     pointer-events: none; animation: fade .3s; }
 
   .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
-  .panel { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;
+  .far { position: absolute; z-index: 3; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
+  .far::-webkit-scrollbar { display: none; }
+  .far button { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
+    background: #0d0d0dd9; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); text-align: left; }
+  .far button.quiet { box-shadow: inset 0 0 0 1px #ffffff1f; }
+  .far i { width: 22px; height: 22px; color: var(--c); }
+  .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .far small { display: block; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
   .head { display: grid; grid-template-columns: 40px 1fr 40px; gap: 12px; align-items: center; padding: 0 0 8px 4px; }
   .late { color: #ff7a6b; }
