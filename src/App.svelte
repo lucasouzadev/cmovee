@@ -193,7 +193,8 @@
   let settled = $state(false);
   function endSplash() {
     const s = document.getElementById('splash');
-    if (!s || s.classList.contains('out')) return;
+    if (!s || s.dataset.ending) return;
+    s.dataset.ending = '1';
     s.classList.add('out');
     setTimeout(() => s.remove(), 400);
   }

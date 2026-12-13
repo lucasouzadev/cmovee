@@ -9,6 +9,7 @@
 <style>
 #splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;align-content:center;gap:18px;background:#0f0f0f;color:#e8e8e8;font:600 15px/1 system-ui,-apple-system,sans-serif;letter-spacing:.32em;text-transform:uppercase;transition:opacity .35s ease}
 #splash.out{opacity:0;pointer-events:none}
+#splash.out .arc{animation:none}
 #splash svg{width:72px;height:72px;overflow:visible}
 #splash .ring{fill:none;stroke:#ffffff2a;stroke-width:3}
 #splash .arc{fill:none;stroke:#ffd00d;stroke-width:3;stroke-linecap:round;stroke-dasharray:40 200;transform-origin:36px 36px;animation:sp 1.4s linear infinite}
@@ -17,5 +18,5 @@
 @media (prefers-reduced-motion:reduce){#splash .arc{animation:none}}
 </style>
 </head><body><div id="splash" role="status" aria-label="Carregando"><svg viewBox="0 0 72 72" aria-hidden="true"><circle class="ring" cx="36" cy="36" r="32"/><circle class="arc" cx="36" cy="36" r="32"/><path class="nd" d="M36 18 45 44 36 39 27 44z"/></svg><span>Cmovee</span></div>
-<script>setTimeout(function(){var s=document.getElementById('splash');s&&s.classList.add('out')},6000)</script>
+<script>setTimeout(function(){var s=document.getElementById('splash');if(s){s.classList.add('out');setTimeout(function(){s.remove()},400)}},6000)</script>
 <div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>
