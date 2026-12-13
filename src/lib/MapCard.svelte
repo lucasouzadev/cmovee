@@ -22,10 +22,10 @@
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
-    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; trail: Pos[];
+    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null;
     from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onnew: (placeId: string) => void;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, trail, from, onclose, onstart, oncomplete, onnew }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, from, onclose, onstart, oncomplete, onnew }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -38,11 +38,12 @@
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
-  let trailPts = $state('');
   const centered = $derived(Math.hypot(pan.x, pan.y) < 1);
   // Lugar no bairro = onde estou no bairro + (lugar − eu).
   const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
   const sel = $derived(places.find(p => p.id === picked));
+  // Seguindo uma missão: só o pino dela (e o que você tocou). Os outros somem para não competir com o caminho.
+  const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === picked) : places);
   const selMissions = $derived(sel ? missions.filter(m => m.status !== 'done' && m.placeId === sel.id) : []);
   const withMissions = (id: string) => missions.some(m => m.status !== 'done' && m.placeId === id);
   const due = (id: string) => Math.min(...missions.filter(m => m.status !== 'done' && m.placeId === id).map(m => m.due));
@@ -138,7 +139,7 @@
       shown = glide(shown, areaPos, dt);
       const view = { x: shown.x + pan.x, y: shown.y + pan.y };
       // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
-      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${trail.length}`;
+      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}`;
       if (sig === was && t - drawn < 100) return;
       const changed = sig !== was;
       was = sig; drawn = t;
@@ -150,7 +151,7 @@
       // Uma reta no chão continua reta na tela, então isso dá o lado certo mesmo para quem está a km (atrás da câmera ou além da névoa).
       const c = city.project(view.x, view.y), L = city.dist * 32 * 0.3;
       cen = { x: c.x, y: c.y };
-      pins = places.map(p => {
+      pins = vis.map(p => {
         const a = inArea(p), q = city!.project(a.x, a.y);
         const dx = a.x - view.x, dy = a.y - view.y, d = Math.hypot(dx, dy), k = d > L ? L / d : 1;
         const n = d > 1 ? city!.project(view.x + dx * k, view.y + dy * k) : { x: c.x, y: c.y - 1 };
@@ -158,7 +159,6 @@
         return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
       });
       mine = city.project(shown.x, shown.y);
-      trailPts = trail.map(p => { const a = inArea(p), q = city!.project(a.x, a.y); return `${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ');
     };
     raf = requestAnimationFrame(loop);
     // Fecha: solta o canvas da página, mas guarda a cena para a próxima abertura.
@@ -216,7 +216,7 @@
       else {
         city.zoom(Math.min(40, Math.max(4, pinch.dist * pinch.d / Math.max(1, q.d))));
         const da = ((q.ang - pinch.ang + 540) % 360) - 180;
-        if (Math.abs(da) < 40) spin = (spin + da) % 360;   // salto grande = os dedos trocaram de lugar, ignora
+        if (Math.abs(da) < 40) spin = (spin - da) % 360;   // salto grande = os dedos trocaram de lugar, ignora
       }
       pinch.ang = q.ang;
       pinch.midY = q.midY;
@@ -319,7 +319,7 @@
     if (!w || !h) return [];
     const out: { id: string; color: string; off: boolean; x1: number; y1: number; x2: number; y2: number }[] = [];
     const c = { x: Math.min(w - CORNER, Math.max(CORNER, cen.x)), y: Math.min(h - CORNER, Math.max(CORNER, cen.y)) };
-    for (const p of places) {
+    for (const p of vis) {
       const at = lay.get(p.id);
       if (!at?.out || !withMissions(p.id)) continue;
       const ms = missions.filter(m => m.status !== 'done' && m.placeId === p.id);
@@ -334,7 +334,7 @@
   });
 
   // Faixa de destinos longe (fora do bairro): os com missão primeiro, depois o mais perto. Tocar leva até a ilha.
-  const far = $derived(outside.map(o => o.p).sort((a, b) => Number(withMissions(b.id)) - Number(withMissions(a.id)) || a.distance - b.distance).slice(0, 8));
+  const far = $derived(route ? [] : outside.map(o => o.p).sort((a, b) => Number(withMissions(b.id)) - Number(withMissions(a.id)) || a.distance - b.distance).slice(0, 8));
 
   // Linha-guia igual à da bússola: o lugar seguido; sem seguir, o da missão mais urgente.
   const guide = $derived(route ?? places.filter(p => withMissions(p.id)).sort((a, b) => due(a.id) - due(b.id))[0] ?? null);
@@ -363,7 +363,6 @@
 
     <!-- Mesmas peças da bússola: rastro pontilhado, linha tracejada até o destino, ícones soltos e a seta branca. -->
     <svg class="over" aria-hidden="true">
-      {#if trailPts}<polyline class="trail" points={trailPts} />{/if}
       {#each rims as r (r.id)}
         <line class="rim" class:off={r.off} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} style="stroke:{r.color}" />
       {/each}
@@ -461,7 +460,6 @@
   .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
 
   .over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  .trail { fill: none; stroke: #ffffff55; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: .5 5; }
   line.route { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: .9; }
   line.route.soft { opacity: .5; }
   line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }

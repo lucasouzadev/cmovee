@@ -600,7 +600,7 @@
 {#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
 
 {#if mapOpen}
-  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
+  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} from={mapFrom}
     onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
