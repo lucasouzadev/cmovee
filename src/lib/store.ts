@@ -77,9 +77,16 @@ export const loadAvatar = (): string => {
 };
 export const saveAvatar = (v: string) => write('bussola.avatar.v1', v);
 
-/** E-mail para lembretes de prazo (opcional) e os envios agendados, para poder cancelar. Ficam só neste aparelho. */
-export const loadEmail = (): string => { const v = read<string>('bussola.email.v1'); return typeof v === 'string' ? v.slice(0, 120) : ''; };
-export const saveEmail = (v: string) => write('bussola.email.v1', v);
+/** E-mail para lembretes de prazo (opcional) e a prova de que o dono confirmou, ligada àquele endereço. Ficam só neste aparelho. */
+export type Mail = { email: string; proof: string; proofEmail: string };
+export const loadMail = (): Mail => {
+  const v = read<Partial<Mail>>('bussola.email.v2');
+  const t = (x: unknown, n: number) => (typeof x === 'string' ? x.slice(0, n) : '');
+  return { email: t(v?.email, 120), proof: t(v?.proof, 100), proofEmail: t(v?.proofEmail, 120) };
+};
+export const saveMail = (m: Mail) => write('bussola.email.v2', m);
+/** Lembretes só valem com a prova daquele mesmo endereço. */
+export const mailActive = (m: Mail) => !!m.proof && !!m.email && m.proofEmail.toLowerCase() === m.email.toLowerCase();
 export const loadBooked = (): Record<string, { due: number; ids: string[] }> => {
   const v = read<Record<string, { due: number; ids: string[] }>>('bussola.lembretes.v1');
   return v && typeof v === 'object' ? v : {};

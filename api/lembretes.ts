@@ -1,6 +1,7 @@
 // Agenda e cancela lembretes de prazo pelo Resend. Sem banco: o Resend guarda os envios agendados.
 // A chave vem de RESEND_API_KEY (segredo da Vercel); nunca vai para o código nem para o navegador.
-import { emailFor, slots, validEmail, type Item } from '../src/lib/reminders';
+import { confirmEmail, emailFor, slots, validEmail, type Item } from '../src/lib/reminders';
+import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof';
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status(n: number): Res; json(v: unknown): void; setHeader(k: string, v: string): void };
@@ -16,23 +17,42 @@ export default async function handler(req: Req, res: Res) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return res.status(503).json({ error: 'lembretes ainda não configurados' });
 
-  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { email?: string; items?: Item[]; cancel?: string[] } | undefined;
+  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[] } | undefined;
   const call = (path: string, init: { body?: unknown; idem?: string } = {}) => fetch(`https://api.resend.com${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.idem ? { 'Idempotency-Key': init.idem } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
 
-  // Cancelar: ids de e-mails agendados antes (só ids do formato do Resend).
+  // 1) Pedir confirmação: manda um link para o endereço. No máximo um por endereço por dia (chave de idempotência),
+  //    então ninguém consegue usar isto para encher a caixa de outra pessoa.
+  if (b?.action === 'confirm') {
+    const to = String(b.email ?? '').trim().toLowerCase();
+    if (!validEmail(to)) return res.status(400).json({ error: 'e-mail inválido' });
+    const link = `${origin}/?confirmar=${confirmToken(key, to)}`;
+    const m = confirmEmail(link);
+    const r = await call('/emails', { idem: `confirm:${to}:${new Date().toISOString().slice(0, 10)}`,
+      body: { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text } });
+    return res.status(r.ok ? 200 : 502).json({ sent: r.ok });
+  }
+  // 2) Abrir o link: devolve a prova daquele e-mail.
+  if (b?.action === 'verify') {
+    const to = readConfirmToken(key, String(b.token ?? ''));
+    if (!to) return res.status(400).json({ error: 'link inválido ou vencido' });
+    return res.status(200).json({ email: to, proof: proofFor(key, to) });
+  }
+
+  // 3) Cancelar: ids de e-mails agendados antes (só ids do formato do Resend).
   const cancel = Array.isArray(b?.cancel) ? b!.cancel.filter(id => /^[\w-]{20,64}$/.test(id)).slice(0, 80) : [];
   await Promise.all(cancel.map(id => call(`/emails/${id}/cancel`).catch(() => null)));
 
-  // Agendar.
-  const email = String(b?.email ?? '').trim();
+  // 4) Agendar: só com a prova do e-mail (quem não confirmou não agenda nada).
+  const email = String(b?.email ?? '').trim().toLowerCase();
   const items = Array.isArray(b?.items) ? b!.items.slice(0, MAX_ITEMS) : [];
   const booked: Record<string, string[]> = {};
   if (items.length) {
     if (!validEmail(email)) return res.status(400).json({ error: 'e-mail inválido' });
+    if (!proofOk(key, email, String(b?.proof ?? ''))) return res.status(403).json({ error: 'e-mail não confirmado' });
     const now = Date.now();
     for (const it of items) {
       if (typeof it?.missionId !== 'string' || typeof it.title !== 'string' || !Number.isFinite(it.due)) continue;

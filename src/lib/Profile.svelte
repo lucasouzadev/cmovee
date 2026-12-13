@@ -3,18 +3,23 @@
   import type { Mission, PlaceDef } from './missions';
   import { journal } from './profile';
   import { validEmail } from './reminders';
+  import { askConfirmation } from './remindersSync';
   import { badges, ledger, levelOf, streak, titleOf, week, done } from './game';
   import Icon from './Icon.svelte';
 
   // Perfil: uma hierarquia só, de cima para baixo. Quem você é (foto, nome, nível), quanto falta para subir,
   // três números, a semana, as conquistas numa prateleira e o diário. Mesmas peças das folhas (grupo, linha, vidro).
   type Props = {
-    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; onemail: (v: string) => void; onintro: () => void;
+    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; onemail: (v: string) => void; onintro: () => void;
     onname: (v: string) => void; onavatar: (v: string) => void; oncompass: () => void;
   };
-  let { missions, places, now, name, avatar, email, onemail, onintro, onname, onavatar, oncompass }: Props = $props();
+  let { missions, places, now, name, avatar, email, confirmed, onemail, onintro, onname, onavatar, oncompass }: Props = $props();
 
   let more = $state(false);
+  // Confirmação do e-mail: só depois de abrir o link enviado é que os lembretes ficam ativos.
+  let ask = $state<'' | 'sending' | 'sent' | 'error'>('');
+  async function confirm() { ask = 'sending'; ask = (await askConfirmation(email)) ? 'sent' : 'error'; }
+  $effect(() => { void email; ask = ''; });   // mudou o endereço: o aviso de "enviado" já não vale
   const book = $derived(ledger(missions, now));
   const xp = $derived(book.total);
   const lv = $derived(levelOf(xp));
@@ -85,10 +90,16 @@
     </section>
 
     <!-- Opcional: com e-mail, o Cmovee avisa 1 h antes do prazo e quando ele vence. Fica só neste aparelho e no envio. -->
-    <span class="glabel">Lembretes por e-mail{#if email}<span>{validEmail(email) ? 'ativos' : 'e-mail inválido'}</span>{/if}</span>
+    <span class="glabel">Lembretes por e-mail{#if email}<span>{confirmed ? 'ativos' : validEmail(email) ? 'falta confirmar' : 'e-mail inválido'}</span>{/if}</span>
     <input class="field mail" type="email" inputmode="email" autocomplete="email" value={email} oninput={e => onemail(e.currentTarget.value.trim())}
       placeholder="seu@email.com" maxlength="120" aria-label="E-mail para lembretes de prazo" />
-    <p class="note">Avisamos 1 h antes e quando o prazo vence. Para parar, apague o e-mail.</p>
+    {#if email && !confirmed && validEmail(email)}
+      <button class="btn mailbtn" onclick={confirm} disabled={ask === 'sending' || ask === 'sent'}>{ask === 'sent' ? 'Link enviado' : ask === 'sending' ? 'Enviando…' : 'Enviar link de confirmação'}</button>
+      {#if ask === 'sent'}<p class="note">Abra o e-mail neste aparelho e toque em “Confirmar e-mail”. Confira também o spam.</p>
+      {:else if ask === 'error'}<p class="note bad">Não consegui enviar agora. Tente de novo em instantes.</p>{/if}
+    {:else}
+      <p class="note">Avisamos 1 h antes e quando o prazo vence, só depois de você confirmar o e-mail. Para parar, apague-o.</p>
+    {/if}
 
     <span class="glabel">Esta semana<span>{wkTotal} XP</span></span>
     <section class="week" aria-label="XP da semana">
@@ -167,6 +178,8 @@
   .level p { margin-top: 10px; font-size: 13px; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
   .level p b { color: var(--ink); font-weight: 600; }
   .mail { width: 100%; margin-top: 8px; }
+  .mailbtn { width: 100%; margin-top: 8px; min-height: 44px; font-size: 15px; }
+  .note.bad { color: #ff7a6b; }
   .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: #5f5f5f; }
   .level p.lost { margin-top: 4px; color: #ff7a6b; }
 

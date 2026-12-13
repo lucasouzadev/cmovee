@@ -48,6 +48,18 @@ export function emailFor(kind: Kind, it: Pick<Item, 'title' | 'place' | 'priorit
   return { subject: headline, text, html };
 }
 
+/** E-mail com o link de confirmação (o endereço só recebe lembretes depois de abrir o link). */
+export function confirmEmail(link: string) {
+  const subject = 'Confirme seu e-mail no Cmovee';
+  const text = `Toque no link para ativar os lembretes de prazo:\n\n${link}\n\nO link vale por 48 horas. Se não foi você, ignore este e-mail: nada será enviado.`;
+  const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#111">`
+    + `<h2 style="margin:0 0 12px;font-size:20px">Confirme seu e-mail</h2>`
+    + `<p style="margin:0 0 20px;font-size:16px;line-height:1.5">Toque no botão para ativar os lembretes de prazo do Cmovee.</p>`
+    + `<p style="margin:0 0 24px"><a href="${esc(link)}" style="display:inline-block;padding:12px 22px;border-radius:24px;background:#ffd60a;color:#111;font-weight:600;text-decoration:none">Confirmar e-mail</a></p>`
+    + `<p style="margin:0;font-size:12px;color:#777">O link vale por 48 horas. Se não foi você, ignore este e-mail: nada será enviado.</p></div>`;
+  return { subject, text, html };
+}
+
 export const validEmail = (s: string) => s.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
 /** Ids de e-mail agendados por missão, guardados no aparelho para poder cancelar. */

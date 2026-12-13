@@ -9,7 +9,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadEmail, saveBooked, saveEmail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
@@ -32,7 +32,7 @@
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { pending, validEmail, type Item } from './lib/reminders';
-  import { syncReminders } from './lib/remindersSync';
+  import { confirmToken, syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
   import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
@@ -42,7 +42,9 @@
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
-  let email = $state(loadEmail());
+  let mail = $state(loadMail());
+  const email = $derived(mail.email);
+  const mailOn = $derived(mailActive(mail));
   // Boas-vindas só para quem chega sem nada (sem missões nem lugares) e ainda não viu; dá para rever no Perfil.
   let intro = $state(!loadSeen() && !(loadMissions()?.length) && !Object.keys(loadPlaces()).length);
   const endIntro = () => { intro = false; saveSeen(); };
@@ -143,16 +145,25 @@
   $effect(() => saveMissions($state.snapshot(missions)));
   $effect(() => saveDefs($state.snapshot(defs)));
   $effect(() => saveName(name));
-  $effect(() => saveEmail(email));
+  $effect(() => saveMail($state.snapshot(mail)));
+  // Link do e-mail de confirmação (?confirmar=token): troca o token pela prova e limpa o endereço da barra.
+  onMount(async () => {
+    const token = new URLSearchParams(location.search).get('confirmar');
+    if (!token) return;
+    history.replaceState(null, '', location.pathname);
+    const r = await confirmToken(token);
+    if (r) { mail = { email: r.email, proof: r.proof, proofEmail: r.email }; say({ title: 'E-mail confirmado', body: 'Você vai receber lembretes de prazo.' }); }
+    else say({ title: 'Link vencido', body: 'Peça um novo no Perfil.' });
+  });
 
   // Lembretes por e-mail: com e-mail salvo, o servidor agenda "vence em 1 h" e "venceu" pelo Resend.
   // Refaz só quando o conjunto de prazos ou o e-mail muda, 3 s depois da última edição. Sem e-mail, cancela o que havia.
-  const remindKey = $derived(JSON.stringify([email, pending(missions, id => def(id)?.name, Math.floor(now / 6e4) * 6e4)]));
+  const remindKey = $derived(JSON.stringify([mailOn ? email : '', mail.proof, pending(missions, id => def(id)?.name, Math.floor(now / 6e4) * 6e4)]));
   $effect(() => {
     const key = remindKey;
     const t = setTimeout(async () => {
-      const [mail, items] = JSON.parse(key) as [string, Item[]];
-      const r = await syncReminders(validEmail(mail) ? mail : '', items, loadBooked());
+      const [to, proof, items] = JSON.parse(key) as [string, string, Item[]];
+      const r = await syncReminders(validEmail(to) ? to : '', proof, items, loadBooked());
       if (r) saveBooked(r);
     }, 3000);
     return () => clearTimeout(t);
@@ -377,7 +388,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} {email} onintro={() => (intro = true)} onemail={v => (email = v)} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
   <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">

@@ -393,10 +393,10 @@ suite('lembretes', () => {
     const it = { missionId: 'a', title: 'a', due: NOW + 5 * H, priority: 2 as const };
     let sent: any = null;
     const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: ['id1'] } }) }; }) as unknown as typeof fetch;
-    expect(await syncReminders('a@b.co', [it], {}, ok)).toEqual({ a: { due: it.due, ids: ['id1'] } });
-    expect(sent.items).toHaveLength(1);
-    expect(await syncReminders('', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ a: { due: it.due, ids: ['id1'] } });
+    expect(sent.items).toHaveLength(1); expect(sent.proof).toBe('prova');
+    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
     expect(sent.cancel).toEqual(['id1']);
-    expect(await syncReminders('a@b.co', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
   });
 });
