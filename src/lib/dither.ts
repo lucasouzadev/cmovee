@@ -36,23 +36,44 @@ const put = (k: Ctx, x: number, y: number, c: Rgb, a: number) => { const i = (y 
 const flush = (k: Ctx) => k.cv.getContext('2d')!.putImageData(k.img, 0, 0);
 
 /**
- * Relevo de mapa tramado: curvas de nível (ruído em faixas) + anéis de bússola saindo de (cx, cy), em fração da área.
- * Mais denso no alto, some embaixo para o cover assentar no fundo da tela.
+ * Globo-bússola tramado: esfera sombreada (Lambert contra Bayer), continentes em ruído, meridianos e paralelos como linhas finas,
+ * marcas de rosa-dos-ventos em volta e uma grade de pontos esparsa ao fundo. Centro em (cx, cy), fração da área.
+ * Células de 2 px: o ponto é fino e a forma lê de longe.
  */
 export function paintField(cv: HTMLCanvasElement, w: number, h: number, ink: string, o: { seed?: number; cx?: number; cy?: number } = {}) {
   const k = open(cv, w, h); if (!k) return;
-  const c = rgb(ink), seed = o.seed ?? 7, cx = (o.cx ?? 0.5) * w, cy = (o.cy ?? 1) * h;
+  const c = rgb(ink), seed = o.seed ?? 7;
+  const R = h * 0.4, gx = (o.cx ?? 0.72) * w, gy = (o.cy ?? 0.5) * h;
+  const L = (() => { const v = [-0.5, -0.6, 0.62], n = Math.hypot(v[0], v[1], v[2]); return v.map(t => t / n); })();
+  const tilt = 0.4;                                       // eixo inclinado, como o disco do app
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = fbm(x / 48, y / 48, seed);                 // relevo suave: morros largos, não ruído de TV
-    const down = 1 - y / h;                              // 1 no alto, 0 embaixo
-    let v = (0.08 + n * 0.32) * Math.pow(down, 1.1) * 1.15;   // base tramada: mais densa onde o relevo é alto e no topo
-    // Curvas de nível: linhas sólidas, uma a cada faixa de relevo; somem junto com o fade da base.
-    const band = (n * 7) % 1;
-    const line = band < 0.045 && down > 0.12;
-    // Anéis da bússola saindo do avatar, achatados como o disco inclinado do app; pontilhados.
-    const d = Math.hypot(x - cx, (y - cy) * 1.3);
-    const ring = d % 20 < 1 && d < w * 0.7 && (x + y) % 2 === 0 && down > 0.1;
-    if (line || ring || v > bayer(x, y)) put(k, x, y, c, line ? 255 : ring ? 200 : 255);
+    const dx = (x - gx) / R, dy = (y - gy) / R, r2 = dx * dx + dy * dy;
+    const down = 1 - y / h;
+    if (r2 <= 1) {
+      const dz = Math.sqrt(1 - r2);
+      const lam = Math.max(0, dx * L[0] + dy * L[1] + dz * L[2]);
+      // coordenadas na esfera (inclinada) para continente e grade
+      const rx = dx * ct - dy * st, ry = dx * st + dy * ct;
+      const lon = Math.atan2(rx, dz), lat = Math.asin(Math.max(-1, Math.min(1, ry)));
+      const land = fbm(lon * 1.6 + 3, lat * 2.2 + 2, seed) > 0.5;
+      const mer = Math.abs(((lon * 6 / Math.PI) + 1000.5) % 1 - 0.5) < 0.5 * (1.4 / (R * Math.max(dz, 0.25)) * 3);
+      const par = Math.abs(((lat * 6 / Math.PI) + 1000.5) % 1 - 0.5) < 0.5 * (1.4 / R * 3);
+      const rim = r2 > 0.955;
+      let v = 0.08 + lam * (land ? 0.95 : 0.42);
+      if (rim) { put(k, x, y, c, 255); continue; }   // contorno do globo
+      if (mer || par) { if (lam > 0.04) { put(k, x, y, c, 255); continue; } }
+      if (v > bayer(x, y)) put(k, x, y, c, 255);
+      continue;
+    }
+    // fora do globo: marcas de bússola em anel (a cada 15°, mais longas a cada 90°) e grade de pontos que some embaixo
+    const d = Math.sqrt(r2), ang = Math.atan2(dy, dx);
+    if (d > 1.14 && d < 1.34) {
+      const step = ((ang * 180 / Math.PI + 360) % 15);
+      const major = Math.abs(((ang * 180 / Math.PI + 360) % 90)) < 1.6 || Math.abs(((ang * 180 / Math.PI + 360) % 90) - 90) < 1.6;
+      if (step < 1.1 && (major || d < 1.22)) { put(k, x, y, c, major ? 255 : 190); continue; }
+    }
+    if (x % 6 === 0 && y % 6 === 0 && down > 0.12 && (1 - Math.min(1, (d - 1.4) / 2)) > bayer(x >> 1, y >> 1) * 1.1) put(k, x, y, c, 120);
   }
   flush(k);
 }
@@ -75,7 +96,8 @@ export function paintPhoto(cv: HTMLCanvasElement, w: number, h: number, img: Can
   for (let i = 0; i < w * h; i++) { const l = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255; lum[i] = l; if (l < lo) lo = l; if (l > hi) hi = l; }
   const span = Math.max(0.2, hi - lo), light = rgb(o.light), dark = o.dark ? rgb(o.dark) : null, gain = o.gain ?? 1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = ((lum[y * w + x] - lo) / span) * gain;
+    let v = ((lum[y * w + x] - lo) / span);
+    v = Math.min(1, Math.max(0, (v - 0.5) * 1.35 + 0.5)) * gain;   // curva em S: sombras e luzes se separam, o rosto lê
     if (o.fade) v *= Math.pow(1 - y / h, 0.8);
     if (v > bayer(x, y)) put(k, x, y, light, 255);
     else if (dark) put(k, x, y, dark, 255);

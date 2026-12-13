@@ -75,3 +75,7 @@ button.row:active, button.li:active { background: var(--fill); }
 .field::placeholder { color: #6a6a6a; }
 .label { display: block; margin: 18px 0 8px; font-size: 13px; color: var(--dim); }
 .late { color: #ff7a6b !important; }
+
+/* Sem barra de rolagem visível em nenhuma tela (a rolagem segue funcionando). */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }

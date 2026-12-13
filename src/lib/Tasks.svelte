@@ -73,7 +73,7 @@
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Destaque: a ação principal da tela (igual ao "Nova" das folhas). */
   .add { position: fixed; z-index: 2; top: calc(18px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); height: 36px; padding: 0 14px 0 11px; display: flex; align-items: center; gap: 5px;
-    border-radius: 18px; background: var(--home); color: #0c0c0c; font-size: 14px; font-weight: 600; box-shadow: 0 0 18px color-mix(in srgb, var(--home) 35%, transparent); }
+    border-radius: 18px; background: var(--home); color: #0c0c0c; font-size: 14px; font-weight: 600; }
   .add::before { content: '+'; font-size: 18px; font-weight: 500; line-height: 1; margin-top: -2px; }
   .add:active { transform: scale(.96); }
   main { --side: clamp(24px, 5vw, 40px); max-width: 34rem; margin: 0 auto; padding: calc(84px + env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }

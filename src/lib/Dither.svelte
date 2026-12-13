@@ -4,7 +4,7 @@
   // Tela tramada (dithering) que preenche o pai. `src` = foto (vira duas tintas); sem foto, o relevo de mapa.
   // `cell` = tamanho do ponto em px de tela. Redesenha só quando algo muda (cor, foto, tamanho), nunca por quadro.
   type Props = { ink: string; src?: string; paper?: string | null; cell?: number; fade?: boolean; seed?: number; cx?: number; cy?: number; gain?: number };
-  let { ink, src = '', paper = null, cell = 4, fade = false, seed = 7, cx = 0.5, cy = 1, gain = 1 }: Props = $props();
+  let { ink, src = '', paper = null, cell = 2, fade = false, seed = 7, cx = 0.72, cy = 0.5, gain = 1 }: Props = $props();
 
   let cv = $state<HTMLCanvasElement>();
   let box = $state({ w: 0, h: 0 });
