@@ -133,7 +133,7 @@ export function merge(parts: Parts[], center: Fix, at = Date.now(), radius = TIL
   for (const p of parts) for (const k of Object.keys(all) as (keyof Parts)[]) (all[k] as unknown[]).push(...(p[k] as unknown[]));
   const cap = <T>(l: T[], d: (v: T) => number, n = MAX) => l.sort((a, b) => d(a) - d(b)).slice(0, n);
   return {
-    center, at, radius,
+    center, at, radius, credit: 'OpenMapTiles',
     buildings: cap(dedupe(all.buildings, b => rk(b.ring)), b => dist(b.ring)),
     roads: cap(dedupe(all.roads, r => rk(r.pts)), r => dist(r.pts)),
     paths: cap(dedupe(all.paths, rk), dist),

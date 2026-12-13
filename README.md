@@ -2,21 +2,23 @@
 
 Antigo nome de trabalho: Bússola.
 
-Tarefas como missões num mapa de jogo. Uma bússola com cidade 3D aponta para onde cada missão está.
-Veja `PROMPT.md` para o escopo completo e as fases.
+Tarefas como missões num mapa de jogo. Uma bússola noturna com o bairro real em 3D aponta para onde cada missão está.
+Veja `PROMPT.md` para o escopo, as fases e o que está feito.
 
 ## Rodar
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # testes da lógica (giro, sensor, missões, posição)
+npm test           # testes da lógica (giro, sensor, missões, posição, blocos do mapa)
 npm run check      # tipos
 npm run build      # versão web em dist/
 ```
 
 Sensor de direção só funciona em HTTPS (iPhone) e em aparelho real. No computador, arraste o disco
 ou use as setas ← →.
+
+**Produção:** push no `main` publica em https://cmovee.ponto.club (Vercel). Antes de qualquer push: `npm run check`, `npx vitest run`, `npm run build`.
 
 **Capacitor (iOS/Android):** `npm run sync` gera a web e copia para `ios/` e `android/`.
 Precisa de Node 24 ou mais novo. Abrir o projeto iOS exige Mac com Xcode.
@@ -27,17 +29,21 @@ Precisa de Node 24 ou mais novo. Abrir o projeto iOS exige Mac com Xcode.
 |---|---|
 | `src/lib/geo.ts` | Matemática: menor giro, suavização, rumo, distância, andar. Sem tela, fácil de testar. |
 | `src/lib/missions.ts` | Modelo: missão, lugar, condições, travada ou liberada, arco do prazo. |
-| `src/lib/city.ts` | Cidade 3D procedural (Three.js), carregada à parte. |
+| `src/lib/city.ts` | Cena 3D (Three.js), carregada à parte: a mesma serve à bússola e ao mapa expandido. |
+| `src/lib/MapCard.svelte` | Mapa expandido: cartão que cresce do disco; arrastar, pinça, pinos, norte. |
+| `src/lib/tiles.ts` | Blocos do mapa (PMTiles em mapa.ponto.club) → bairro em metros; cache no aparelho. |
 | `src/lib/Compass.svelte` | Disco, anel, ícones, arcos, linha até o destino e rastro. |
 | `src/lib/heading.ts` | Sensor de direção (iOS e Android) e permissão. |
-| `src/App.svelte` | Estado do app, painel de missões, avisos, caminhada simulada. |
+| `src/App.svelte` | Estado do app, painel de missões, avisos, GPS e sensor. |
 | `src/lib/MissionForm.svelte` | Criar e editar missão: título, notas, lugar, prazo e as 4 condições. |
 | `src/lib/store.ts` | Salva missões, lugares e posições em `localStorage`; descarta dado estragado. |
 | `src/lib/Profile.svelte`, `profile.ts` | Perfil para tela grande: nome, frases, próximas, diário. Sem gráficos. |
-| `src/lib/osm.ts`, `areaMesh.ts` | Baixa o bairro (Overpass/OpenStreetMap), vira metros e depois malhas 3D. |
+| `src/lib/osm.ts`, `areaMesh.ts` | Bairro pela Overpass (reserva dos blocos), tipo `Area`, malhas 3D. |
+| `src/lib/game.ts` | XP, nível, sequência de dias, conquistas (calculados do histórico). |
+| `src/lib/glass/` | Vidro líquido dos botões (motor MIT de bilalgursen/liquid-glass). |
 | `src/lib/geocode.ts` | Endereço → coordenadas (Nominatim/OpenStreetMap), só ao tocar em Buscar. |
 | `src/lib/gps.ts` | GPS do navegador (`watchPosition`). |
-| `src/lib/mock.ts` | Dados de exemplo. Troque por dados reais na fase 4. |
+| `src/lib/mock.ts`, `fixtures.ts` | Ponto de partida antes do 1º sinal do GPS; dados só para testes. |
 
 ## Decisões e motivos
 
@@ -48,35 +54,32 @@ Precisa de Node 24 ou mais novo. Abrir o projeto iOS exige Mac com Xcode.
   e para o GPS, que só precisa converter latitude/longitude em metros. Nada na tela muda quando o GPS entrar.
 - **GPS e não contagem de passos:** passos acumulam erro a cada curva; o GPS dá a posição com erro de alguns metros.
   Passos podem ajudar em lugar fechado, só no app nativo.
-- **Linha reta até o destino:** seguir ruas exige um serviço de rotas. Fica para depois do mapa real.
-- **Rastro desenhado em escala fixa (1 m = 1,4 unidade, ~215 m no disco):** a cidade 3D ainda não se move com você;
-  ela é inventada. O bairro real vem do OpenStreetMap na fase 4.
+- **Linha reta até o destino:** seguir ruas exige um serviço de rotas. Ainda não existe.
+- **Rastro desenhado em escala fixa (1 m = 1,4 unidade, ~215 m no disco):** o rastro é SVG por cima do disco, não faz parte da cena 3D.
 - **Chegada a 80 m:** erro típico do GPS em rua é 5–20 m; 80 m evita o aviso falhar perto de prédios altos.
   A constante é `ARRIVED` em `missions.ts`.
-- **Caminhada simulada a 30 m/s:** só para testar sem sair de casa. Você anda para onde a bússola aponta,
-  então precisa girar para o destino, como no uso real.
-- **Dois modos (botão Lugares):** exemplo (posição simulada) e GPS. No GPS o primeiro sinal vira o ponto (0, 0) do mapa;
-  você salva cada lugar parado nele ("Salvar aqui") e as coordenadas ficam em `localStorage`, só neste aparelho.
+- **O primeiro sinal do GPS vira o ponto (0, 0)** das posições; cada lugar salvo guarda latitude/longitude em `localStorage`, só neste aparelho.
+  (O modo Exemplo e a caminhada simulada saíram na rodada 2.)
 - **Ícone junto da seta a menos de 25 m (`HERE`):** nessa distância o rumo até o lugar é ruído do GPS, e o ícone ficaria pulando no aro.
-- **Missões e lugares em `localStorage`, só neste aparelho:** funciona sem internet e sem servidor. A 1ª abertura traz exemplos.
+- **Missões e lugares em `localStorage`, só neste aparelho:** funciona sem internet e sem servidor. O app começa vazio.
   A API em Go (fase 8) passa a ser a fonte e o aparelho vira cache. Cada missão concluída guarda `doneAt`, que alimenta o perfil.
 - **Apagar missão tira a condição "depois de" de quem dependia dela:** senão a dependente ficaria travada para sempre.
 - **Vista escolhida pelo ponteiro, não pelo tamanho da tela:** toque (`pointer: coarse`) abre a bússola; mouse ou controle abre o perfil.
   Um tablet grande ainda é bússola; um notebook pequeno ainda é perfil. A escolha manual ("Ver perfil" / "Abrir bússola") fica salva.
 - **Perfil sem dashboard:** frases e um diário em ordem de data, porque número solto não diz o que fazer.
-- **Bairro baixado na hora, no aparelho (Overpass API), com cache de 3 bairros por 14 dias:** sem servidor nosso, sem chave.
-  Recarrega quando você anda 250 m para longe do centro. Sem internet, cai na cidade de exemplo. O crédito "© colaboradores do OpenStreetMap" é exigido pela licença e aparece na tela.
+- **Bairro pelos blocos do nosso servidor (rodada 6); Overpass só de reserva** (fora da região ou sem rede), com cache de 3 bairros por 14 dias.
+  Recarrega quando você anda 250 m para longe do centro. O crédito exigido pela licença aparece na tela: "© OpenMapTiles © OpenStreetMap" com blocos, "© OpenStreetMap" com Overpass.
 - **Só prédios, ruas, água e parques; prédios com altura ×1,5:** da câmera de cima, altura real parece placa no chão. Sem altura no OSM, a altura é estável por id (7 a 13 m).
   Pátios internos (relações multipolígono) ficam de fora por enquanto.
 - **Lugar por endereço:** você digita o endereço, escolhe o resultado e o lugar é salvo com latitude/longitude. Alternativa: "Usar onde estou agora".
   A busca só roda ao tocar em Buscar (a regra do Nominatim é 1 pedido por segundo, sem autocompletar). O texto do endereço vai ao serviço do OpenStreetMap.
-- **Exemplos removíveis:** Casa, Academia, Bar e as 5 missões são só demonstração; "Remover os exemplos" limpa tudo (com Desfazer).
 - **Navegador só rastreia com a tela ligada.** Em segundo plano exige app nativo.
 
 ## O que ainda não foi provado
 
-Sensor real, iPhone, Android, GPS, builds nativos, relógio. Tudo testado até aqui foi em navegador de computador
-com sensor simulado.
+Android, builds nativos (iOS/Android), relógio, uso em segundo plano. No iPhone (dez/2026) o dono testou sensor, GPS e mapa por blocos
+na web: funcionam, com os problemas de desempenho tratados na rodada 7. A suíte E2E (Playwright, 20 testes) citada nas rodadas
+anteriores **não está no repositório**; só os testes de lógica (`vitest`) estão.
 
 ## Rodada de polimento 2 (dez/2026)
 
@@ -117,3 +120,15 @@ com sensor simulado.
 - **Cores dos pinos no vidro**: `lib/tint.ts` (`mixHex`, `blendHex`, `arcGlow`). Botão Mapa brilha com os pinos perto; pílula usa a cor da guia; botões e cartão do mapa usam a média dos pinos com missão.
 - **Motor de mapa por blocos** (`lib/tiles.ts`): PMTiles z14 de `https://mapa.ponto.club/sudeste.pmtiles` (Planetiler, SP/RJ/MG/ES, 880 MB, nginx atrás do Traefik do Coolify). Converte para `Area` (raio 550 m), cache em memória + IndexedDB (`bussola.blocos.v1`, 24 blocos, 30 dias), adianta o bloco da frente pelo rumo do GPS. Overpass continua de reserva fora da região ou sem rede. Sem árvores soltas (o esquema do bloco não tem). Crédito: © OpenMapTiles © OpenStreetMap.
 - Fixtures reais em `src/lib/tiles-fixtures/` (só testes; não entram no bundle).
+
+## Rodada 7 — desempenho do mapa (dez/2026)
+
+Vídeo do dono no iPhone: mapa lento, expandido pesado, abrir/fechar lento, expandido sem acompanhar o giro.
+- **Uma cena por vez.** Com o mapa expandido aberto, a bússola continua calculando o rumo (o mapa usa), mas para de desenhar e adia a troca de bairro (`paused`). Medido no Chromium: a bússola fazia ~1100 desenhos WebGL em 2 s por baixo do mapa; agora 0.
+- **Mapa expandido nasce uma vez.** A cena do cartão é criada depois da animação de abertura e guardada entre aberturas (`kept` em `MapCard.svelte`). Reabrir: maior travada caiu de ~470 ms para ~150 ms no mesmo teste.
+- **Desenha só quando algo muda** (rumo, posição, zoom, tamanho, pinos); parado, ~10 quadros/s para a poeira. Desenhos do mapa em 2 s: 512 → 288.
+- **Vidro dos botões do mapa sem `live`.** Ler o canvas WebGL a cada quadro trava a GPU; agora relê no máximo a cada 120 ms.
+- **Posição desliza entre sinais do GPS** (`glide` em `geo.ts`, ~0,35 s) em vez de pular uma vez por segundo; salto acima de 150 m (bairro novo) vai direto.
+- **Norte no mapa expandido** (o mapa gira com você) e **crédito OpenMapTiles** na bússola e no mapa.
+- **Giro do expandido:** testado com sensor simulado: o mapa acompanha o rumo (norte vai para a esquerda com rumo 90°, para baixo com 180°). No iPhone a causa provável era o desempenho acima. Falta confirmar no aparelho, junto da "seta invertida" (não reproduzida).
+- **Ainda não tratado:** reconstrução do bairro a cada 250 m ainda é feita de uma vez (pode engasgar); gestos de girar/inclinar; blocos grandes "chapados" vistos no vídeo (0:44, 0:52, 1:46).

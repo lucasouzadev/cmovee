@@ -7,7 +7,7 @@
   import Compass, { type Spot } from './lib/Compass.svelte';
   import { delta, meters, norm, turnHint, distTo, bearingTo, toMeters, type Fix, type Pos } from './lib/geo';
   import { startGps, type GpsFix } from './lib/gps';
-  import { loadArea, type Area } from './lib/osm';
+  import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
   import { loadAvatar, loadDefs, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
@@ -354,7 +354,7 @@
     <i class={dot}></i>
   </button>
 
-  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} {trail} route={goal ?? null} pop={pop_} {pulse} {sun}
+  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} {trail} route={goal ?? null} pop={pop_} {pulse} {sun} paused={mapOpen}
     onturn={d => (target = norm(d))} ondrag={manual} ontap={useSensor} onpick={s => pick(s.place.id)} onexpand={expand} />
 
   {#if gps === 'ask' || gps === 'denied'}
@@ -371,7 +371,7 @@
       {#key label}<span>{label}</span>{/key}
     </button>
   {/if}
-  {#if area}<p class="osm">© OpenStreetMap</p>{/if}
+  {#if area}<p class="osm">{creditOf(area)}</p>{/if}
 </main>
 {/if}
 
