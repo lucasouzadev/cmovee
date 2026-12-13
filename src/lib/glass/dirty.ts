@@ -21,8 +21,20 @@ export function glassDirty(source: Element) {
   if (!raf) raf = requestAnimationFrame(flush);
 }
 
+let held = 0;
+/** Há uma transição segurando as fotos do vidro agora? */
+export const glassHeld = () => held > 0;
+/** Segura os avisos durante uma transição grande (ex.: o mapa abrindo): reler a tela a cada quadro dela
+ *  custaria mais que a própria animação. Ao soltar, um aviso só, da página inteira. */
+export function glassHold() {
+  held++;
+  let on = true;
+  return () => { if (!on) return; on = false; held--; if (!held) glassDirty(document.documentElement); };
+}
+
 function flush() {
   raf = 0;
+  if (held) { queued.clear(); return; }
   if (!queued.size) return;
   const list = [...queued];
   queued.clear();

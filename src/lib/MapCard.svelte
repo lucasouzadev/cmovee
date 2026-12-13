@@ -15,7 +15,7 @@
   import { arcSpan, locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
-  import { glassDirty } from './glass/dirty';
+  import { glassDirty, glassHold } from './glass/dirty';
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
   import { blendHex, mixHex } from './tint';
 
@@ -27,7 +27,7 @@
   };
   let { area, areaPos, me, heading, places, missions, world, now, route, trail, from, onclose, onstart, oncomplete, onnew }: Props = $props();
 
-  let card: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
+  let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
   let ready = $state(false);
   let spin = $state(0);                          // quanto girei à mão, somado ao rumo do sensor (0 = segue o sensor)
@@ -165,21 +165,25 @@
     return () => { gone = true; cancelAnimationFrame(raf); ro?.disconnect(); canvas?.remove(); };
   });
 
-  // Abre e fecha: recorte (clip-path) do tamanho do disco até o cartão inteiro, e de volta.
-  let closing = false;
+  // Abre e fecha como a própria bússola crescendo: um círculo do tamanho do disco se abre até cobrir o cartão,
+  // enquanto o mapa dentro dele sai de um zoom leve (parece a esfera chegando perto) e o fundo escurece. Fechar é o inverso.
+  // Só transform, opacity e clip-path (a GPU compõe; nada de layout por quadro), e o vidro só refaz a foto no fim.
+  let closing = $state(false);
   function grow(open: boolean): Promise<void> {
     if (!from || matchMedia('(prefers-reduced-motion:reduce)').matches) { if (!open) onclose(); return Promise.resolve(); }
     const c = card.getBoundingClientRect();
-    const r = from.width / 2;
-    const disc = `inset(${from.top - c.top}px ${c.right - from.right}px ${c.bottom - from.bottom}px ${from.left - c.left}px round ${r}px)`;
-    const full = 'inset(0px 0px 0px 0px round 44px)';
-    const a = card.animate({ clipPath: open ? [disc, full] : [full, disc] }, { duration: open ? 460 : 340, easing: open ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
-    // Animação feita por JS (Web Animations) não dispara eventos CSS: avisa o vidro a cada quadro dela.
-    let on = true;
-    const tick = () => { if (!on) return; glassDirty(card); requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-    const done = () => { on = false; glassDirty(card); };
-    return a.finished.then(() => { done(); if (!open) onclose(); }, done);
+    const cx = from.left + from.width / 2 - c.left, cy = from.top + from.height / 2 - c.top, r = from.width / 2;
+    const R = Math.max(Math.hypot(cx, cy), Math.hypot(c.width - cx, cy), Math.hypot(cx, c.height - cy), Math.hypot(c.width - cx, c.height - cy));
+    const disc = `circle(${r}px at ${cx}px ${cy}px)`, full = `circle(${R}px at ${cx}px ${cy}px)`;
+    stage.style.transformOrigin = `${cx}px ${cy}px`;
+    const o: KeyframeAnimationOptions = { duration: open ? 520 : 380, easing: open ? 'cubic-bezier(.25,.8,.25,1)' : 'cubic-bezier(.45,0,.7,.4)', fill: 'forwards' };
+    const all = [
+      card.animate({ clipPath: open ? [disc, full] : [full, disc] }, o),
+      stage.animate({ transform: open ? ['scale(1.22)', 'none'] : ['none', 'scale(1.22)'] }, o),
+      dim.animate({ opacity: open ? [0, 1] : [1, 0] }, o),
+    ];
+    const done = glassHold();   // nenhuma foto do vidro durante a animação; uma só no fim
+    return Promise.all(all.map(a => a.finished)).then(() => { done(); if (!open) onclose(); }, done);
   }
   function close() { if (closing) return; closing = true; picked = null; grow(false); }
 
@@ -350,10 +354,10 @@
   function rise(_: Element) { return { duration: 260, easing: cubicOut, css: (t: number) => `transform: translateY(${(1 - t) * 110}%); opacity:${t}` }; }
 </script>
 
-<div class="dim" aria-hidden="true"></div>
-<div class="card" bind:this={card} role="dialog" aria-modal="true" aria-label="Mapa">
+<div class="dim" bind:this={dim} aria-hidden="true"></div>
+<div class="card" class:closing bind:this={card} role="dialog" aria-modal="true" aria-label="Mapa">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="stage" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
+  <div class="stage" bind:this={stage} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
     <div class="gl" bind:this={host}></div>
     {#if !area}<p class="wait">{ready ? 'Esperando o mapa do bairro…' : ''}</p>{/if}
 
@@ -448,7 +452,10 @@
   .card { position: fixed; z-index: 7; inset: calc(8px + env(safe-area-inset-top)) 10px calc(26px + env(safe-area-inset-bottom)); border-radius: 44px; overflow: hidden;
     background: #111; clip-path: inset(0 round 44px); }
   @media (min-width: 820px) { .card { inset: 24px 24px 40px; max-width: 1100px; margin: 0 auto; } .credit { bottom: 14px; } }
-  .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+  .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; will-change: transform; }
+  /* Botões e faixa entram depois que o círculo abriu e somem logo ao fechar (o vidro deles só é refeito no fim). */
+  .top, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
+  .closing .top, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
