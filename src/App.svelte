@@ -9,7 +9,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadAvatar, loadDefs, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
@@ -25,11 +25,15 @@
   const debug = new URLSearchParams(location.search).has('debug');
   const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
+  import Tasks from './lib/Tasks.svelte';
   import Notice, { type Note } from './lib/Notice.svelte';
+  import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
   import { CHROME, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
+  import { pending, validEmail, type Item } from './lib/reminders';
+  import { confirmToken, syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
   import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
@@ -37,8 +41,15 @@
   let missions = $state(loadMissions() ?? []);
   let defs = $state<PlaceDef[]>(loadDefs() ?? []);
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
+  let tasksOpen = $state(false);
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
+  let mail = $state(loadMail());
+  const email = $derived(mail.email);
+  const mailOn = $derived(mailActive(mail));
+  // Boas-vindas só para quem chega sem nada (sem missões nem lugares) e ainda não viu; dá para rever no Perfil.
+  let intro = $state(!loadSeen() && !(loadMissions()?.length) && !Object.keys(loadPlaces()).length);
+  const endIntro = () => { intro = false; saveSeen(); };
   let now = $state(Date.now());
   let target = $state(0), heading = $state(0);
   let me = $state<Pos>(origin);
@@ -134,8 +145,32 @@
   });
 
   $effect(() => saveMissions($state.snapshot(missions)));
+  $effect(() => { document.body.classList.toggle('over-map', mapOpen); });
   $effect(() => saveDefs($state.snapshot(defs)));
   $effect(() => saveName(name));
+  $effect(() => saveMail($state.snapshot(mail)));
+  // Link do e-mail de confirmação (?confirmar=token): troca o token pela prova e limpa o endereço da barra.
+  onMount(async () => {
+    const token = new URLSearchParams(location.search).get('confirmar');
+    if (!token) return;
+    history.replaceState(null, '', location.pathname);
+    const r = await confirmToken(token);
+    if (r) { mail = { email: r.email, proof: r.proof, proofEmail: r.email }; say({ title: 'E-mail confirmado', body: 'Você vai receber lembretes de prazo.' }); }
+    else say({ title: 'Link vencido', body: 'Peça um novo no Perfil.' });
+  });
+
+  // Lembretes por e-mail: com e-mail salvo, o servidor agenda "vence em 1 h" e "venceu" pelo Resend.
+  // Refaz só quando o conjunto de prazos ou o e-mail muda, 3 s depois da última edição. Sem e-mail, cancela o que havia.
+  const remindKey = $derived(JSON.stringify([mailOn ? email : '', mail.proof, pending(missions, id => def(id)?.name, Math.floor(now / 6e4) * 6e4)]));
+  $effect(() => {
+    const key = remindKey;
+    const t = setTimeout(async () => {
+      const [to, proof, items] = JSON.parse(key) as [string, string, Item[]];
+      const r = await syncReminders(validEmail(to) ? to : '', proof, items, loadBooked());
+      if (r) saveBooked(r);
+    }, 3000);
+    return () => clearTimeout(t);
+  });
   $effect(() => saveAvatar(avatar));
   // Folha, mapa ou nível abrindo/fechando: depois da animação o vidro refaz a foto do que está atrás dele.
   $effect(() => {
@@ -150,9 +185,22 @@
     const onWide = () => (wide = wideQ.matches);
     wideQ.addEventListener('change', onWide);
     const t = setInterval(() => (now = Date.now()), 1000);
-    navigator.permissions?.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') useGps(); }).catch(() => {});
-    return () => { clearInterval(t); stop?.(); stopGps?.(); wideQ.removeEventListener('change', onWide); };
+    navigator.permissions?.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') useGps(); }).catch(() => {}).finally(() => (settled = true));
+    const late = setTimeout(endSplash, 3000);   // sem bairro em 3 s (rede lenta): mostra o que tiver
+    return () => { clearInterval(t); clearTimeout(late); stop?.(); stopGps?.(); wideQ.removeEventListener('change', onWide); };
   });
+
+  // Abertura (index.html): sai quando há algo útil para ver — o bairro real, um erro, o convite do GPS,
+  // a introdução ou outra tela que não a bússola. Nunca a cidade de exemplo.
+  let settled = $state(false);
+  function endSplash() {
+    const s = document.getElementById('splash');
+    if (!s || s.dataset.ending) return;
+    s.dataset.ending = '1';
+    s.classList.add('out');
+    setTimeout(() => s.remove(), 400);
+  }
+  $effect(() => { if (area || areaErr || intro || view !== 'bussola' || (settled && gps !== 'wait' && gps !== 'on')) endSplash(); });
 
   // Chegada com folga: avisa ao entrar em 80 m e só "desarma" depois de sair de 130 m.
   // Antes, o GPS oscilando na borda repetia o aviso a cada poucos segundos.
@@ -356,7 +404,11 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
+  {#if tasksOpen}
+    <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
+      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
+  {/if}
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
   <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
@@ -544,11 +596,12 @@
   </Sheet>
 {/if}
 
+{#if intro}<Onboarding ondone={endIntro} />{/if}
 {#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
-    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} />
+    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
 {#if note}

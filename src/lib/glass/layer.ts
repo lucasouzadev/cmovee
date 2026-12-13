@@ -50,7 +50,7 @@
 
 
 import { drawAround, drawDom } from './dom-snapshot'
-import { touches, watchMotion } from './dirty'
+import { glassHeld, touches, watchMotion } from './dirty'
 
 /** Menor intervalo entre duas fotos do fundo pedidas por 'glass-dirty' (~30 por segundo). */
 const SOILED_MS = 33
@@ -895,7 +895,10 @@ export function mountGlass(canvasEl: HTMLCanvasElement, props: GlassLayerProps =
                   // when the colour of the page itself has changed: a theme.)
                   const aged = now - page.at > (live ? 12 : 120)
                   const carried = rides && byScroll
-                  const again = !!page.ctx && (page.stale || (holds ? recoloured : (moved && !rides) || (aged && !carried)))
+                  // Durante uma transição segurada (glassHold), nenhuma foto: fica marcada para o fim dela.
+                  const hold = glassHeld()
+                  if (hold) page.stale = true
+                  const again = !hold && !!page.ctx && (page.stale || (holds ? recoloured : (moved && !rides) || (aged && !carried)))
                   clearTimeout(page.timer)
                   page.timer = 0
                   if (page.ctx && again) {

@@ -111,7 +111,10 @@
   .icon:active { background: #ffffff2c; }
   .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .close svg { width: 13px; height: 13px; }
-  .trail :global(.add) { height: 32px; padding: 0 14px; display: grid; place-items: center; border-radius: 16px; background: var(--fill2); color: var(--ink); font-size: 14px; font-weight: 600; }
+  .trail :global(.add) { height: 32px; padding: 0 14px 0 11px; display: flex; align-items: center; gap: 5px; border-radius: 16px; background: var(--home); color: #0c0c0c; font-size: 14px; font-weight: 600;
+    box-shadow: 0 0 18px color-mix(in srgb, var(--home) 35%, transparent); }
+  .trail :global(.add)::before { content: '+'; font-size: 18px; font-weight: 500; line-height: 1; margin-top: -2px; }
+  .trail :global(.add:active) { transform: scale(.96); }
 
   .body { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
   .inner { padding: 8px 18px 20px; }

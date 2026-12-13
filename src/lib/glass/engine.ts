@@ -16,6 +16,8 @@
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
 
+import { glassHeld } from './dirty'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -3076,6 +3078,13 @@ function createEngine(): GlassEngine | null {
   const frame = (now: number) => {
     raf = 0
     if (dead) return
+    // A big transition holds the glass (glassHold in dirty.ts): every view keeps its last frame, nothing is
+    // measured, read or drawn until it lets go. One cheap check a frame meanwhile.
+    if (glassHeld()) {
+      last = now
+      raf = requestAnimationFrame(frame)
+      return
+    }
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches

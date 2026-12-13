@@ -11,6 +11,8 @@ import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
 import { clampView, toFix, trimIsle } from './islands';
+import { emailFor, plan, slots, validEmail } from './reminders';
+import { syncReminders } from './remindersSync';
 
 const world = (): World => ({ missions: missions(0), places: locate(places, start), now: new Date(2026, 11, 10, 15) });
 
@@ -361,5 +363,40 @@ suite('ilhas', () => {
     const a = { center: { lat: 0, lon: 0 }, at: 0, buildings: [{ ring: sq(-200, 0), h: 10 }, { ring: sq(100, 0), h: 10 }], roads: [], water: [], rivers: [], parks: [] };
     // Ilha 700 m a leste de um bairro de 550 m: o prédio 200 m a oeste dela (500 m do centro) já está no bairro.
     expect(trimIsle(a, { x: 700, y: 0 }, 550).buildings).toHaveLength(1);
+  });
+});
+
+suite('lembretes', () => {
+  const NOW = 1_800_000_000_000, H = 3600e3, D = 864e5;
+  test('dois horários, só os que ainda vêm e cabem em 29 dias', () => {
+    expect(slots(NOW + 3 * H, NOW).map(s => s.kind)).toEqual(['soon', 'late']);
+    expect(slots(NOW + 30 * 60e3, NOW).map(s => s.kind)).toEqual(['late']);   // 1 h antes já passou
+    expect(slots(NOW - H, NOW)).toEqual([]);
+    expect(slots(NOW + 40 * D, NOW)).toEqual([]);                              // além do que o Resend agenda
+  });
+  test('texto: escapa HTML, corta título e diz o XP em jogo', () => {
+    const m = emailFor('late', { title: '<b>x</b>'.repeat(30), place: 'Casa', priority: 3, due: NOW });
+    expect(m.html).not.toContain('<b>x');
+    expect(m.subject.length).toBeLessThan(100);
+    expect(m.text).toContain('25 XP');
+    expect(emailFor('soon', { title: 'Pagar', priority: 2, due: NOW }).subject).toBe('Vence em 1 hora: Pagar');
+  });
+  test('e-mail válido', () => { expect(validEmail('a@b.co')).toBe(true); expect(validEmail('a@b')).toBe(false); expect(validEmail('a b@c.com')).toBe(false); });
+  test('plano: agenda o novo, mantém o igual, cancela o que mudou ou sumiu', () => {
+    const it = (id: string, due: number) => ({ missionId: id, title: id, due, priority: 2 as const });
+    const p = plan([it('a', NOW + 5 * H), it('b', NOW + 9 * H)], { a: { due: NOW + 5 * H, ids: ['x1'] }, b: { due: NOW + 8 * H, ids: ['y1', 'y2'] }, c: { due: NOW + 3 * H, ids: ['z1'] } });
+    expect(p.schedule.map(i => i.missionId)).toEqual(['b']);
+    expect(p.cancel.sort()).toEqual(['y1', 'y2', 'z1']);
+    expect(Object.keys(p.keep)).toEqual(['a']);
+  });
+  test('sincronizar: sem e-mail cancela tudo; falha de rede não perde o que havia', async () => {
+    const it = { missionId: 'a', title: 'a', due: NOW + 5 * H, priority: 2 as const };
+    let sent: any = null;
+    const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: ['id1'] } }) }; }) as unknown as typeof fetch;
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ a: { due: it.due, ids: ['id1'] } });
+    expect(sent.items).toHaveLength(1); expect(sent.proof).toBe('prova');
+    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
+    expect(sent.cancel).toEqual(['id1']);
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
   });
 });
