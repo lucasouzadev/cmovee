@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
   import { glide, meters, type Pos } from './geo';
@@ -16,6 +16,7 @@
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
   import { glassDirty } from './glass/dirty';
+  import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
   import { blendHex, mixHex } from './tint';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
@@ -44,6 +45,57 @@
 
   // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
+
+  // Ilhas: lugares fora do bairro (até 4 km, os 6 mais perto) ganham ~250 m de mapa em volta.
+  const R = $derived(area?.radius ?? 550);
+  const wanted = $derived.by(() => {
+    if (!area) return [];
+    return places.map(p => ({ p, off: inArea(p) }))
+      .map(o => ({ ...o, d: Math.hypot(o.off.x, o.off.y) }))
+      .filter(o => o.d > R - 60 && o.d < ISLE_MAX)
+      .sort((a, b) => a.d - b.d).slice(0, ISLE_COUNT)
+      .map(({ p, off }) => { const f = toFix(off, area.center); return { id: p.id, off, fix: f, key: `${isleKey(f)}@${isleKey(area.center)}` }; });
+  });
+  const wantSig = $derived(wanted.map(w => w.key).join('|'));
+  let isles = $state<(Disk & { id: string })[]>([]);
+  $effect(() => {
+    void wantSig;   // só refaz quando o conjunto de ilhas muda (não a cada passo do GPS)
+    if (!ready || !city) return;
+    const [list, r] = untrack(() => [wanted, R] as const);
+    let stop = false;
+    Promise.all(list.map(w => loadIsle(w.fix).then(a => (a ? { ...w, area: trimIsle(a, w.off, r) } : null)))).then(got => {
+      if (stop || !city) return;
+      const ok = got.filter(g => !!g);
+      city.setIslands(ok.map(g => ({ key: g.key, area: g.area, x: g.off.x, y: g.off.y })));
+      isles = ok.map(g => ({ id: g.id, x: g.off.x, y: g.off.y, r: ISLE }));
+    });
+    return () => { stop = true; };
+  });
+  // Onde dá para arrastar: o bairro e as ilhas. Fora disso só haveria chão vazio.
+  const disks = $derived<Disk[]>([{ x: 0, y: 0, r: R }, ...isles]);
+  const limit = (p: Pos) => { const v = clampView({ x: areaPos.x + p.x, y: areaPos.y + p.y }, disks); return { x: v.x - areaPos.x, y: v.y - areaPos.y }; };
+
+  // Tocar num pino preso na borda leva até ele (o bairro ou a ilha dele), deslizando.
+  let flying = 0;
+  function fly(to: Pos) {
+    cancelAnimationFrame(flying);
+    const from = { ...pan }, t0 = performance.now(), T = 650;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 3);
+      pan = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+      if (k < 1) flying = requestAnimationFrame(step);
+    };
+    flying = requestAnimationFrame(step);
+  }
+  function tapPin(p: Located, edge: boolean) {
+    if (edge) {
+      const a = inArea(p);
+      if (disks.some(d => Math.hypot(a.x - d.x, a.y - d.y) <= d.r)) fly({ x: a.x - areaPos.x, y: a.y - areaPos.y });
+      picked = p.id;
+      return;
+    }
+    picked = picked === p.id ? null : p.id;
+  }
 
   onMount(() => {
     let gone = false, raf = 0, last = 0, drawn = 0, was = '';
@@ -135,7 +187,8 @@
       const k = city.metersPerPx(), h = (heading * Math.PI) / 180;
       const rx = Math.cos(h), ry = -Math.sin(h), ux = Math.sin(h), uy = Math.cos(h);
       const up = dy * k * 1.3;   // 1,3: a câmera inclinada encurta o eixo para a frente
-      pan = { x: pan.x - dx * k * rx + up * ux, y: pan.y - dx * k * ry + up * uy };
+      cancelAnimationFrame(flying);
+      pan = limit({ x: pan.x - dx * k * rx + up * ux, y: pan.y - dx * k * ry + up * uy });
     }
   }
   function up(e: PointerEvent) {
@@ -253,7 +306,7 @@
       {@const at = layout.get(pin.id)}
       {#if p && pin.front && at}
         <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
-          onclick={() => (picked = picked === p.id ? null : p.id)} aria-label="{p.name}, {meters(p.distance)}">
+          onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}">
           <i><Icon d={p.icon} /></i>
         </button>
       {/if}

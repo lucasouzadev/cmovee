@@ -104,6 +104,11 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   const osm = new THREE.Group();
   osm.scale.setScalar(1 / 0.7);   // desfaz a escala do grupo pai: aqui 1 unidade de cena = 32 m (ver S)
   city.add(osm);
+  // Ilhas (ver islands.ts): pedaços do mapa em volta de lugares longe, no mesmo sistema do bairro.
+  const isles = new THREE.Group();
+  osm.add(isles);
+  const isleOf = new Map<string, THREE.Group>();
+  let main: THREE.Group | null = null;
   const rand = seeded(11);
   const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
@@ -281,14 +286,26 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     metersPerPx() { return (2 * camera.position.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / canvas.clientHeight / S; },
     /** Troca a cidade de exemplo pelo bairro real (ou volta ao exemplo com null). */
     setArea(area: Area | null) {
-      osm.children.slice().forEach(c => disposeGroup(c as THREE.Group));
-      if (area) osm.add(buildArea(area, spark, windows));
+      if (main) { disposeGroup(main); main = null; }
+      if (area) osm.add((main = buildArea(area, spark, windows)));
       // A faixa de poeira do desenho original volta também no bairro real, com a névoa mais fraca para não apagar as ruas.
       demo.visible = !area && !map;
       band.visible = !map;
       for (const [m, o] of hazes) m.opacity = area ? o * 0.4 : o;
       airy.visible = fill.visible = !!area || map;
       ground.color.set(area ? 0x232323 : 0x3a3a3a);
+      draw();
+    },
+    /** Ilhas: `x`/`y` = centro da ilha em metros a partir do centro do bairro. Só monta as novas e solta as que saíram. */
+    setIslands(list: { key: string; area: Area; x: number; y: number }[]) {
+      const want = new Set(list.map(i => i.key));
+      for (const [k, g] of isleOf) if (!want.has(k)) { disposeGroup(g); isleOf.delete(k); }
+      for (const i of list) {
+        if (isleOf.has(i.key)) continue;
+        const g = buildArea(i.area, spark, windows);
+        g.position.set(i.x * S, 0, -i.y * S);
+        isles.add(g); isleOf.set(i.key, g);
+      }
       draw();
     },
     /** pos = onde estou, em metros, a partir do centro do bairro carregado. */
