@@ -22,10 +22,10 @@
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
-    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null;
+    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; next?: Located | null;
     from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onnew: (placeId: string) => void;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, from, onclose, onstart, oncomplete, onnew }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, next = null, from, onclose, onstart, oncomplete, onnew }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -43,7 +43,7 @@
   const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
   const sel = $derived(places.find(p => p.id === picked));
   // Seguindo uma missão: só o pino dela (e o que você tocou). Os outros somem para não competir com o caminho.
-  const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === picked) : places);
+  const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === next?.id || p.id === picked) : places);
   const selMissions = $derived(sel ? missions.filter(m => m.status !== 'done' && m.placeId === sel.id) : []);
   const withMissions = (id: string) => missions.some(m => m.status !== 'done' && m.placeId === id);
   const due = (id: string) => Math.min(...missions.filter(m => m.status !== 'done' && m.placeId === id).map(m => m.due));

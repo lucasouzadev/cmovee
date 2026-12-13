@@ -19,6 +19,8 @@ export type Mission = {
   doneAt?: number; // quando foi concluída; o perfil usa isto no diário
   /** 1 baixa, 2 média, 3 alta. Define quanto XP a missão vale. */
   priority: Priority;
+  /** Posição na trilha do dia (1, 2, 3…). Sem valor = fora da trilha. */
+  step?: number;
   xp?: number;     // XP ganho ao concluir (fica gravado: mudar a regra depois não mexe no passado)
 };
 export type Priority = 1 | 2 | 3;
@@ -65,6 +67,20 @@ export function describe(c: Condition, w: World): string {
 }
 
 export const locked = (m: Mission, w: World) => !m.conditions.every(c => met(c, w));
+
+// Trilha do dia: a fila ordenada das missões que você quer fazer hoje. Só o primeiro passo livre fica ativo;
+// concluir um puxa o próximo. Mora na própria missão (`step`), então não há segunda lista para ficar fora de sincronia.
+export const trailOf = (ms: Mission[]) => ms.filter(m => m.step && m.status !== 'done').sort((a, b) => a.step! - b.step!);
+export function trailAdd(ms: Mission[], m: Mission) { m.step = Math.max(0, ...ms.map(x => x.step ?? 0)) + 1; }
+export function trailDrop(m: Mission) { delete m.step; }
+/** Troca de lugar com o vizinho (dir -1 sobe, +1 desce). */
+export function trailMove(ms: Mission[], m: Mission, dir: -1 | 1) {
+  const t = trailOf(ms), i = t.indexOf(m), o = t[i + dir];
+  if (i < 0 || !o) return;
+  [m.step, o.step] = [o.step, m.step];
+}
+/** Próximo passo da trilha que dá para fazer agora (pula o que está esperando condição). */
+export const trailNext = (ms: Mission[], w: World, not?: Mission) => trailOf(ms).find(m => m !== not && !locked(m, w));
 
 /** Tempo restante → abertura do arco em graus. Raiz: a última hora ainda fica visível. */
 export function arcSpan(due: number, now: number) {

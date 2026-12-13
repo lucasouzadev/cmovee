@@ -1,20 +1,21 @@
 <script lang="ts">
   import { glass } from './glass/action';
-  import { locked, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
+  import { locked, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
 
   // Tarefas: todas as missões num lugar só (a segunda tela da referência), na linguagem do app: linhas planas com o
   // ícone colorido do lugar, grupos com rótulo e fio, a ativa em destaque na cor dela. Tocar na linha edita; o botão redondo segue.
   type Props = {
     missions: Mission[]; places: PlaceDef[]; world: World; now: number;
-    onback: () => void; onnew: () => void; onstart: (m: Mission) => void; onstop: (m: Mission) => void; onopen: (m: Mission) => void;
+    onback: () => void; onnew: () => void; onstart: (m: Mission) => void; onstop: (m: Mission) => void; onopen: (m: Mission) => void; ontrail: (m: Mission, op: 'add' | 'drop' | 'up' | 'down') => void;
   };
-  let { missions, places, world, now, onback, onnew, onstart, onstop, onopen }: Props = $props();
+  let { missions, places, world, now, onback, onnew, onstart, onstop, onopen, ontrail }: Props = $props();
 
   const def = (id: string | null) => places.find(p => p.id === id);
   const todo = $derived(missions.filter(m => m.status !== 'done').sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || b.priority - a.priority || a.due - b.due));
-  const ready = $derived(todo.filter(m => !locked(m, world)));
-  const shut = $derived(todo.filter(m => locked(m, world)));
+  const trail = $derived(trailOf(missions));
+  const ready = $derived(todo.filter(m => !locked(m, world) && !m.step));
+  const shut = $derived(todo.filter(m => locked(m, world) && !m.step));
   const startOfDay = $derived(new Date(now).setHours(0, 0, 0, 0));
   const finished = $derived(missions.filter(m => m.status === 'done' && (m.doneAt ?? 0) >= startOfDay).sort((a, b) => b.doneAt! - a.doneAt!));
   const gained = $derived(finished.reduce((a, m) => a + (m.xp ?? 0), 0));
@@ -39,11 +40,35 @@
           <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : ''}{d?.name ?? 'Sem lugar'} · <em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em></small></span>
           <span class="end" class:late={m.due < now}>{timeLeft(m.due, now)}</span>
         </button>
+        {#if !m.step}<button class="tr" onclick={() => ontrail(m, 'add')} aria-label="Adicionar à trilha de hoje"><Icon name="plus" /></button>{/if}
         {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? 'Parar de seguir' : 'Seguir'}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </div>
     {/snippet}
 
-    {#if ready.length}<div class="group">{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
+    {#if trail.length}
+      <span class="glabel">Trilha de hoje<span>{trail.length} {trail.length === 1 ? 'parada' : 'paradas'}</span></span>
+      <div class="group trail">
+        {#each trail as m, i (m.id)}
+          {@const d = def(m.placeId)}
+          {@const off = locked(m, world)}
+          {@const on = m.status === 'active'}
+          <div class="item" class:on style="--c:{d?.color ?? 'var(--none)'}">
+            <button class="row" onclick={() => onopen(m)} aria-label="Editar {m.title}">
+              <i class:off><b class="n">{i + 1}</b></i>
+              <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : off ? 'Esperando · ' : ''}{d?.name ?? 'Sem lugar'} · {timeLeft(m.due, now)}</small></span>
+            </button>
+            <span class="mv">
+              <button onclick={() => ontrail(m, 'up')} disabled={i === 0} aria-label="Subir na trilha"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
+              <button onclick={() => ontrail(m, 'down')} disabled={i === trail.length - 1} aria-label="Descer na trilha"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
+              <button onclick={() => ontrail(m, 'drop')} aria-label="Tirar da trilha"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
+            </span>
+            {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? 'Parar de seguir' : 'Seguir'}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    {#if ready.length}{#if trail.length}<span class="glabel">Outras<span>{ready.length}</span></span>{/if}<div class="group">{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
     {#if !todo.length}<p class="empty">Nada pendente. Crie uma missão e ela aparece aqui.</p>{/if}
 
     {#if shut.length}
@@ -92,6 +117,16 @@
   .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c); }
   .go :global(svg) { width: 20px; height: 20px; }
   .go.on { background: var(--c); color: #0c0c0c; }
+  /* Entrar na trilha: pequeno e calado, ao lado do botão de seguir. */
+  .tr { position: absolute; right: 54px; top: 50%; width: 30px; height: 30px; margin-top: -15px; display: grid; place-items: center; border-radius: 50%; color: #8a8a8a; }
+  .tr :global(svg) { width: 18px; height: 18px; }
+  .item:has(.tr) .row { padding-right: 92px; }
+  .n { font-size: 15px; font-weight: 700; color: var(--c); }
+  .trail .item .row { padding-right: 154px; }
+  .mv { position: absolute; right: 52px; top: 50%; margin-top: -15px; display: flex; gap: 0; }
+  .mv button { width: 30px; height: 30px; display: grid; place-items: center; color: #8a8a8a; }
+  .mv button:disabled { opacity: .25; }
+  .mv svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .go:active { transform: scale(.94); }
   .row.done { opacity: .6; }
   .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }

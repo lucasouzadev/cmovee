@@ -6,7 +6,7 @@ import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
+import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, type Mission, type World } from './missions';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
@@ -398,5 +398,24 @@ suite('lembretes', () => {
     expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
     expect(sent.cancel).toEqual(['id1']);
     expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
+  });
+});
+
+suite('trilha do dia', () => {
+  const mk = (id: string, step?: number, status: Mission['status'] = 'open'): Mission => ({ id, title: id, notes: '', placeId: null, due: 0, conditions: [], status, priority: 2, step });
+  const w = (missions: ReturnType<typeof mk>[]): World => ({ missions, places: [], now: new Date() });
+  test('ordena por passo, ignora concluídas e fora da trilha', () => {
+    const ms = [mk('b', 2), mk('a', 1), mk('x'), mk('d', 3, 'done')];
+    expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'b']);
+  });
+  test('adicionar vai para o fim; mover troca com o vizinho', () => {
+    const ms = [mk('a', 1), mk('b', 2), mk('c')];
+    trailAdd(ms, ms[2]); expect(ms[2].step).toBe(3);
+    trailMove(ms, ms[2], -1); expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'c', 'b']);
+    trailMove(ms, ms[0], -1); expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'c', 'b']);
+  });
+  test('o próximo passo pula o que está esperando condição', () => {
+    const a = mk('a', 1, 'active'), b = { ...mk('b', 2), conditions: [{ kind: 'after' as const, missionId: 'zzz' }] }, c = mk('c', 3);
+    expect(trailNext([a, b, c], w([a, b, c]), a)?.id).toBe('c');
   });
 });
