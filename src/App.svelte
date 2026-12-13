@@ -143,6 +143,7 @@
   });
 
   $effect(() => saveMissions($state.snapshot(missions)));
+  $effect(() => { document.body.classList.toggle('over-map', mapOpen); });
   $effect(() => saveDefs($state.snapshot(defs)));
   $effect(() => saveName(name));
   $effect(() => saveMail($state.snapshot(mail)));
@@ -581,7 +582,7 @@
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
-    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} />
+    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
 {#if note}

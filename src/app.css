@@ -17,6 +17,9 @@ h1,h2,h3,p,ul{margin:0;padding:0;font-weight:500}ul{list-style:none}
 
 /* Fundo atrás da folha: escurece pouco, para o desfoque da folha ainda mostrar o que está atrás (como no Spotify). */
 .scrim { position: fixed; inset: 0; z-index: 2; background: #0007; cursor: default; }
+/* Com o mapa grande aberto, a folha (ex.: nova missão criada no mapa) sobe acima do cartão (z 7). */
+body.over-map .scrim { z-index: 8; }
+body.over-map .sheet { z-index: 9; }
 
 /* Botão redondo: fundo escuro e fio fino. O mesmo em cima da bússola, no mapa e no perfil. */
 .round { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: #161616; box-shadow: inset 0 0 0 1px var(--line); color: #cfcfcf; transition: transform .15s; }

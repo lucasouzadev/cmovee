@@ -23,9 +23,9 @@
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; trail: Pos[];
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void;
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onnew: (placeId: string) => void;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, trail, from, onclose, onstart, oncomplete }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, trail, from, onclose, onstart, oncomplete, onnew }: Props = $props();
 
   let card: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -422,8 +422,10 @@
           {/if}
         </div>
       {:else}
-        <p class="none">Nenhuma missão aqui.</p>
+        <p class="none">Nenhuma missão aqui ainda.</p>
       {/each}
+      <!-- Criar direto do mapa: a folha de missão abre por cima do cartão, já com este lugar escolhido. -->
+      <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>Nova missão aqui</button>
     </div>
   {:else if far.length}
     <nav class="far" aria-label="Destinos longe">
@@ -506,5 +508,6 @@
   .mt [data-p='3'] { color: #ff7a7a; } .mt [data-p='2'] { color: #e8c24a; }
   .m .chip { min-height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
   .lock { width: 20px; height: 20px; color: #6a6a6a; }
+  .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
 </style>
