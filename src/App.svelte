@@ -9,7 +9,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadAvatar, loadDefs, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadAvatar, loadBooked, loadDefs, loadEmail, saveBooked, saveEmail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
@@ -30,6 +30,8 @@
   import { CHROME, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
+  import { pending, validEmail, type Item } from './lib/reminders';
+  import { syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
   import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
@@ -39,6 +41,7 @@
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
+  let email = $state(loadEmail());
   let now = $state(Date.now());
   let target = $state(0), heading = $state(0);
   let me = $state<Pos>(origin);
@@ -136,6 +139,20 @@
   $effect(() => saveMissions($state.snapshot(missions)));
   $effect(() => saveDefs($state.snapshot(defs)));
   $effect(() => saveName(name));
+  $effect(() => saveEmail(email));
+
+  // Lembretes por e-mail: com e-mail salvo, o servidor agenda "vence em 1 h" e "venceu" pelo Resend.
+  // Refaz só quando o conjunto de prazos ou o e-mail muda, 3 s depois da última edição. Sem e-mail, cancela o que havia.
+  const remindKey = $derived(JSON.stringify([email, pending(missions, id => def(id)?.name, Math.floor(now / 6e4) * 6e4)]));
+  $effect(() => {
+    const key = remindKey;
+    const t = setTimeout(async () => {
+      const [mail, items] = JSON.parse(key) as [string, Item[]];
+      const r = await syncReminders(validEmail(mail) ? mail : '', items, loadBooked());
+      if (r) saveBooked(r);
+    }, 3000);
+    return () => clearTimeout(t);
+  });
   $effect(() => saveAvatar(avatar));
   // Folha, mapa ou nível abrindo/fechando: depois da animação o vidro refaz a foto do que está atrás dele.
   $effect(() => {
@@ -356,7 +373,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} onemail={v => (email = v)} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
   <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">

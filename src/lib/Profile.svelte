@@ -2,16 +2,17 @@
   import { glass } from './glass/action';
   import type { Mission, PlaceDef } from './missions';
   import { journal } from './profile';
+  import { validEmail } from './reminders';
   import { badges, ledger, levelOf, streak, titleOf, week, done } from './game';
   import Icon from './Icon.svelte';
 
   // Perfil: uma hierarquia só, de cima para baixo. Quem você é (foto, nome, nível), quanto falta para subir,
   // três números, a semana, as conquistas numa prateleira e o diário. Mesmas peças das folhas (grupo, linha, vidro).
   type Props = {
-    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string;
+    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; onemail: (v: string) => void;
     onname: (v: string) => void; onavatar: (v: string) => void; oncompass: () => void;
   };
-  let { missions, places, now, name, avatar, onname, onavatar, oncompass }: Props = $props();
+  let { missions, places, now, name, avatar, email, onemail, onname, onavatar, oncompass }: Props = $props();
 
   let more = $state(false);
   const book = $derived(ledger(missions, now));
@@ -82,6 +83,12 @@
       <div class:hot={st.current > 0}><b>{st.current}<i><Icon name="fire" /></i></b><small>dias seguidos</small></div>
       <div><b>{xp}</b><small>XP total</small></div>
     </section>
+
+    <!-- Opcional: com e-mail, o Cmovee avisa 1 h antes do prazo e quando ele vence. Fica só neste aparelho e no envio. -->
+    <span class="glabel">Lembretes por e-mail{#if email}<span>{validEmail(email) ? 'ativos' : 'e-mail inválido'}</span>{/if}</span>
+    <input class="field mail" type="email" inputmode="email" autocomplete="email" value={email} oninput={e => onemail(e.currentTarget.value.trim())}
+      placeholder="seu@email.com" maxlength="120" aria-label="E-mail para lembretes de prazo" />
+    <p class="note">Avisamos 1 h antes e quando o prazo vence. Para parar, apague o e-mail.</p>
 
     <span class="glabel">Esta semana<span>{wkTotal} XP</span></span>
     <section class="week" aria-label="XP da semana">
@@ -158,6 +165,8 @@
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--home); transition: width .9s cubic-bezier(.2,.8,.2,1); }
   .level p { margin-top: 10px; font-size: 13px; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
   .level p b { color: var(--ink); font-weight: 600; }
+  .mail { width: 100%; margin-top: 8px; }
+  .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: #5f5f5f; }
   .level p.lost { margin-top: 4px; color: #ff7a6b; }
 
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; margin-bottom: 8px; }

@@ -76,3 +76,12 @@ export const loadAvatar = (): string => {
   return typeof v === 'string' && v.startsWith('data:image/') ? v : '';
 };
 export const saveAvatar = (v: string) => write('bussola.avatar.v1', v);
+
+/** E-mail para lembretes de prazo (opcional) e os envios agendados, para poder cancelar. Ficam só neste aparelho. */
+export const loadEmail = (): string => { const v = read<string>('bussola.email.v1'); return typeof v === 'string' ? v.slice(0, 120) : ''; };
+export const saveEmail = (v: string) => write('bussola.email.v1', v);
+export const loadBooked = (): Record<string, { due: number; ids: string[] }> => {
+  const v = read<Record<string, { due: number; ids: string[] }>>('bussola.lembretes.v1');
+  return v && typeof v === 'object' ? v : {};
+};
+export const saveBooked = (v: Record<string, { due: number; ids: string[] }>) => write('bussola.lembretes.v1', v);
