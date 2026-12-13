@@ -1,9 +1,17 @@
+<script lang="ts" module>
+  import type { createCity as Create } from './city';
+  import type { Area } from './osm';
+  // O mapa 3D do cartão nasce uma vez e fica guardado (canvas + cena): reabrir o cartão não recompila
+  // shaders nem reconstrói o bairro. Enquanto o cartão está fechado, ele não desenha nada.
+  type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined };
+  let kept: Kept | null = null;
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { cubicOut } from 'svelte/easing';
-  import type { createCity as Create } from './city';
-  import type { Area } from './osm';
-  import { meters, type Pos } from './geo';
+  import { creditOf } from './osm';
+  import { glide, meters, type Pos } from './geo';
   import { locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
@@ -17,7 +25,7 @@
   };
   let { area, areaPos, me, heading, places, missions, world, now, route, trail, from, onclose, onstart, oncomplete }: Props = $props();
 
-  let card: HTMLDivElement, canvas: HTMLCanvasElement;
+  let card: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
   let ready = $state(false);
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
@@ -26,7 +34,6 @@
   let mine = $state({ x: 0, y: 0, front: true });
   let trailPts = $state('');
   const centered = $derived(Math.hypot(pan.x, pan.y) < 1);
-  const view = $derived<Pos>({ x: areaPos.x + pan.x, y: areaPos.y + pan.y });
   // Lugar no bairro = onde estou no bairro + (lugar − eu).
   const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
   const sel = $derived(places.find(p => p.id === picked));
@@ -34,45 +41,64 @@
   const withMissions = (id: string) => missions.some(m => m.status !== 'done' && m.placeId === id);
   const due = (id: string) => Math.min(...missions.filter(m => m.status !== 'done' && m.placeId === id).map(m => m.due));
 
-  $effect(() => { if (ready) city?.setArea(area); });
+  // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
+  $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
   onMount(() => {
-    let gone = false, raf = 0, last = 0;
-    const size = () => city?.resize(canvas.clientWidth, canvas.clientHeight);
-    const ro = new ResizeObserver(size);
-    ro.observe(canvas);
-    import('./city').then(({ createCity }) => {
-      if (gone) return;
-      city = createCity(canvas, { map: true });
-      city.zoom(fit());
-      size();
+    let gone = false, raf = 0, last = 0, drawn = 0, was = '';
+    let ro: ResizeObserver | undefined;
+    let shown: Pos = { x: areaPos.x, y: areaPos.y };   // onde estou desenhado (desliza até o GPS)
+    const size = () => { if (canvas) city?.resize(canvas.clientWidth, canvas.clientHeight); };
+    const attach = (k: Kept) => {
+      canvas = k.canvas; city = k.city;
+      host.appendChild(canvas);
+      ro = new ResizeObserver(size); ro.observe(canvas);
+      city.zoom(fit()); size();
       ready = true;
+    };
+    // Primeira vez: a cena pesada (shaders, malhas do bairro) só é montada depois que o cartão abriu,
+    // para a animação não engasgar. Das outras vezes ela já existe e aparece na hora.
+    const opened = grow(true);
+    if (kept) attach(kept);
+    else opened.then(() => import('./city')).then(({ createCity }) => {
+      if (gone) return;
+      const c = document.createElement('canvas');
+      host.appendChild(c);
+      kept = { canvas: c, city: createCity(c, { map: true }), area: undefined };
+      attach(kept);
     }).catch(() => {});
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (!city || t - last < 33) return;   // ~30 quadros por segundo bastam para arrastar e para a poeira
+      if (!city || !canvas || t - last < 33) return;   // ~30 quadros por segundo bastam para arrastar e girar
+      const dt = Math.min(0.1, (t - last) / 1000);
       last = t;
+      shown = glide(shown, areaPos, dt);
+      const view = { x: shown.x + pan.x, y: shown.y + pan.y };
+      // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
+      const sig = `${heading.toFixed(2)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${trail.length}`;
+      if (sig === was && t - drawn < 100) return;
+      was = sig; drawn = t;
       // Mesmo mapa da bússola: gira com o seu rumo (para onde você olha fica para cima).
       city.frame(heading, t / 1000, view);
       pins = places.map(p => { const a = inArea(p); return { id: p.id, ...city!.project(a.x, a.y) }; });
-      mine = city.project(areaPos.x, areaPos.y);
+      mine = city.project(shown.x, shown.y);
       trailPts = trail.map(p => { const a = inArea(p), q = city!.project(a.x, a.y); return `${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ');
     };
     raf = requestAnimationFrame(loop);
-    grow(true);
-    return () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); city?.dispose(); };
+    // Fecha: solta o canvas da página, mas guarda a cena para a próxima abertura.
+    return () => { gone = true; cancelAnimationFrame(raf); ro?.disconnect(); canvas?.remove(); };
   });
 
   // Abre e fecha: recorte (clip-path) do tamanho do disco até o cartão inteiro, e de volta.
   let closing = false;
-  function grow(open: boolean) {
-    if (!from || matchMedia('(prefers-reduced-motion:reduce)').matches) { if (!open) onclose(); return; }
+  function grow(open: boolean): Promise<void> {
+    if (!from || matchMedia('(prefers-reduced-motion:reduce)').matches) { if (!open) onclose(); return Promise.resolve(); }
     const c = card.getBoundingClientRect();
     const r = from.width / 2;
     const disc = `inset(${from.top - c.top}px ${c.right - from.right}px ${c.bottom - from.bottom}px ${from.left - c.left}px round ${r}px)`;
     const full = 'inset(0px 0px 0px 0px round 44px)';
     const a = card.animate({ clipPath: open ? [disc, full] : [full, disc] }, { duration: open ? 460 : 340, easing: open ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
-    if (!open) a.onfinish = onclose;
+    return a.finished.then(() => { if (!open) onclose(); }, () => {});
   }
   function close() { if (closing) return; closing = true; picked = null; grow(false); }
 
@@ -169,7 +195,7 @@
 <div class="card" bind:this={card} role="dialog" aria-modal="true" aria-label="Mapa">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
-    <canvas bind:this={canvas}></canvas>
+    <div class="gl" bind:this={host}></div>
     {#if !area}<p class="wait">{ready ? 'Esperando o mapa do bairro…' : ''}</p>{/if}
 
     <!-- Mesmas peças da bússola: rastro pontilhado, linha tracejada até o destino, ícones soltos e a seta branca. -->
@@ -201,10 +227,13 @@
   </div>
 
   <div class="top">
-    <button class="g round" use:glass={{ tint: 0.15, live: true, optics: tone }} onclick={close} aria-label="Fechar mapa">
+    <!-- Vidro sem `live`: relê o mapa no máximo a cada 120 ms em vez de todo quadro (ler o WebGL trava a GPU). -->
+    <button class="g round" use:glass={{ tint: 0.15, optics: tone }} onclick={close} aria-label="Fechar mapa">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, live: true, optics: tone }} onclick={center} aria-label="Voltar para onde estou">
+    <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
+    <span class="north" role="img" aria-label="Norte" style="transform:rotate({-heading}deg)"><i></i><b>N</b></span>
+    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone }} onclick={center} aria-label="Voltar para onde estou">
       <Icon name="crosshair" />
     </button>
   </div>
@@ -236,6 +265,7 @@
   {:else}
     <p class="hint">{places.length ? 'Toque num pino para ver as missões' : 'Salve lugares para vê-los no mapa'}</p>
   {/if}
+  {#if area}<p class="credit">{creditOf(area)}</p>{/if}
 </div>
 
 <style>
@@ -246,7 +276,7 @@
   @media (min-width: 820px) { .card { inset: 24px; max-width: 1100px; margin: 0 auto; } }
   .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
   .stage:active { cursor: grabbing; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
 
   .over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -269,6 +299,11 @@
   .g :global(svg) { width: 22px; height: 22px; }
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
+  .north { position: relative; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; will-change: transform; }
+  .north b { font-size: 11px; font-weight: 600; color: #e8e8e8; letter-spacing: .02em; }
+  .north i { position: absolute; top: -3px; left: 50%; margin-left: -4px; border: 4px solid transparent; border-bottom: 7px solid #ff5a4f; border-top: 0; }
+  .credit { position: absolute; right: 22px; bottom: 6px; font-size: 9px; color: #6a6a6a; pointer-events: none; }
 
   .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
   .panel { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;

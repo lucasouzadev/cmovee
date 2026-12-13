@@ -7,12 +7,16 @@ export type Area = {
   info?: string;
   center: Fix; at: number;           // `at`: quando foi baixado (ms)
   radius?: number;                   // metros de dado ao redor de `center` (Overpass: 300; blocos: 550)
+  credit?: string;                   // fonte extra exigida pela licença (blocos: OpenMapTiles)
   buildings: { ring: Ring; h: number }[];
   roads: { pts: Ring; w: number }[];
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
   paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; pitches?: Ring[];
 };
+
+/** Crédito que a licença exige na tela: sempre o OpenStreetMap, e quem gerou os blocos quando vierem deles. */
+export const creditOf = (a: Area) => (a.credit ? `© ${a.credit} © OpenStreetMap` : '© OpenStreetMap');
 
 export const RADIUS = 300;           // metros ao redor de você
 const MAX = 1800;                    // limite de prédios e de ruas: celular fraco não engasga

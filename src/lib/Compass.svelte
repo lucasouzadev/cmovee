@@ -2,7 +2,7 @@
   import { onMount, type Snippet } from 'svelte';
   import type { createCity as Create } from './city';
   import type { Area } from './osm';
-  import { delta, follow, LAG, SMOOTH, type Pos } from './geo';
+  import { delta, distTo, follow, glide, LAG, SMOOTH, type Pos } from './geo';
   import Icon from './Icon.svelte';
   import { watchTilt } from './heading';
   import { arcSpan, HERE, type Located, type Mission } from './missions';
@@ -12,9 +12,11 @@
   export type Spot = { place: Located; missions: Mission[]; locked: boolean };
   type Props = {
     spots: Spot[]; area: Area | null; areaPos: Pos; me: Pos; trail: Pos[]; route: Located | null; now: number; target: number; heading: number; live: boolean; hint: [string, string]; children?: Snippet; pop?: { id: string; n: number } | null; pulse?: number; sun?: number;
+    /** Mapa expandido aberto por cima: o rumo continua andando (o mapa usa), mas a cena 3D para de desenhar. */
+    paused?: boolean;
     onturn: (deg: number) => void; ondrag: () => void; ontap: () => void; onpick: (s: Spot) => void; onexpand: () => void;
   };
-  let { spots, area, areaPos, me, trail, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
+  let { spots, area, areaPos, me, trail, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, paused = false, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
 
   // Coordenadas medidas no vídeo de referência: quadro 1170 × 1234, disco em (585, 590).
   const W = 1170, H = 1234, CX = 585, CY = 590, R = 403;
@@ -25,7 +27,11 @@
   let city: ReturnType<typeof Create> | undefined;
   let ready = $state(false);
   // Bairro novo (ou volta ao exemplo): reconstrói a cena uma vez.
-  $effect(() => { if (ready) city?.setArea(area); });
+  // Com o mapa aberto por cima, a troca de bairro espera: ninguém vê, e reconstruir agora pesaria no mapa.
+  let built: Area | null | undefined;
+  $effect(() => { if (ready && !paused && area !== built) { built = area; city?.setArea(area); } });
+  // Onde estou desenhado: desliza até a medida do GPS em vez de pular (ver glide).
+  let shown: Pos = { x: 0, y: 0 };   // vira a posição real quando a cena nasce (onMount)
 
   const at = (deg: number, r: number) => {
     const a = (deg * Math.PI) / 180;
@@ -76,7 +82,8 @@
       if (gone) return;
       city = createCity(canvas);
       city.resize(canvas.clientWidth);
-      city.frame(heading, 0, areaPos, light());
+      shown = { x: areaPos.x, y: areaPos.y };
+      city.frame(heading, 0, shown, light());
       ready = true;
     }).catch(() => {});
 
@@ -92,8 +99,11 @@
       if (turning) heading = still.matches ? target : follow(heading, target, dt, live ? SMOOTH : 0.09);
       if (Math.abs(delta(lagged, heading)) > 0.05) lagged = still.matches ? heading : follow(lagged, heading, dt, LAG);
       // Girando: todo quadro. Parado: ~20 por segundo, só para a poeira, e poupa bateria.
+      if (paused) return;
       if (!still.matches) { tilt = [tilt[0] + (want[0] - tilt[0]) * Math.min(1, dt * 4), tilt[1] + (want[1] - tilt[1]) * Math.min(1, dt * 4)]; }
-      if (turning || (!still.matches && t - drawn > 50)) { city?.frame(heading, still.matches ? 0 : t / 1000, areaPos, light()); drawn = t; }
+      const moving = distTo(shown, areaPos) > 0.05;
+      if (moving) shown = still.matches ? { x: areaPos.x, y: areaPos.y } : glide(shown, areaPos, dt);
+      if (turning || moving || (!still.matches && t - drawn > 50)) { city?.frame(heading, still.matches ? 0 : t / 1000, shown, light()); drawn = t; }
     };
     raf = requestAnimationFrame(loop);
     return () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); unTilt(); city?.dispose(); };

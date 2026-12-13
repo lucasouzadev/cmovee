@@ -1,6 +1,6 @@
-# Task Compass
+# Cmovee (formerly Task Compass / Bússola)
 
-Build "Task Compass": a personal, single-user task app that works like a game map. Tasks are missions, and a compass guides me to them, on web, phone and watch. UI in Brazilian Portuguese.
+Build "Cmovee": a personal, single-user task app that works like a game map. Tasks are missions, and a compass guides me to them, on web, phone and watch. UI in Brazilian Portuguese.
 
 ## Screen
 - Circular 3D city. A fixed white arrow in the center is me. N/E/S/W and the city rotate with the phone's heading, smoothly.
@@ -23,8 +23,8 @@ Build "Task Compass": a personal, single-user task app that works like a game ma
 ## Phases (stop after each so I can test)
 1. Compass with sample missions, web + Capacitor projects. DONE.
 2. Line from the arrow to the active destination, live distance, trail, arrival alert, simulated walk. DONE.
-3. Real walking: GPS moves the position; save real places (home, gym...) on the device. DONE in code, tested with a simulated GPS; pending my test outdoors on the iPhone (needs HTTPS).
-4. Real 3D neighborhood from OpenStreetMap, same look as the reference. DONE in code (fetched at runtime from Overpass, cached on the device); tested with a simulated Overpass response; real server NOT RUN.
+3. Real walking: GPS moves the position; save real places (home, gym...) on the device. DONE; tested by me on the iPhone (web, HTTPS) in Dec 2026.
+4. Real 3D neighborhood from OpenStreetMap, same look as the reference. DONE: vector tiles (PMTiles) from my VPS at mapa.ponto.club since round 6, Overpass as fallback; tested on the iPhone. Map performance reworked in round 7.
 5. Rest of the UI: create, edit and delete missions and places, saved on the device (offline-first). DONE; completion time is saved for the profile log.
 5a. Places by address (restaurant, etc.): search, pick, save; create a mission straight from a place. DONE.
 5b. Profile screen for big, static screens (TV, desktop, laptop): name, active mission, journal of completed missions, plain sentences. No dashboard, no charts. Chosen by pointer type (touch = compass, mouse or none = profile), not screen size. DONE.
@@ -32,7 +32,7 @@ Build "Task Compass": a personal, single-user task app that works like a game ma
 7. Real watch + phone: Capacitor Bluetooth plugin sends bearing, distance and deadline; the watch turns the arrow with its own magnetometer and vibrates on arrival.
 8. Go API: create and edit missions, login, sync.
 
-Later, do not build: job openings on the map, XP and levels. Keep the marker type generic.
+Later, do not build: job openings on the map. Keep the marker type generic. (XP and levels were built in round 2; see README.)
 
 ## Watch phase (6) is done when
 - The emulator shows the nearest active mission: arrow, distance, time left.
@@ -41,3 +41,10 @@ Later, do not build: job openings on the map, XP and levels. Keep the marker typ
 
 ## How to work
 Short answers, with the reason for each choice in one line. Say what was not tested.
+Polish rounds after phase 5 (2 to 7) are logged at the end of README.md.
+
+## Next (from my iPhone test, Dec 2026)
+- Gestures on the expanded map: rotate, double-tap zoom, tilt.
+- More precise and practical place marking.
+- Short onboarding: usual places, tasks, how the app works.
+- Native app id (issue #1) and watch (issue #2).

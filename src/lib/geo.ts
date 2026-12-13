@@ -7,6 +7,16 @@ export const delta = (a: number, b: number) => norm(b - a + 180) - 180;
 export const follow = (current: number, target: number, dt: number, tau: number) =>
   current + delta(current, target) * (1 - Math.exp(-dt / tau));
 
+/** Posição desenhada indo até a medida, sem pulo: o GPS chega ~1 vez por segundo, a tela desenha 30–60.
+ *  Acima de `snap` metros (bairro novo, GPS que salta) vai direto, para não "voar" pelo mapa. */
+export const GLIDE = 0.35;
+export function glide(cur: Pos, to: Pos, dt: number, tau = GLIDE, snap = 150): Pos {
+  const dx = to.x - cur.x, dy = to.y - cur.y;
+  if (Math.hypot(dx, dy) > snap) return { x: to.x, y: to.y };
+  const k = 1 - Math.exp(-dt / tau);
+  return { x: cur.x + dx * k, y: cur.y + dy * k };
+}
+
 /** Quanto maior, mais estável e mais lento. Aumente se o ponteiro tremer. */
 export const SMOOTH = 0.28;
 

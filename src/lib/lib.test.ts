@@ -1,9 +1,9 @@
 import { describe as suite, expect, test, vi } from 'vitest';
-import { bearingTo, delta, distTo, follow, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
+import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
 import { readHeading } from './heading';
 import { parseNominatim } from './geocode';
 import { buildArea } from './areaMesh';
-import { loadArea, parseOverpass, query } from './osm';
+import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
 import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
@@ -303,5 +303,27 @@ suite('jogo', () => {
     const b = badges(list, [], NOW);
     expect(b.find(x => x.id === 'first')?.got).toBe(true);
     expect(b.find(x => x.id === 'ten')?.got).toBe(false);
+  });
+});
+
+suite('glide (posição suavizada entre sinais do GPS)', () => {
+  test('anda parte do caminho a cada quadro e chega perto em ~1 s', () => {
+    let p = { x: 0, y: 0 };
+    const to = { x: 10, y: -20 };
+    const one = glide(p, to, 1 / 60);
+    expect(one.x).toBeGreaterThan(0); expect(one.x).toBeLessThan(1);
+    for (let i = 0; i < 60; i++) p = glide(p, to, 1 / 60);
+    expect(distTo(p, to)).toBeLessThan(1.5);
+  });
+  test('salto grande (bairro novo) vai direto', () => {
+    expect(glide({ x: 0, y: 0 }, { x: 300, y: 0 }, 1 / 60)).toEqual({ x: 300, y: 0 });
+  });
+});
+
+suite('crédito do mapa', () => {
+  test('blocos pedem OpenMapTiles além do OpenStreetMap; Overpass só OpenStreetMap', () => {
+    const base = { center: { lat: 0, lon: 0 }, at: 0, buildings: [], roads: [], water: [], rivers: [], parks: [] };
+    expect(creditOf({ ...base, credit: 'OpenMapTiles' })).toBe('© OpenMapTiles © OpenStreetMap');
+    expect(creditOf(base)).toBe('© OpenStreetMap');
   });
 });
