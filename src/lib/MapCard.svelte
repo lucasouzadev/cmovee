@@ -30,6 +30,8 @@
   let card: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
   let ready = $state(false);
+  let spin = $state(0);                          // quanto girei à mão, somado ao rumo do sensor (0 = segue o sensor)
+  const turned = $derived(heading + spin);
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
   let pins = $state<{ id: string; x: number; y: number; front: boolean }[]>([]);
@@ -128,12 +130,12 @@
       shown = glide(shown, areaPos, dt);
       const view = { x: shown.x + pan.x, y: shown.y + pan.y };
       // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
-      const sig = `${heading.toFixed(2)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${trail.length}`;
+      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${trail.length}`;
       if (sig === was && t - drawn < 100) return;
       const changed = sig !== was;
       was = sig; drawn = t;
       // Mesmo mapa da bússola: gira com o seu rumo (para onde você olha fica para cima).
-      city.frame(heading, t / 1000, view);
+      city.frame(turned, t / 1000, view);
       // O vidro dos botões refaz a foto só quando o mapa embaixo mudou de verdade (não pela poeira).
       if (changed) glassDirty(canvas);
       pins = places.map(p => { const a = inArea(p); return { id: p.id, ...city!.project(a.x, a.y) }; });
@@ -165,13 +167,14 @@
 
   // Arrastar move o mapa; pinça (dois dedos) ou roda do mouse aproximam.
   const pts = new Map<number, { x: number; y: number }>();
-  let pinch: { d: number; dist: number } | null = null, moved = 0;
+  let pinch: { d: number; dist: number; ang: number; midY: number; d0: number; ang0: number; mid0: number; mode: '' | 'view' | 'tilt' } | null = null, moved = 0, lastTap = { t: 0, x: 0, y: 0 };
+  const pair = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI, midY: (a.y + b.y) / 2, dy: 0 }; };
   function down(e: PointerEvent) {
     if ((e.target as HTMLElement).closest('button')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = 0;
-    if (pts.size === 2 && city) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: city.dist }; }
+    if (pts.size === 2 && city) { const q = pair(); pinch = { d: q.d, dist: city.dist, ang: q.ang, midY: q.midY, d0: q.d, ang0: q.ang, mid0: q.midY, mode: '' }; }
   }
   function move(e: PointerEvent) {
     const p = pts.get(e.pointerId);
@@ -180,13 +183,26 @@
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved += Math.abs(dx) + Math.abs(dy);
     if (pts.size === 2 && pinch) {
-      const [a, b] = [...pts.values()];
-      city.zoom(Math.min(40, Math.max(4, pinch.dist * pinch.d / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)))));
+      const q = pair();
+      // Dois dedos: afastar/girar a mão = zoom e giro; subir/descer juntos = inclinar. O modo trava nos primeiros ~12 px.
+      if (!pinch.mode) {
+        const arc = (Math.abs(((q.ang - pinch.ang0 + 540) % 360) - 180) * Math.PI / 180) * (q.d / 2);
+        const dz = Math.abs(q.d - pinch.d0), dm = Math.abs(q.midY - pinch.mid0);
+        if (Math.max(dz, arc, dm) > 12) pinch.mode = dm > Math.max(dz, arc) ? 'tilt' : 'view';
+      }
+      if (pinch.mode === 'tilt') city.tilt(city.pitch - (q.midY - pinch.midY) * 0.25);
+      else {
+        city.zoom(Math.min(40, Math.max(4, pinch.dist * pinch.d / Math.max(1, q.d))));
+        const da = ((q.ang - pinch.ang + 540) % 360) - 180;
+        if (Math.abs(da) < 40) spin = (spin + da) % 360;   // salto grande = os dedos trocaram de lugar, ignora
+      }
+      pinch.ang = q.ang;
+      pinch.midY = q.midY;
     } else if (pts.size === 1) {
       // O mapa está girado pelo rumo: converte o arrasto da tela para leste/norte antes de mover.
-      const k = city.metersPerPx(), h = (heading * Math.PI) / 180;
+      const k = city.metersPerPx(), h = (turned * Math.PI) / 180;
       const rx = Math.cos(h), ry = -Math.sin(h), ux = Math.sin(h), uy = Math.cos(h);
-      const up = dy * k * 1.3;   // 1,3: a câmera inclinada encurta o eixo para a frente
+      const up = dy * k / Math.sin((city.pitch * Math.PI) / 180);   // a câmera inclinada encurta o eixo para a frente
       cancelAnimationFrame(flying);
       pan = limit({ x: pan.x - dx * k * rx + up * ux, y: pan.y - dx * k * ry + up * uy });
     }
@@ -194,10 +210,28 @@
   function up(e: PointerEvent) {
     pts.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
-    if (!pts.size && moved < 6) picked = null;   // toque no vazio fecha o painel do pino
+    if (!pts.size && moved < 6) {
+      picked = null;   // toque no vazio fecha o painel do pino
+      // Toque duplo (dois toques perto no tempo e no espaço): aproxima; já bem perto, volta ao zoom inicial.
+      const n = performance.now();
+      if (city && n - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        const to = city.dist > 8 ? city.dist * 0.55 : fit();
+        zoomTo(Math.min(40, Math.max(4, to)));
+        lastTap = { t: 0, x: 0, y: 0 };
+      } else lastTap = { t: n, x: e.clientX, y: e.clientY };
+    }
   }
   function wheel(e: WheelEvent) { e.preventDefault(); if (city) city.zoom(Math.min(40, Math.max(4, city.dist * Math.exp(e.deltaY * 0.0015)))); }
   function center() { pan = { x: 0, y: 0 }; city?.zoom(fit()); }
+  // Zoom suave (toque duplo): ~250 ms, sem salto.
+  let zooming = 0;
+  function zoomTo(to: number) {
+    if (!city) return;
+    cancelAnimationFrame(zooming);
+    const from = city.dist, t0 = performance.now();
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / 250); city?.zoom(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) zooming = requestAnimationFrame(step); };
+    zooming = requestAnimationFrame(step);
+  }
   // Zoom inicial: cabe o lugar mais longe até 800 m (mínimo ~250 m em volta). 1 unidade = 32 m; 2,2 ≈ altura visível da câmera.
   function fit() {
     const far = Math.max(250, ...places.filter(p => p.distance <= 800).map(p => p.distance * 1.25));
@@ -329,7 +363,7 @@
     </button>
     <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
     <!-- Só a agulha gira; a letra fica sempre em pé para ler. -->
-    <span class="north" role="img" aria-label="Norte"><span class="needle" style="transform:rotate({-heading}deg)"><i></i></span><b>N</b></span>
+    <button class="north" onclick={() => { spin = 0; city?.tilt(51.5); }} aria-label="Norte: toque para voltar ao rumo do aparelho"><span class="needle" style="transform:rotate({-turned}deg)"><i></i></span><b>N</b></button>
     <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label="Voltar para onde estou">
       <Icon name="crosshair" />
     </button>
@@ -399,7 +433,7 @@
   .g :global(svg) { width: 22px; height: 22px; }
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
-  .north { position: relative; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  .north { position: relative; pointer-events: auto; padding: 0; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
     background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; }
   .needle { position: absolute; inset: 0; will-change: transform; }
   .north b { font-size: 11px; font-weight: 600; color: #e8e8e8; letter-spacing: .02em; }

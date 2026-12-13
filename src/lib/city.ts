@@ -254,10 +254,11 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   };
 
   // Mapa: câmera inclinada ~50°, distância = zoom. A névoa recua junto, senão o mapa afastado some no cinza.
-  let dist = 9;
+  let dist = 9, pitch = 51.5;   // pitch: ângulo da câmera acima do chão, em graus
   const place = () => {
     if (!map) return;
-    camera.position.set(0, dist * 0.78, dist * 0.62);
+    const a = THREE.MathUtils.degToRad(pitch);
+    camera.position.set(0, dist * Math.sin(a), dist * Math.cos(a));
     camera.lookAt(0, 0, 0);
     (scene.fog as THREE.Fog).near = dist * 1.1; (scene.fog as THREE.Fog).far = dist * 2.6;
   };
@@ -275,6 +276,9 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     /** Mapa: distância da câmera (zoom). */
     zoom(d: number) { dist = d; place(); draw(); },
     get dist() { return dist; },
+    /** Mapa: inclinação da câmera (graus acima do chão; 30 = quase de lado, 72 = quase de cima). */
+    tilt(deg: number) { pitch = Math.min(72, Math.max(30, deg)); place(); draw(); },
+    get pitch() { return pitch; },
     /** Ponto do bairro (metros a partir do centro do bairro) → posição em px no canvas. */
     project(ax: number, ay: number) {
       v.set(ax * S, 0, -ay * S);
