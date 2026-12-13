@@ -32,6 +32,8 @@
   });
   // Confirmação do e-mail: só depois de abrir o link enviado é que os lembretes ficam ativos.
   let ask = $state<'' | 'sending' | 'sent' | 'error'>('');
+  let editing = $state(false);
+  const focusIf = (el: HTMLInputElement, on: boolean) => { if (on) el.focus(); };
   async function confirm() { ask = 'sending'; ask = (await askConfirmation(email)) ? 'sent' : 'error'; }
   $effect(() => { void email; ask = ''; });   // mudou o endereço: o aviso de "enviado" já não vale
   const book = $derived(ledger(missions, now));
@@ -153,8 +155,14 @@
     {:else}
       <!-- Opcional: com e-mail, o Cmovee avisa 1 h antes do prazo e quando ele vence. Fica só neste aparelho e no envio. -->
       <span class="glabel">Lembretes por e-mail{#if email}<span>{confirmed ? 'ativos' : validEmail(email) ? 'falta confirmar' : 'e-mail inválido'}</span>{/if}</span>
-      <input class="field mail" type="email" inputmode="email" autocomplete="email" value={email} oninput={e => onemail(e.currentTarget.value.trim())}
-        placeholder="seu@email.com" maxlength="120" aria-label="E-mail para lembretes de prazo" />
+      <!-- Fechado quando há um e-mail válido: um esbarrão não muda o endereço. "Alterar" abre a edição de propósito. -->
+      {#if email && validEmail(email) && !editing}
+        <div class="field mail shut"><span>{email}</span><button class="alter" onclick={() => editing = true} aria-label="Alterar e-mail">Alterar</button></div>
+      {:else}
+        <input class="field mail" type="email" inputmode="email" autocomplete="email" value={email} oninput={e => onemail(e.currentTarget.value.trim())}
+          onfocus={() => (editing = true)} onblur={() => { if (!email || validEmail(email)) editing = false; }} onkeydown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          placeholder="seu@email.com" maxlength="120" aria-label="E-mail para lembretes de prazo" use:focusIf={editing} />
+      {/if}
       {#if email && !confirmed && validEmail(email)}
         <button class="btn mailbtn" onclick={confirm} disabled={ask === 'sending' || ask === 'sent'}>{ask === 'sent' ? 'Link enviado' : ask === 'sending' ? 'Enviando…' : 'Enviar link de confirmação'}</button>
         {#if ask === 'sent'}<p class="note">Abra o e-mail neste aparelho e toque em “Confirmar e-mail”. Confira também o spam.</p>
@@ -238,4 +246,7 @@
   .log time { font-size: 13px; color: #5f5f5f; font-variant-numeric: tabular-nums; }
   .empty { padding: 18px 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
   .more { width: 100%; margin-top: 12px; }
+  .mail.shut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mail.shut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alter { flex: none; padding: 6px 14px; border-radius: 16px; background: #ffffff1f; font-size: 14px; font-weight: 600; }
 </style>

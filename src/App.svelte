@@ -11,6 +11,7 @@
   import { warmAhead } from './lib/tiles';
   import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
+  import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
@@ -35,7 +36,7 @@
   import { pending, validEmail, type Item } from './lib/reminders';
   import { confirmToken, syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
-  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, trailAdd, trailDrop, trailMove, trailNext, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
 
   let missions = $state(loadMissions() ?? []);
@@ -52,6 +53,9 @@
   const endIntro = () => { intro = false; saveSeen(); };
   let now = $state(Date.now());
   let target = $state(0), heading = $state(0);
+  // Rumo cru do sensor e o desvio dele em relação ao GPS (aprendido em movimento; ver bias.ts).
+  let raw = NaN, lastFix = 0;
+  let bias = $state(NO_BIAS);
   let me = $state<Pos>(origin);
   let trail = $state<Pos[]>([origin]);
 
@@ -101,6 +105,8 @@
   const world = $derived<World>({ missions, places, now: new Date(now) });
   const open = $derived(missions.filter(m => m.status !== 'done').sort((a, b) => b.priority - a.priority || a.due - b.due));
   const active = $derived(open.find(m => m.status === 'active'));
+  // Próxima parada da trilha, para o mapa mostrar (apagada) o que vem depois.
+  const nextStep = $derived(active ? trailNext(missions, world, active) : undefined);
   // Todo lugar salvo aparece na bússola. Sem missão, fica apagado e sem arco.
   const spots = $derived.by<Spot[]>(() =>
     places.map(place => {
@@ -114,6 +120,7 @@
   const here = $derived(located(listPlace ?? ''));
   const shown = $derived(listPlace === 'all' ? open : open.filter(m => m.placeId === listPlace));
   const goal = $derived(active && placeOf(active));
+  const nextPlace = $derived(nextStep && active?.step ? placeOf(nextStep) ?? null : null);
   // O vidro da interface toma o tom dos pins: a pílula, o do lugar que você segue (ou o da missão mais urgente);
   // os botões, a mistura de todos os pins com missão. Escurecido, para continuar sendo vidro e não um botão colorido.
   const urgent = (s: Spot) => Math.min(...s.missions.map(m => m.due));
@@ -224,7 +231,7 @@
 
   async function useSensor() {
     if (sensor === 'on') return;
-    try { stop = await startCompass(deg => (target = deg)); sensor = 'on'; }
+    try { stop = await startCompass(deg => { raw = deg; target = apply(deg, bias); }); sensor = 'on'; }
     catch (e) { sensor = (e as Error).message === 'no-sensor' ? 'missing' : 'denied'; }
   }
   function manual() { stop?.(); stop = undefined; if (sensor === 'on') sensor = 'off'; }
@@ -248,6 +255,8 @@
   function onFix(f: GpsFix) {
     ensureArea(f);
     fix = f; gps = 'on';
+    const dt = lastFix ? (Date.now() - lastFix) / 1000 : 0; lastFix = Date.now();
+    bias = sensor === 'on' && (f.speed ?? 0) >= MIN_SPEED ? learn(bias, raw, f.course, f.speed, f.acc) : decay(bias, dt);
     anchor ??= { lat: f.lat, lon: f.lon };
     me = toMeters(f, anchor);
     if (distTo(me, trail[trail.length - 1]) >= 8) {
@@ -343,8 +352,11 @@
     const up = levelOf(totalXp(missions, at)).level;
     const p = def(m.placeId);
     navigator.vibrate?.([20, 40, 20]);
-    const undo = () => { m.status = before; delete m.doneAt; delete m.xp; note = null; };
-    say({ title: 'Missão concluída', body: freed ? `${m.title} · liberou “${freed.title}”` : m.title, xp: gain, icon: p?.icon, color: p?.color, undo });
+    // Trilha: concluir puxa o próximo passo livre (e desfazer devolve).
+    const wasActive = before === 'active', next = m.step && wasActive ? trailNext(missions, world, m) : undefined;
+    if (next) { missions.forEach(x => { if (x.status === 'active') x.status = 'open'; }); next.status = 'active'; }
+    const undone = () => { m.status = before; delete m.doneAt; delete m.xp; if (next) next.status = 'open'; note = null; };
+    say({ title: 'Missão concluída', body: next ? `${m.title} · próxima: “${next.title}”` : freed ? `${m.title} · liberou “${freed.title}”` : m.title, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
     // O XP voa até o anel do perfil; quando chega, o anel pulsa e enche.
     await tick();
     flyXp = { n: (flyXp?.n ?? 0) + 1, xp: gain };
@@ -407,7 +419,7 @@
   <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
   {#if tasksOpen}
     <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
-      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
+      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} ontrail={(m, op) => (op === 'add' ? trailAdd(missions, m) : op === 'drop' ? trailDrop(m) : trailMove(missions, m, op === 'up' ? -1 : 1))} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
   {/if}
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
@@ -597,10 +609,10 @@
 {/if}
 
 {#if intro}<Onboarding ondone={endIntro} />{/if}
-{#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
+{#if loadDebug}{#await loadDebug then m}<m.default {target} {bias} />{/await}{/if}
 
 {#if mapOpen}
-  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
+  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} next={nextPlace} from={mapFrom}
     onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 

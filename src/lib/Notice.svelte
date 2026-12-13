@@ -27,7 +27,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="notice" role="status" aria-live="polite" in:drop out:lift style:transform={dy ? `translateY(${dy}px)` : undefined} class:moving={drag !== null}
+<div class="notice" data-glass-skip role="status" aria-live="polite" in:drop out:lift style:transform={dy ? `translateY(${dy}px)` : undefined} class:moving={drag !== null}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
   <i class="app" style="--c:{note.color ?? 'var(--home)'}"><Icon d={note.icon} name={note.icon ? undefined : 'compass'} /></i>
   <div class="txt">

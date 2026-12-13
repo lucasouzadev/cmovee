@@ -36,6 +36,7 @@
   let mustBeThere = $state(!!atC);
   let priority = $state<Priority>(m?.priority ?? 2);
   let bad = $state('');
+  let inTrail = $state(!!m?.step);
   // Condições ficam fechadas: a maioria das missões não usa. Abrem sozinhas se a missão já tem alguma.
   // svelte-ignore state_referenced_locally
   let more = $state(!!m?.conditions.length);
@@ -53,7 +54,7 @@
     if (days.length) conditions.push({ kind: 'weekdays', days });
     if (after) conditions.push({ kind: 'after', missionId: after });
     if (mustBeThere && placeId) conditions.push({ kind: 'at', placeId });
-    onsave({ ...(m ?? { status: 'open' as const }), id: m?.id ?? uid(), title: t, notes: notes.trim(), placeId: placeId || null, due: when, conditions, priority });
+    onsave({ ...(m ?? { status: 'open' as const }), id: m?.id ?? uid(), title: t, notes: notes.trim(), placeId: placeId || null, due: when, conditions, priority, step: inTrail ? (m?.step ?? Math.max(0, ...missions.map(x => x.step ?? 0)) + 1) : undefined });
   }
 </script>
 
@@ -69,6 +70,9 @@
       </button>
     {/each}
   </div>
+  <button type="button" class="chip trail" role="switch" aria-checked={inTrail} class:on={inTrail} onclick={() => (inTrail = !inTrail)}>
+    {inTrail ? 'Na trilha de hoje' : 'Adicionar à trilha de hoje'}
+  </button>
   <!-- Lugar e prazo como linhas (rótulo à esquerda, valor à direita): mais calmo que dois campos empilhados. -->
   <div class="rows">
     <label class="line">Lugar
@@ -140,4 +144,5 @@
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }
   .days button.on { background: var(--ink); color: #0f0f0f; }
   .bad { color: #ff7a7a; font-size: 14px; }
+  .chip.trail { align-self: flex-start; margin-top: 4px; }
 </style>

@@ -1,0 +1,179 @@
+// E2E da interface (Chromium, 390×844, toque). Uso: node e2e/ui.mjs <url> <pasta-de-capturas>. Precisa do pacote `playwright`
+// (instalado globalmente, ou em NODE_PATH). A API de lembretes é simulada: nada é enviado.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+const req = createRequire(import.meta.url);
+const load = () => { try { return req('playwright'); } catch { return createRequire('/opt/node22/lib/node_modules/')('playwright'); } };
+const { chromium } = load();
+const URL = process.argv[2], OUT = process.argv[3]; mkdirSync(OUT, { recursive: true });
+const me = { latitude: -23.5614, longitude: -46.6559 };
+const results = [];
+const t = async (name, fn) => { try { const extra = await fn(); results.push(['PASS', name, extra ?? '']); } catch (e) { results.push(['FAIL', name, String(e.message).split('\n')[0]]); } };
+const ok = (c, m) => { if (!c) throw new Error(m); };
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const D = 864e5;
+const defs = [
+  { id: 'w', name: 'Trabalho', iconName: 'briefcase', icon: 'M2 2h20v20H2z', color: '#4aa8ff' }, { id: 'h', name: 'Casa', iconName: 'house', icon: 'M2 2h20v20H2z', color: '#ffd00d' },
+  { id: 'g', name: 'Academia', iconName: 'barbell', icon: 'M2 2h20v20H2z', color: '#ff3c82' }, { id: 'm', name: 'Mercado', iconName: 'basket', icon: 'M2 2h20v20H2z', color: '#ff9f2e' }];
+const pos = { w: { lat: me.latitude - 0.002, lon: me.longitude }, h: { lat: me.latitude + 0.0006, lon: me.longitude }, g: { lat: me.latitude + 0.002, lon: me.longitude + 0.001 }, m: { lat: me.latitude, lon: me.longitude + 0.004 } };
+async function ctxWith(seed = {}, opts = {}) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: me, permissions: ['geolocation'], ...opts });
+  await ctx.addInitScript(([seed]) => { for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v)); }, [seed]);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::|tiles|pmtiles|fetch/i.test(m.text())) errs.push(m.text()); });
+  return { ctx, p, errs };
+}
+const mk = (id, title, placeId, hours, priority, status, extra = {}) => ({ id, title, notes: '', placeId, due: Date.now() + hours * 36e5, conditions: [], status, priority, ...extra });
+const base = (extra = {}) => ({ 'bussola.vista.v1': 'bussola', 'bussola.intro.v1': true, 'bussola.nome.v1': 'Mira Kim', 'bussola.lugares-defs.v1': defs, 'bussola.lugares.v1': pos, ...extra });
+const lembretes = async ctx => { await ctx.route('**/api/lembretes', r => r.fulfill({ json: { booked: {} } })); };
+
+// ---------- 1. primeira abertura ----------
+await t('UI 1 · primeira abertura limpa: sem erros, splash some, bússola desenha', async () => {
+  const { ctx, p, errs } = await ctxWith({});
+  await p.goto(URL); await p.waitForTimeout(3500);
+  ok(await p.locator('#splash, .splash').count() === 0, 'splash continua no DOM');
+  const onboard = await p.locator('.skip').count();
+  ok(errs.length === 0, 'erros: ' + errs.join(' | '));
+  await p.screenshot({ path: OUT + '/e1-first.png' }); await ctx.close();
+  return onboard ? 'onboarding visível' : 'sem onboarding';
+});
+await t('UI 1b · onboarding: "Pular" leva à bússola e lembra a escolha', async () => {
+  const { ctx, p } = await ctxWith({}); await p.goto(URL); await p.waitForTimeout(3000);
+  await p.locator('.skip').click(); await p.waitForTimeout(800);
+  ok(await p.locator('.skip').count() === 0, 'onboarding não fechou');
+  await p.reload(); await p.waitForTimeout(2500);
+  ok(await p.locator('.skip').count() === 0, 'onboarding voltou após recarregar'); await ctx.close();
+});
+
+// ---------- 2. perfil ----------
+const done = Array.from({ length: 9 }, (_, i) => mk('x' + i, 'Feita ' + i, ['w', 'h', 'g'][i % 3], 0, 2, 'done', { doneAt: Date.now() - i * D - 36e5, xp: 25, due: Date.now() - i * D }));
+const trailSeed = [mk('a', 'Reunião com o time', 'w', 3, 3, 'active', { step: 1 }), mk('b', 'Treino de pernas', 'g', 5, 2, 'open', { step: 2 }), mk('c', 'Comprar frutas', 'm', 8, 1, 'open'), mk('d', 'Pagar a conta de luz', 'h', -2, 2, 'open'), ...done];
+await t('UI 2 · perfil: stats, 11 adesivos (4 ganhos), globo tramado, sem neon/anel/barra', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(3000);
+  const n = await p.locator('.badge').count(); ok(n === 11, 'adesivos: ' + n);
+  const got = await p.locator('.badge.got').count(); ok(got >= 3, 'ganhos: ' + got);
+  ok(await p.locator('.badge svg').count() >= 11, 'sem SVG de adesivo');
+  ok(await p.locator('.avatar .ring, .avatar circle[data-dot]').count() === 0, 'anel pontilhado ainda existe');
+  const bar = await p.evaluate(() => getComputedStyle(document.querySelector('.profile')).scrollbarWidth); ok(bar === 'none', 'scrollbar: ' + bar);
+  const ink = await p.evaluate(() => { const c = document.querySelector('.cover canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) k++; return k / (c.width * c.height); });
+  ok(ink > 0.05 && ink < 0.7, 'densidade do cover: ' + ink.toFixed(2));
+  await p.screenshot({ path: OUT + '/e2-profile.png' }); await ctx.close(); return 'cover ' + (ink * 100).toFixed(0) + '% tinta';
+});
+await t('UI 2b · perfil: rolar a prateleira e a página não mostra barra', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await p.goto(URL); await p.waitForTimeout(2500);
+  const s = await p.evaluate(() => { const e = document.querySelector('.shelf'); return [getComputedStyle(e).scrollbarWidth, e.scrollWidth > e.clientWidth]; });
+  ok(s[0] === 'none' && s[1], 'prateleira ' + s.join(',')); await ctx.close();
+});
+
+// ---------- 3. e-mail no perfil ----------
+const mailOk = { email: 'a@b.co', proof: 'PROVA', proofEmail: 'a@b.co' };
+await t('UI 3 · e-mail confirmado fica fechado; Alterar abre; digitar não fecha; sair com e-mail válido fecha', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.email.v2': mailOk, 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.waitForTimeout(400);
+  ok(await p.locator('.mail.shut').count() === 1, 'campo não está fechado');
+  ok(await p.locator('input.mail').count() === 0, 'input exposto');
+  await p.locator('.mail.shut').click({ position: { x: 20, y: 10 } }); await p.waitForTimeout(200);
+  ok(await p.locator('input.mail').count() === 0, 'tocar no texto abriu a edição');
+  await p.getByRole('button', { name: 'Alterar e-mail' }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('input.mail').evaluate(e => e === document.activeElement), 'input sem foco');
+  await p.locator('input.mail').fill('novo@x.co'); await p.waitForTimeout(150);
+  ok(await p.locator('input.mail').count() === 1, 'fechou durante a digitação');
+  await p.locator('input.mail').press('Enter'); await p.waitForTimeout(300);
+  ok(await p.locator('.mail.shut').count() === 1, 'não fechou ao confirmar'); 
+  const txt = await p.locator('.mail.shut span').innerText(); ok(txt === 'novo@x.co', 'texto: ' + txt);
+  await p.screenshot({ path: OUT + '/e3-mail.png' }); await ctx.close();
+});
+await t('UI 3b · e-mail novo: pedir confirmação chama a API e mostra "Link enviado"', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); const calls = [];
+  await ctx.route('**/api/lembretes', r => { const j = JSON.parse(r.request().postData() ?? '{}'); calls.push(j.action ?? 'agenda'); r.fulfill({ json: j.action === 'confirm' ? { sent: true } : { booked: {} } }); });
+  await p.goto(URL); await p.waitForTimeout(2500); await p.getByRole('tab', { name: 'Ajustes' }).click();
+  await p.getByLabel('E-mail para lembretes de prazo').fill('teste@ex.co'); await p.getByLabel('E-mail para lembretes de prazo').press('Enter'); await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'Enviar link de confirmação' }).click(); await p.waitForTimeout(600);
+  ok(await p.getByRole('button', { name: 'Link enviado' }).count() === 1, 'sem "Link enviado"'); ok(calls.includes('confirm'), 'API não chamada: ' + calls); await ctx.close();
+});
+
+// ---------- 4. tarefas e trilha ----------
+const ids = async p => p.locator('.trail .item .row b:not(.n)').allInnerTexts();
+await t('UI 4 · tarefas: trilha ordenada, mover ↓, tirar, adicionar com "+"', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500); await p.locator('.tasks .row').click(); await p.waitForTimeout(500);
+  let t0 = await ids(p); ok(t0.join('|') === 'Reunião com o time|Treino de pernas', 'trilha inicial: ' + t0);
+  ok(await p.locator('.add').evaluate(e => getComputedStyle(e).boxShadow === 'none'), 'botão Nova ainda tem sombra/neon');
+  await p.getByRole('button', { name: 'Descer na trilha' }).first().click(); await p.waitForTimeout(250);
+  t0 = await ids(p); ok(t0.join('|') === 'Treino de pernas|Reunião com o time', 'após descer: ' + t0);
+  await p.getByRole('button', { name: 'Adicionar à trilha de hoje' }).first().click(); await p.waitForTimeout(250);
+  ok((await ids(p)).length === 3, 'adicionar: ' + (await ids(p)).length);
+  await p.getByRole('button', { name: 'Tirar da trilha' }).last().click(); await p.waitForTimeout(250);
+  ok((await ids(p)).length === 2, 'tirar'); await p.screenshot({ path: OUT + '/e4-tasks.png' }); await ctx.close();
+});
+await t('UI 4b · tarefas: formulário "Nova" tem a opção de trilha e salva missão na trilha', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(700);
+  await p.getByLabel('Título').fill('Ir ao banco'); await p.getByRole('switch').click();
+  await p.screenshot({ path: OUT + '/e4b-form.png' });
+  await p.locator('button[form="mf"]').first().click().catch(async () => { await p.getByRole('button', { name: /Salvar|Criar/ }).first().click(); }); await p.waitForTimeout(700);
+  ok(await p.getByText('Ir ao banco').count() >= 1, 'missão não aparece');
+  const trailNames = await ids(p).catch(() => []); await ctx.close(); return 'trilha: ' + trailNames.join(', ');
+});
+
+// ---------- 5. mapa ----------
+const touchOf = async (ctx, p) => { const cdp = await ctx.newCDPSession(p); return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: i })) }); };
+await t('UI 5 · mapa: giro dos dedos acompanha o sentido; N volta; sem rastro', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const touch = await touchOf(ctx, p);
+  const ang = async () => p.evaluate(() => { const m = /rotate\((-?[\d.]+)deg\)/.exec(document.querySelector('.card .needle').style.transform); return +m[1]; });
+  const cx = 195, cy = 420, r = 90, at = a => [[cx + r * Math.cos(a), cy + r * Math.sin(a)], [cx - r * Math.cos(a), cy - r * Math.sin(a)]];
+  const spin = async sign => { await touch('touchStart', at(0)); for (let i = 1; i <= 12; i++) { await touch('touchMove', at(sign * i * (Math.PI / 3) / 12)); await p.waitForTimeout(30); } await touch('touchEnd', []); await p.waitForTimeout(300); };
+  const a0 = await ang(); await spin(+1); const a1 = await ang();     // sentido horário na tela (y para baixo)
+  const dcw = ((a1 - a0 + 540) % 360) - 180;
+  await spin(-1); await spin(-1); const a2 = await ang(); const dccw = ((a2 - a1 + 540) % 360) - 180;
+  ok(dcw > 40 && dcw < 80, 'horário moveu agulha ' + dcw.toFixed(0) + '° (esperado ≈ +60: o conteúdo gira junto)');
+  ok(dccw < -80, 'anti-horário moveu ' + dccw.toFixed(0) + '°');
+  ok(await p.locator('.card polyline.trail').count() === 0, 'rastro ainda existe');
+  await p.locator('.card .north').click(); await p.waitForTimeout(400); ok(Math.abs(await ang()) < 1.5, 'N não voltou');
+  await ctx.close(); return `horário ${dcw.toFixed(0)}°, anti-horário ${dccw.toFixed(0)}°`;
+});
+await t('UI 5b · mapa: seguindo uma missão só mostra o pino dela e o da próxima parada', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const pins = async () => (await p.locator('.card .pin').evaluateAll(es => es.map(e => e.getAttribute('aria-label').split(',')[0]))).sort();
+  const a = await pins(); ok(a.join() === 'Academia,Trabalho', 'pinos: ' + a);
+  await p.screenshot({ path: OUT + '/e5-map.png' }); await ctx.close(); return a.join(' + ');
+});
+await t('UI 5c · concluir a parada ativa puxa a próxima da trilha; "Desfazer" devolve', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .pin[aria-label^="Trabalho"]').click(); await p.waitForTimeout(700);
+  await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(900);
+  const notice = p.locator('.notice'); ok(await notice.count() === 1, 'sem aviso'); ok(await notice.getAttribute('data-glass-skip') !== null, 'aviso sem data-glass-skip');
+  const body = await notice.innerText(); ok(/próxima/i.test(body), 'aviso não cita a próxima: ' + body.replace(/\n/g, ' '));
+  const pins = (await p.locator('.card .pin').evaluateAll(es => es.map(e => e.getAttribute('aria-label').split(',')[0]))).sort(); ok(pins.includes('Academia'), 'pinos após concluir: ' + pins);
+  await notice.getByRole('button', { name: 'Desfazer' }).click(); await p.waitForTimeout(700);
+  const back = (await p.locator('.card .pin').evaluateAll(es => es.map(e => e.getAttribute('aria-label').split(',')[0]))).sort(); ok(back.join() === 'Academia,Trabalho', 'após desfazer: ' + back);
+  await ctx.close(); return 'aviso: ' + body.replace(/\n/g, ' · ');
+});
+
+// ---------- 6. vidro x aviso ----------
+await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a imagem do aviso', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  const clip = { x: 0, y: 0, width: 130, height: 90 };
+  const mean = async buf => p.evaluate(async b64 => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()); const c = new OffscreenCanvas(im.width, im.height), g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data; let r = 0, gg = 0, bb = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; n++; } return [r / n, gg / n, bb / n]; }, buf.toString('base64'));
+  const before = await mean(await p.screenshot({ clip }));
+  await p.locator('.tasks .row').click(); await p.waitForTimeout(500);
+  await p.locator('.add').click(); await p.waitForTimeout(500); await p.getByLabel('Título').fill('x'); await p.getByRole('button', { name: /Salvar|Criar/ }).first().click().catch(() => {}); await p.waitForTimeout(500);
+  const sawNotice = await p.locator('.notice').count();
+  await p.waitForTimeout(7000);
+  ok(await p.locator('.notice').count() === 0, 'aviso não sumiu');
+  await p.screenshot({ path: OUT + '/e6-after.png', clip });
+  const after = await mean(await p.screenshot({ clip }));
+  const diff = Math.max(...after.map((v, i) => Math.abs(v - before[i])));
+  await ctx.close(); ok(diff < 25, 'cor média do botão mudou ' + diff.toFixed(0)); return `aviso visto: ${sawNotice}; Δcor ${diff.toFixed(1)}`;
+});
+await b.close();
+for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
+console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);
+process.exit(results.some(r => r[0] === 'FAIL') ? 1 : 0);

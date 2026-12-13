@@ -1,12 +1,13 @@
 import { describe as suite, expect, test, vi } from 'vitest';
 import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
 import { readHeading } from './heading';
+import { apply, decay, learn, NO_BIAS } from './bias';
 import { parseNominatim } from './geocode';
 import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
+import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, type Mission, type World } from './missions';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
@@ -398,5 +399,51 @@ suite('lembretes', () => {
     expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
     expect(sent.cancel).toEqual(['id1']);
     expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
+  });
+});
+
+suite('trilha do dia', () => {
+  const mk = (id: string, step?: number, status: Mission['status'] = 'open'): Mission => ({ id, title: id, notes: '', placeId: null, due: 0, conditions: [], status, priority: 2, step });
+  const w = (missions: ReturnType<typeof mk>[]): World => ({ missions, places: [], now: new Date() });
+  test('ordena por passo, ignora concluídas e fora da trilha', () => {
+    const ms = [mk('b', 2), mk('a', 1), mk('x'), mk('d', 3, 'done')];
+    expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'b']);
+  });
+  test('adicionar vai para o fim; mover troca com o vizinho', () => {
+    const ms = [mk('a', 1), mk('b', 2), mk('c')];
+    trailAdd(ms, ms[2]); expect(ms[2].step).toBe(3);
+    trailMove(ms, ms[2], -1); expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'c', 'b']);
+    trailMove(ms, ms[0], -1); expect(trailOf(ms).map(m => m.id)).toEqual(['a', 'c', 'b']);
+  });
+  test('o próximo passo pula o que está esperando condição', () => {
+    const a = mk('a', 1, 'active'), b = { ...mk('b', 2), conditions: [{ kind: 'after' as const, missionId: 'zzz' }] }, c = mk('c', 3);
+    expect(trailNext([a, b, c], w([a, b, c]), a)?.id).toBe('c');
+  });
+});
+
+suite('correção do rumo pelo GPS', () => {
+  test('aprende o desvio em movimento e o aplica ao sensor', () => {
+    let b = NO_BIAS;
+    for (let i = 0; i < 30; i++) b = learn(b, 343 + (i % 3) - 1, 313, 8, 10);          // sensor ~30° acima do GPS
+    expect(b.off).toBeGreaterThan(28); expect(b.off).toBeLessThan(32);
+    expect(apply(343, b)).toBeGreaterThan(311); expect(apply(343, b)).toBeLessThan(315);
+  });
+  test('funciona na virada do norte (350° contra 10°)', () => {
+    const b = learn(NO_BIAS, 5, 340, 10, 8);                                        // sensor 5, GPS 340: +25
+    expect(b.off).toBeCloseTo(25, 0); expect(apply(5, b)).toBeCloseTo(340, 0);
+  });
+  test('ignora leitura lenta, imprecisa, sem curso ou absurda', () => {
+    expect(learn(NO_BIAS, 100, 80, 1, 5)).toBe(NO_BIAS);
+    expect(learn(NO_BIAS, 100, 80, 9, 60)).toBe(NO_BIAS);
+    expect(learn(NO_BIAS, 100, null, 9, 5)).toBe(NO_BIAS);
+    expect(learn(NO_BIAS, 200, 80, 9, 5)).toBe(NO_BIAS);
+  });
+  test('um salto brusco depois de várias leituras não puxa a estimativa', () => {
+    let b = NO_BIAS; for (let i = 0; i < 6; i++) b = learn(b, 130, 100, 9, 5);
+    expect(learn(b, 100, 120, 9, 5)).toBe(b);
+  });
+  test('parado, o desvio some pela metade a cada 3 minutos', () => {
+    const b = { off: 30, n: 10 };
+    expect(decay(b, 180).off).toBeCloseTo(15, 5); expect(decay(b, 0)).toEqual(b);
   });
 });
