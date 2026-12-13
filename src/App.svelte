@@ -183,9 +183,21 @@
     const onWide = () => (wide = wideQ.matches);
     wideQ.addEventListener('change', onWide);
     const t = setInterval(() => (now = Date.now()), 1000);
-    navigator.permissions?.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') useGps(); }).catch(() => {});
-    return () => { clearInterval(t); stop?.(); stopGps?.(); wideQ.removeEventListener('change', onWide); };
+    navigator.permissions?.query({ name: 'geolocation' }).then(s => { if (s.state === 'granted') useGps(); }).catch(() => {}).finally(() => (settled = true));
+    const late = setTimeout(endSplash, 3000);   // sem bairro em 3 s (rede lenta): mostra o que tiver
+    return () => { clearInterval(t); clearTimeout(late); stop?.(); stopGps?.(); wideQ.removeEventListener('change', onWide); };
   });
+
+  // Abertura (index.html): sai quando há algo útil para ver — o bairro real, um erro, o convite do GPS,
+  // a introdução ou outra tela que não a bússola. Nunca a cidade de exemplo.
+  let settled = $state(false);
+  function endSplash() {
+    const s = document.getElementById('splash');
+    if (!s || s.classList.contains('out')) return;
+    s.classList.add('out');
+    setTimeout(() => s.remove(), 400);
+  }
+  $effect(() => { if (area || areaErr || intro || view !== 'bussola' || (settled && gps !== 'wait' && gps !== 'on')) endSplash(); });
 
   // Chegada com folga: avisa ao entrar em 80 m e só "desarma" depois de sair de 130 m.
   // Antes, o GPS oscilando na borda repetia o aviso a cada poucos segundos.
