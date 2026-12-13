@@ -21,6 +21,9 @@
   import WherePicker from './lib/WherePicker.svelte';
   import Profile from './lib/Profile.svelte';
   import MapCard from './lib/MapCard.svelte';
+  // Painel de diagnóstico do rumo: só com ?debug=1 na URL; carregado à parte, fora do bundle normal.
+  const debug = new URLSearchParams(location.search).has('debug');
+  const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
   import Notice, { type Note } from './lib/Notice.svelte';
   import LevelUp from './lib/LevelUp.svelte';
@@ -520,6 +523,8 @@
     {/snippet}
   </Sheet>
 {/if}
+
+{#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}
