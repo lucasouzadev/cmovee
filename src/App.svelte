@@ -261,14 +261,15 @@
     defs = defs.map(d => (d.id === target ? { ...d, ...rest } : d));
     if (at) { stored = { ...stored, [target]: at }; savePlaces(stored); }
   }
-  function saveDraft() {
+  function saveDraft(andMission = false) {
     if (!draft.at) return;
     const id = uid();
     const fallback = draft.address?.split(',')[0].trim() || BASIC.find(b => b.icon === draft.iconName)?.label || 'Novo lugar';
     defs.push({ id, name: draft.name.trim() || fallback, iconName: draft.iconName, icon: draft.icon, color: draft.color, ...(draft.address ? { address: draft.address } : {}) });
     stored = { ...stored, [id]: draft.at }; savePlaces(stored);
     pop_ = { id, n: (pop_?.n ?? 0) + 1 };
-    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }];
+    // Com missão: o lugar fica na pilha embaixo (voltar da missão cai nele) e a missão já abre com ele escolhido.
+    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }, ...(andMission ? [{ k: 'edit' as const, mission: null, preset: id }] : [])];
     say({ title: 'Lugar salvo', body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
   }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
@@ -523,7 +524,13 @@
 
     {#snippet footer()}
       {#if top?.k === 'placeNew'}
-        <button class="btn primary full" style="--c:{draft.color}" disabled={!draft.at} onclick={saveDraft}>{draft.at ? 'Salvar lugar' : 'Escolha onde fica'}</button>
+        {#if draft.at}
+          <!-- Criar missão é opcional: salvar sozinho continua a ação principal. -->
+          <button class="btn primary full" style="--c:{draft.color}" onclick={() => saveDraft()}>Salvar lugar</button>
+          <button class="btn quiet full" onclick={() => saveDraft(true)}>Salvar e criar missão</button>
+        {:else}
+          <button class="btn primary full" style="--c:{draft.color}" disabled>Escolha onde fica</button>
+        {/if}
       {:else if top?.k === 'pName'}
         <button class="btn full" onclick={pop}>Pronto</button>
       {:else if top?.k === 'edit'}

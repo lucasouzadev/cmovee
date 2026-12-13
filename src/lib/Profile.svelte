@@ -52,6 +52,8 @@
   </button>
 
   <main>
+    <!-- Duas colunas em tela grande: quem você é e seus números à esquerda, o diário à direita. -->
+    <div class="stats">
     <!-- Identidade: título em dois tons (o nível em cinza, o nome em branco) e a foto com o anel do nível. -->
     <header>
       <div class="who">
@@ -101,7 +103,9 @@
         </div>
       {/each}
     </div>
+    </div>
 
+    <div class="diary">
     {#each days as d, i (d.label)}
       <span class="glabel">{d.label}{#if i === 0 && st.best > 1}<span>recorde de {st.best} dias</span>{/if}</span>
       <div class="log">
@@ -114,6 +118,7 @@
       <p class="empty">Cada missão concluída entra aqui, com a hora e o lugar.</p>
     {/each}
     {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>Ver tudo ({count})</button>{/if}
+    </div>
   </main>
 </div>
 
@@ -121,9 +126,19 @@
   .profile { height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }
   .back { position: fixed; z-index: 2; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  main { max-width: 30rem; margin: 0 auto; padding: calc(84px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom)); }
+  /* Margem lateral cresce com a tela (24 px no celular, até 40 px), sem nunca ficar embaixo do entalhe. */
+  main { --side: clamp(24px, 5vw, 40px); max-width: 34rem; margin: 0 auto;
+    padding: calc(84px + env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
+  .stats, .diary { min-width: 0; }
+  main :global(.glabel) { margin-top: 34px; }
+  @media (min-width: 900px) {
+    main { max-width: 64rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; align-items: start; }
+    /* O diário rola junto, mas o cabeçalho dele começa alinhado ao nome. */
+    .diary { padding-top: 6px; }
+    .diary > :global(.glabel:first-child) { margin-top: 0; }
+  }
 
-  header { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 26px; }
+  header { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 32px; }
   .who { flex: 1; min-width: 0; }
   .name { display: block; width: 100%; margin-top: 2px; font-family: inherit; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
   .name:focus { outline: 0; }
@@ -145,7 +160,7 @@
   .level p b { color: var(--ink); font-weight: 600; }
   .level p.lost { margin-top: 4px; color: #ff7a6b; }
 
-  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 28px; }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; margin-bottom: 8px; }
   .nums b { display: flex; align-items: center; gap: 4px; font-size: 34px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
   .nums b i { width: 20px; height: 20px; color: #444; }
   .nums .hot b i { color: #ff7a2e; }
@@ -160,9 +175,9 @@
   .col.today small { color: var(--ink); font-weight: 600; }
 
   /* Conquistas: blocos escuros com fio fino; a conquistada ganha o ícone em amarelo. */
-  .shelf { display: flex; gap: 8px; overflow-x: auto; margin: 4px -20px 0; padding: 4px 20px 6px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .shelf::-webkit-scrollbar { display: none; }
-  .badge { flex: none; width: 116px; min-height: 124px; scroll-snap-align: start; display: flex; flex-direction: column; padding: 14px 12px 12px; border-radius: 18px; background: #141414; box-shadow: inset 0 0 0 1px var(--line); }
+  /* Grade dentro da margem (antes era uma faixa rolando até a borda da tela). */
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 6px; }
+  .badge { min-height: 120px; display: flex; flex-direction: column; padding: 14px 12px 12px; border-radius: 18px; background: #141414; box-shadow: inset 0 0 0 1px var(--line); }
   .badge i { display: block; width: 26px; height: 26px; margin-bottom: auto; color: #3e3e3e; }
   .badge.got i { color: var(--home); }
   .badge b { display: block; margin-top: 14px; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
