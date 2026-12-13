@@ -7,10 +7,12 @@
   import Icon from './Icon.svelte';
   import Sticker from './Sticker.svelte';
   import { stickerOf } from './stickers';
+  import Dither from './Dither.svelte';
+  import { mixHex } from './tint';
   import type { Mission, PlaceDef } from './missions';
 
-  // Perfil, como a referência: capa com a cor do seu lugar favorito, foto grande com anel de nível e um sticker,
-  // nome, selos, três números, cartão de nível (com as tarefas novas), prateleira de conquistas e abas (diário, semana, ajustes).
+  // Perfil, como a referência (cover + avatar sobreposto, selos, números, nível com as tarefas, prateleira e abas), mas na linguagem do app:
+  // dithering (tramado de pontos, como a bússola e o mapa), ícones Phosphor, linhas planas. Sticker só como recompensa.
   type Props = {
     missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; onemail: (v: string) => void; onintro: () => void;
     onname: (v: string) => void; onavatar: (v: string) => void; oncompass: () => void; ontasks: () => void;
@@ -21,7 +23,7 @@
   let tab = $state<'diario' | 'semana' | 'ajustes'>('diario');
   const todo = $derived(missions.filter(m => m.status !== 'done'));
   // Lugares das tarefas pendentes (sem repetir) viram os mini-stickers do cartão de nível.
-  const minis = $derived([...new Set(todo.map(m => places.find(p => p.id === m.placeId)?.iconName ?? ''))].slice(0, 4));
+  const minis = $derived([...new Map(todo.map(m => [m.placeId, places.find(p => p.id === m.placeId)] as const)).values()].filter((p): p is PlaceDef => !!p).slice(0, 4));
   // Cor da capa: a do lugar onde mais missões foram concluídas; sem histórico, o amarelo do app.
   const cover = $derived.by(() => {
     const n = new Map<string, number>();
@@ -37,6 +39,8 @@
   const xp = $derived(book.total);
   const lv = $derived(levelOf(xp));
   const title = $derived(titleOf(lv.level));
+  // Tinta do cover: a cor do lugar, um pouco mais escura para o relevo não gritar.
+  const inkOf = $derived(mixHex(cover, '#0c0c0c', 0.3));
   const st = $derived(streak(missions, now));
   const wk = $derived(week(missions, now));
   const wkTotal = $derived(wk.reduce((a, b) => a + b, 0));
@@ -49,7 +53,8 @@
   const initials = $derived(name.match(/\p{L}+/gu)?.slice(0, 2).map(w => w[0].toUpperCase()).join('') ?? '');
   const DOW = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
   const dow = (i: number) => DOW[new Date(now - (6 - i) * 864e5).getDay()];
-  const RING = 2 * Math.PI * 47;
+  // Anel de nível: 56 pontos em volta da foto, a partir do topo.
+  const DOTS = Array.from({ length: 56 }, (_, i) => { const a = (i / 56) * 2 * Math.PI - Math.PI / 2; return { x: 64 + 61 * Math.cos(a), y: 64 + 61 * Math.sin(a) }; });
 
   function pick(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -70,18 +75,24 @@
   <button class="back round" use:glass={{ tint: 0.2 }} onclick={oncompass} aria-label="Voltar para a bússola">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
-  <div class="cover" style="--cv:{cover}" aria-hidden="true"></div>
+
+  <!-- Cover: sem foto, relevo de mapa tramado na cor do seu lugar favorito; com foto, a própria foto tramada. -->
+  <div class="cover" aria-hidden="true">
+    <Dither ink={inkOf} src={avatar} fade gain={0.7} />
+  </div>
 
   <main>
     <header>
       <label class="avatar" aria-label="Trocar foto">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="47" class="track" />
-          <circle cx="50" cy="50" r="47" class="fill" style="stroke-dasharray:{RING};stroke-dashoffset:{RING * (1 - lv.progress)}" />
+        <!-- Anel de nível feito de pontos: os que já foram ficam amarelos. -->
+        <svg viewBox="0 0 128 128" aria-hidden="true">
+          {#each DOTS as d, i}<circle cx={d.x} cy={d.y} r={i / DOTS.length < lv.progress ? 2.3 : 1.5} class:lit={i / DOTS.length < lv.progress} />{/each}
         </svg>
-        {#if avatar}<img src={avatar} alt="" />{:else if initials}<span>{initials}</span>{:else}<span class="anon"><Icon name="footprints" /></span>{/if}
+        <span class="face">
+          {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+        </span>
         <input type="file" accept="image/*" onchange={pick} />
-        <em class="stk"><Sticker name={st.current > 0 ? 'fire' : 'compass'} size={52} /></em>
+        <em class="stk"><Sticker name={st.current > 0 ? 'fire' : 'compass'} size={40} /></em>
       </label>
       <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder="Seu nome" maxlength="40" aria-label="Seu nome" />
       <div class="tags"><span>{title}</span><span>{st.current > 0 ? `${st.current} ${st.current === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Começando'}</span></div>
@@ -93,33 +104,33 @@
       <div><b>{st.best}</b><small>recorde (dias)</small></div>
     </section>
 
-    <!-- Nível: título, barra e a porta para as tarefas. -->
-    <section class="level" aria-label="Nível">
-      <div class="lt"><b>Nível {lv.level} · {title}</b><small>{lv.into} / {lv.need} XP</small></div>
-      <div class="bar"><i style="width:{lv.progress * 100}%"></i></div>
-      <!-- Prazo vencido tira metade da base da missão, uma vez; nunca abaixo do começo do nível. -->
-      {#if book.lost}<p class="lost">−{book.lost} XP por prazos vencidos</p>{/if}
-      <button class="tasklink" onclick={ontasks}>
-        <span>{todo.length ? `${todo.length} ${todo.length === 1 ? 'tarefa' : 'tarefas'}` : 'Sem tarefas'}</span>
-        <span class="minis">{#each minis as m, i (i)}<i style="z-index:{4 - i}"><Sticker name={stickerOf(m)} size={30} /></i>{/each}</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    <!-- Nível: barra tramada e a porta para as tarefas. -->
+    <span class="glabel">Nível {lv.level} · {title}<span>{lv.into} / {lv.need} XP</span></span>
+    <div class="bar" role="progressbar" aria-valuenow={lv.into} aria-valuemax={lv.need} aria-label="Progresso do nível"><i style="width:{lv.progress * 100}%"></i></div>
+    <!-- Prazo vencido tira metade da base da missão, uma vez; nunca abaixo do começo do nível. -->
+    {#if book.lost}<p class="lost">−{book.lost} XP por prazos vencidos</p>{/if}
+    <div class="group tasks">
+      <button class="row" onclick={ontasks}>
+        <i><Icon name="check" /></i>
+        <span><b>{todo.length ? `${todo.length} ${todo.length === 1 ? 'tarefa' : 'tarefas'}` : 'Sem tarefas'}</b><small>{todo.length ? 'Ver e seguir' : 'Crie uma missão'}</small></span>
+        <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="color:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
       </button>
-    </section>
+    </div>
 
-    <span class="glabel"><span class="ttl"><Sticker name="trophy" size={22} />Conquistas</span><span>{got} de {list.length}</span></span>
+    <span class="glabel">Conquistas<span>{got} de {list.length}</span></span>
     <div class="shelf" role="list">
       {#each list as b (b.id)}
         <div class="badge" class:got={b.got} role="listitem" title={b.hint}>
-          <Sticker name={stickerOf(b.icon)} size={64} gray={!b.got} />
+          <span class="seal">{#if b.got}<Sticker name={stickerOf(b.icon)} size={36} />{:else}<i><Icon name="lock-simple" /></i>{/if}</span>
           <b>{b.name}</b>
           <small>{b.got ? 'Conquistada' : b.hint}</small>
         </div>
       {/each}
     </div>
 
-    <div class="tabs" role="tablist" aria-label="Seções do perfil">
+    <div class="chips tabs" role="tablist" aria-label="Seções do perfil">
       {#each [['diario', 'Diário'], ['semana', 'Semana'], ['ajustes', 'Ajustes']] as [id, label]}
-        <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
+        <button class="chip" role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
       {/each}
     </div>
 
@@ -163,65 +174,62 @@
 </div>
 
 <style>
-  .profile { position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }
+  /* Pontos: a mesma trama (4 px) em barras, selos e colunas. */
+  .profile { --dot: repeating-conic-gradient(#ffffff2a 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+    position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }
   .back { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  /* Capa: a cor do seu lugar favorito esmaecendo para o fundo (a referência usa uma foto; aqui não pede imagem). */
-  .cover { position: absolute; left: 0; right: 0; top: 0; height: 340px; pointer-events: none;
-    background: radial-gradient(90% 100% at 50% 0%, color-mix(in srgb, var(--cv) 55%, #0c0c0c), transparent 75%), linear-gradient(transparent 55%, var(--bg)); opacity: .85; }
-  main { --side: clamp(20px, 5vw, 32px); position: relative; max-width: 34rem; margin: 0 auto;
-    padding: calc(64px + env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
+  /* Cover de ponta a ponta; o avatar sobe sobre a borda de baixo dele. */
+  .cover { position: relative; height: calc(210px + env(safe-area-inset-top)); overflow: hidden; background: #0f0f0f; }
+  .cover::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+  main { --side: clamp(20px, 5vw, 32px); position: relative; max-width: 34rem; margin: -62px auto 0;
+    padding: 0 max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
   main :global(.glabel) { margin-top: 30px; }
 
   header { display: grid; justify-items: center; }
   .avatar { position: relative; width: 128px; height: 128px; display: grid; place-items: center; cursor: pointer; }
-  .avatar svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-  .avatar circle { fill: none; stroke-width: 3; }
-  .track { stroke: #ffffff20; }
-  .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
-  .avatar img, .avatar > span { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
-  .avatar > span { display: grid; place-items: center; background: #1e1e1e; font-size: 38px; font-weight: 600; color: #e6e6e6; }
-  .avatar .anon { padding: 32px; color: #6a6a6a; }
+  .avatar > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .avatar circle { fill: #ffffff30; }
+  .avatar circle.lit { fill: var(--home); }
+  .face { position: relative; width: 106px; height: 106px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; }
+  .face b { font-size: 36px; font-weight: 600; color: #e6e6e6; }
+  .face .anon { width: 44px; height: 44px; color: #6a6a6a; }
   .avatar input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .avatar:focus-within { outline: 2px solid #fff8; outline-offset: 4px; border-radius: 50%; }
-  .stk { position: absolute; right: -22px; top: -8px; transform: rotate(10deg); pointer-events: none; }
-  .name { margin-top: 12px; width: 100%; text-align: center; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -.03em; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
+  .stk { position: absolute; right: -14px; top: -4px; transform: rotate(8deg); pointer-events: none; filter: drop-shadow(0 2px 4px #000a); }
+  .name { margin-top: 12px; width: 100%; text-align: center; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -.035em; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
   .name:focus { outline: 0; }
   .name::placeholder { color: #4a4a4a; }
   .tags { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-  .tags span { padding: 5px 12px; border-radius: 14px; background: #ffffff1a; font-size: 13px; font-weight: 500; }
+  .tags span { padding: 5px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; color: #d8d8d8; box-shadow: inset 0 0 0 1px #ffffff30; }
 
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin-top: 22px; }
+  .nums > div + div { border-left: 1px dotted #ffffff30; }
   .nums b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
   .nums small { display: block; margin-top: 6px; font-size: 12px; color: var(--dim); }
 
-  .level { margin-top: 22px; padding: 16px; border-radius: 22px; background: #151515; box-shadow: inset 0 0 0 1px var(--line); }
-  .lt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .lt b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-  .lt small { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  .bar { height: 8px; margin-top: 12px; border-radius: 4px; background: var(--fill); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--home), #7be08a); transition: width .9s cubic-bezier(.2,.8,.2,1); }
-  .level p.lost { margin: 8px 0 0; font-size: 12px; color: #ff7a6b; }
-  .tasklink { width: 100%; margin-top: 14px; padding: 4px 0 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; text-align: left; }
-  .tasklink > span:first-child { flex: 1; }
-  .tasklink > svg { width: 18px; height: 18px; fill: none; stroke: #777; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .minis { display: flex; }
-  .minis i { margin-left: -8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #262626; box-shadow: 0 0 0 2px #151515; }
-  .minis i:first-child { margin-left: 0; }
-
   .glabel > span { color: #5f5f5f; font-weight: 400; }
-  .glabel > .ttl { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: inherit; }
-  /* Prateleira horizontal de conquistas (rola de lado; os stickers são o assunto). */
-  .shelf { display: flex; gap: 10px; margin: 8px calc(-1 * var(--side)) 0; padding: 4px var(--side) 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--side); scrollbar-width: none; }
+  /* Barra tramada: trilho de pontos, preenchimento sólido com a ponta em pontos. */
+  .bar { height: 10px; margin-top: 12px; border-radius: 2px; background: var(--dot); overflow: hidden; }
+  .bar i { position: relative; display: block; height: 100%; background: var(--home); transition: width .9s cubic-bezier(.2,.8,.2,1); }
+  .bar i::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 10px; background: repeating-conic-gradient(var(--bg) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
+  p.lost { margin: 8px 0 0; font-size: 12px; color: #ff7a6b; }
+  .tasks { margin-top: 8px; }
+  .tasks .row > i { color: var(--ink); }
+  .minis { display: flex; gap: 6px; }
+  .minis i { display: block; width: 18px; height: 18px; }
+
+  /* Prateleira horizontal de conquistas: selos de ponto; o sticker só aparece em quem foi conquistada. */
+  .shelf { display: flex; gap: 10px; margin: 10px calc(-1 * var(--side)) 0; padding: 2px var(--side) 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--side); scrollbar-width: none; }
   .shelf::-webkit-scrollbar { display: none; }
-  .badge { flex: none; width: 108px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 14px 8px 12px; border-radius: 20px; background: #141414; box-shadow: inset 0 0 0 1px var(--line); scroll-snap-align: start; }
-  .badge b { margin-top: 8px; font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+  .badge { flex: none; width: 104px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 16px; box-shadow: inset 0 0 0 1px #ffffff1f; scroll-snap-align: start; }
+  .seal { position: relative; width: 52px; height: 52px; display: grid; place-items: center; margin-bottom: 8px; border-radius: 50%; background: var(--dot); }
+  .seal i { width: 24px; height: 24px; color: #5a5a5a; }
+  .badge b { font-size: 13px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
   .badge:not(.got) b { color: #7a7a7a; }
   .badge small { font-size: 11px; color: #5f5f5f; line-height: 1.3; }
 
-  .tabs { display: flex; gap: 8px; margin-top: 30px; }
-  .tabs button { padding: 9px 16px; border-radius: 16px; background: #1a1a1a; color: #cfcfcf; font-size: 14px; font-weight: 500; }
-  .tabs button.on { background: #fff; color: #0c0c0c; }
+  .tabs { margin-top: 30px; }
 
   .mail { width: 100%; margin-top: 8px; }
   .mailbtn { width: 100%; margin-top: 8px; min-height: 44px; font-size: 15px; }
@@ -230,7 +238,7 @@
 
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 112px; padding-top: 10px; }
   .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
-  .col i { width: 100%; max-width: 28px; border-radius: 6px; background: #ffffff1c; transition: height .6s cubic-bezier(.2,.8,.2,1); }
+  .col i { width: 100%; max-width: 28px; border-radius: 3px; background: var(--dot); transition: height .6s cubic-bezier(.2,.8,.2,1); }
   .col.today i { background: var(--home); }
   .col small { font-size: 12px; color: #5f5f5f; }
   .col.today small { color: var(--ink); font-weight: 600; }

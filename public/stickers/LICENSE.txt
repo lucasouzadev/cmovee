@@ -1,0 +1,2 @@
+Imagens: Noto Emoji (Google, https://github.com/googlefonts/noto-emoji), licença Apache 2.0.
+Extraídas do pacote npm @svgmoji/noto (MIT, ver LICENSE-svgmoji.txt).
