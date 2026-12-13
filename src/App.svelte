@@ -11,6 +11,7 @@
   import { warmAhead } from './lib/tiles';
   import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
+  import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
@@ -52,6 +53,9 @@
   const endIntro = () => { intro = false; saveSeen(); };
   let now = $state(Date.now());
   let target = $state(0), heading = $state(0);
+  // Rumo cru do sensor e o desvio dele em relação ao GPS (aprendido em movimento; ver bias.ts).
+  let raw = NaN, lastFix = 0;
+  let bias = $state(NO_BIAS);
   let me = $state<Pos>(origin);
   let trail = $state<Pos[]>([origin]);
 
@@ -227,7 +231,7 @@
 
   async function useSensor() {
     if (sensor === 'on') return;
-    try { stop = await startCompass(deg => (target = deg)); sensor = 'on'; }
+    try { stop = await startCompass(deg => { raw = deg; target = apply(deg, bias); }); sensor = 'on'; }
     catch (e) { sensor = (e as Error).message === 'no-sensor' ? 'missing' : 'denied'; }
   }
   function manual() { stop?.(); stop = undefined; if (sensor === 'on') sensor = 'off'; }
@@ -251,6 +255,8 @@
   function onFix(f: GpsFix) {
     ensureArea(f);
     fix = f; gps = 'on';
+    const dt = lastFix ? (Date.now() - lastFix) / 1000 : 0; lastFix = Date.now();
+    bias = sensor === 'on' && (f.speed ?? 0) >= MIN_SPEED ? learn(bias, raw, f.course, f.speed, f.acc) : decay(bias, dt);
     anchor ??= { lat: f.lat, lon: f.lon };
     me = toMeters(f, anchor);
     if (distTo(me, trail[trail.length - 1]) >= 8) {
@@ -603,7 +609,7 @@
 {/if}
 
 {#if intro}<Onboarding ondone={endIntro} />{/if}
-{#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
+{#if loadDebug}{#await loadDebug then m}<m.default {target} {bias} />{/await}{/if}
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} next={nextPlace} from={mapFrom}

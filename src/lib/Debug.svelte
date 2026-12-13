@@ -4,7 +4,8 @@
   import { onMount } from 'svelte';
   import { bearingTo, delta, distTo, norm, toMeters, type Fix } from './geo';
 
-  let { target }: { target: number } = $props();
+  import type { Bias } from './bias';
+  let { target, bias }: { target: number; bias: Bias } = $props();
 
   type Ori = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
   let ori = $state({ web: NaN, acc: NaN, alpha: NaN, beta: NaN, gamma: NaN, abs: false });
@@ -59,6 +60,7 @@ inclinação beta/gamma {f(ori.beta)} / {f(ori.gamma)}
 GPS curso / vel       {f(gps.course)}° / {f(gps.speed, 1)} m/s   (n={gps.n}, ±{f(gps.acc)} m)
 curso pelos pontos    {f(gps.mine)}°
 diferença sensor−GPS  {f(mean)}°  (variação ±{f(spread)}°)
+correção aplicada     {f(bias.off, 1)}°  ({bias.n} leituras em movimento)
 → {verdict}</pre>
 
 <style>
