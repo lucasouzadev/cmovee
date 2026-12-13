@@ -6,7 +6,6 @@
   import { badges, ledger, levelOf, streak, titleOf, week, done } from './game';
   import Icon from './Icon.svelte';
   import Sticker from './Sticker.svelte';
-  import { stickerOf } from './stickers';
   import Dither from './Dither.svelte';
   import { mixHex } from './tint';
   import type { Mission, PlaceDef } from './missions';
@@ -39,6 +38,7 @@
   const xp = $derived(book.total);
   const lv = $derived(levelOf(xp));
   const title = $derived(titleOf(lv.level));
+  const TILT = [-7, 5, -3, 8, -6, 4];   // cada adesivo colado num ângulo
   // Tinta do cover: a cor do lugar, um pouco mais escura para o relevo não gritar.
   const inkOf = $derived(mixHex(cover, '#0c0c0c', 0.3));
   const st = $derived(streak(missions, now));
@@ -53,8 +53,6 @@
   const initials = $derived(name.match(/\p{L}+/gu)?.slice(0, 2).map(w => w[0].toUpperCase()).join('') ?? '');
   const DOW = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
   const dow = (i: number) => DOW[new Date(now - (6 - i) * 864e5).getDay()];
-  // Anel de nível: 56 pontos em volta da foto, a partir do topo.
-  const DOTS = Array.from({ length: 56 }, (_, i) => { const a = (i / 56) * 2 * Math.PI - Math.PI / 2; return { x: 64 + 61 * Math.cos(a), y: 64 + 61 * Math.sin(a) }; });
 
   function pick(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -78,21 +76,17 @@
 
   <!-- Cover: sem foto, relevo de mapa tramado na cor do seu lugar favorito; com foto, a própria foto tramada. -->
   <div class="cover" aria-hidden="true">
-    <Dither ink={inkOf} src={avatar} fade gain={0.7} />
+    <Dither ink={inkOf} src={avatar} fade gain={0.85} />
   </div>
 
   <main>
     <header>
       <label class="avatar" aria-label="Trocar foto">
-        <!-- Anel de nível feito de pontos: os que já foram ficam amarelos. -->
-        <svg viewBox="0 0 128 128" aria-hidden="true">
-          {#each DOTS as d, i}<circle cx={d.x} cy={d.y} r={i / DOTS.length < lv.progress ? 2.3 : 1.5} class:lit={i / DOTS.length < lv.progress} />{/each}
-        </svg>
         <span class="face">
-          {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+          {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} gain={1.15} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
         </span>
         <input type="file" accept="image/*" onchange={pick} />
-        <em class="stk"><Sticker name={st.current > 0 ? 'fire' : 'compass'} size={40} /></em>
+        <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
       </label>
       <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder="Seu nome" maxlength="40" aria-label="Seu nome" />
       <div class="tags"><span>{title}</span><span>{st.current > 0 ? `${st.current} ${st.current === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Começando'}</span></div>
@@ -119,9 +113,9 @@
 
     <span class="glabel">Conquistas<span>{got} de {list.length}</span></span>
     <div class="shelf" role="list">
-      {#each list as b (b.id)}
-        <div class="badge" class:got={b.got} role="listitem" title={b.hint}>
-          <span class="seal">{#if b.got}<Sticker name={stickerOf(b.icon)} size={36} />{:else}<i><Icon name="lock-simple" /></i>{/if}</span>
+      {#each list as b, i (b.id)}
+        <div class="badge" class:got={b.got} role="listitem" title={b.hint} style="z-index:{list.length - i}">
+          <Sticker id={b.id} size={82} locked={!b.got} tilt={TILT[i % TILT.length]} />
           <b>{b.name}</b>
           <small>{b.got ? 'Conquistada' : b.hint}</small>
         </div>
@@ -187,16 +181,13 @@
   main :global(.glabel) { margin-top: 30px; }
 
   header { display: grid; justify-items: center; }
-  .avatar { position: relative; width: 128px; height: 128px; display: grid; place-items: center; cursor: pointer; }
-  .avatar > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .avatar circle { fill: #ffffff30; }
-  .avatar circle.lit { fill: var(--home); }
-  .face { position: relative; width: 106px; height: 106px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; }
+  .avatar { position: relative; width: 112px; height: 112px; display: grid; place-items: center; cursor: pointer; }
+  .face { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--bg); }
   .face b { font-size: 36px; font-weight: 600; color: #e6e6e6; }
   .face .anon { width: 44px; height: 44px; color: #6a6a6a; }
   .avatar input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .avatar:focus-within { outline: 2px solid #fff8; outline-offset: 4px; border-radius: 50%; }
-  .stk { position: absolute; right: -14px; top: -4px; transform: rotate(8deg); pointer-events: none; filter: drop-shadow(0 2px 4px #000a); }
+  .stk { position: absolute; right: -22px; top: -10px; pointer-events: none; }
   .name { margin-top: 12px; width: 100%; text-align: center; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -.035em; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
   .name:focus { outline: 0; }
   .name::placeholder { color: #4a4a4a; }
@@ -219,15 +210,14 @@
   .minis { display: flex; gap: 6px; }
   .minis i { display: block; width: 18px; height: 18px; }
 
-  /* Prateleira horizontal de conquistas: selos de ponto; o sticker só aparece em quem foi conquistada. */
-  .shelf { display: flex; gap: 10px; margin: 10px calc(-1 * var(--side)) 0; padding: 2px var(--side) 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--side); scrollbar-width: none; }
+  /* Prateleira de adesivos: soltos e sobrepostos, como numa folha; rola de lado. */
+  .shelf { display: flex; margin: 8px calc(-1 * var(--side)) 0; padding: 14px var(--side) 10px; overflow-x: auto; overflow-y: visible; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: var(--side); }
   .shelf::-webkit-scrollbar { display: none; }
-  .badge { flex: none; width: 104px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 16px; box-shadow: inset 0 0 0 1px #ffffff1f; scroll-snap-align: start; }
-  .seal { position: relative; width: 52px; height: 52px; display: grid; place-items: center; margin-bottom: 8px; border-radius: 50%; background: var(--dot); }
-  .seal i { width: 24px; height: 24px; color: #5a5a5a; }
-  .badge b { font-size: 13px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+  .badge { position: relative; flex: none; width: 96px; margin-left: -12px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; scroll-snap-align: start; }
+  .badge:first-child { margin-left: 0; }
+  .badge b { margin-top: 8px; font-size: 12px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
   .badge:not(.got) b { color: #7a7a7a; }
-  .badge small { font-size: 11px; color: #5f5f5f; line-height: 1.3; }
+  .badge small { font-size: 10px; color: #5f5f5f; line-height: 1.25; max-width: 84px; }
 
   .tabs { margin-top: 30px; }
 

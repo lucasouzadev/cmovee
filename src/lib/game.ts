@@ -1,4 +1,4 @@
-import { PRIORITIES, type Mission, type PlaceDef } from './missions';
+import { PRIORITIES, type Mission, type PlaceDef } from './missions.js';
 
 // Camada de jogo: XP vem das missões concluídas (cada uma guarda o seu `xp`), nível vem do XP total.
 const DAY = 864e5;

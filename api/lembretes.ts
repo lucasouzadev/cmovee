@@ -1,7 +1,7 @@
 // Agenda e cancela lembretes de prazo pelo Resend. Sem banco: o Resend guarda os envios agendados.
 // A chave vem de RESEND_API_KEY (segredo da Vercel); nunca vai para o código nem para o navegador.
-import { confirmEmail, emailFor, slots, validEmail, type Item } from '../src/lib/reminders';
-import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof';
+import { confirmEmail, emailFor, slots, validEmail, type Item } from '../src/lib/reminders.js';
+import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof.js';
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status(n: number): Res; json(v: unknown): void; setHeader(k: string, v: string): void };

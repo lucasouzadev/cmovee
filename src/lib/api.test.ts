@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import handler from '../../api/lembretes';
-import { confirmToken, proofFor, proofOk, readConfirmToken } from '../../api/_proof';
+import handler from '../../api/lembretes.js';
+import { confirmToken, proofFor, proofOk, readConfirmToken } from '../../api/_proof.js';
 
 function run(body: unknown, origin = 'https://cmovee.ponto.club', method = 'POST') {
   let code = 0, out: any;
