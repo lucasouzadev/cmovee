@@ -1,4 +1,4 @@
-import type { Mission, PlaceDef } from './missions';
+import { PRIORITIES, type Mission, type PlaceDef } from './missions';
 
 // Camada de jogo: XP vem das missões concluídas (cada uma guarda o seu `xp`), nível vem do XP total.
 const DAY = 864e5;
@@ -17,7 +17,35 @@ const TITLES: [number, string][] = [[1, 'Recruta'], [3, 'Batedor'], [6, 'Explora
 export const titleOf = (level: number) => [...TITLES].reverse().find(([l]) => level >= l)![1];
 
 export const done = (ms: Mission[]) => ms.filter(m => m.status === 'done' && m.doneAt);
-export const totalXp = (ms: Mission[]) => done(ms).reduce((s, m) => s + (m.xp ?? 0), 0);
+export const totalXp = (ms: Mission[], now = Date.now()) => ledger(ms, now).total;
+
+/** Perda por prazo vencido: metade do XP base da prioridade, uma vez só por missão. */
+export const missedXp = (m: Pick<Mission, 'priority'>) => Math.round((PRIORITIES.find(x => x.p === m.priority)?.xp ?? 25) / 2);
+
+/** Início (XP total) do nível em que `total` está. */
+const floorOf = (total: number) => total - levelOf(total).into;
+
+/**
+ * Livro de XP, refeito do histórico (nada guardado à parte, como as conquistas):
+ * ganhos na hora de concluir, perdas na hora do prazo de cada missão que venceu sem estar concluída.
+ * A perda nunca desce de nível: para no começo do nível em que você está naquele momento.
+ */
+export function ledger(ms: Mission[], now: number) {
+  const ev: [number, number][] = [];   // [quando, +ganho | -perda]; perda depois de ganho no mesmo instante
+  for (const m of ms) {
+    if (m.status === 'done' && m.doneAt) ev.push([m.doneAt, m.xp ?? 0]);
+    const late = m.status === 'done' && m.doneAt ? m.doneAt > m.due : true;
+    if (late && m.due <= now) ev.push([m.due, -missedXp(m)]);
+  }
+  ev.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let total = 0, lost = 0;
+  for (const [, v] of ev) {
+    if (v >= 0) { total += v; continue; }
+    const next = Math.max(floorOf(total), total + v);
+    lost += total - next; total = next;
+  }
+  return { total, lost };
+}
 
 /** Dias seguidos com pelo menos uma missão concluída. `current` conta até hoje (ou ontem, se hoje ainda não teve). */
 export function streak(ms: Mission[], now: number) {

@@ -7,7 +7,7 @@ import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
 import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
-import { badges, levelOf, streak, titleOf, week } from './game';
+import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
 
@@ -291,6 +291,21 @@ suite('jogo', () => {
     expect(levelOf(250)).toMatchObject({ level: 3, into: 0 });
     expect(titleOf(1)).toBe('Recruta');
     expect(titleOf(7)).toBe('Explorador');
+  });
+  test('prazo vencido: perde metade da base, uma vez, sem descer de nível', () => {
+    const open = (due: number, priority: 1 | 2 | 3 = 2) =>
+      ({ id: String(Math.random()), title: 't', notes: '', placeId: null, due, conditions: [], status: 'open' as const, priority });
+    expect(missedXp({ priority: 3 })).toBe(25);
+    // 30 XP ganhos, depois uma missão média vence: 30 − 13 = 17 (nível 1 começa em 0).
+    expect(ledger([d(2 * D, 30), open(NOW - D)], NOW)).toEqual({ total: 17, lost: 13 });
+    // Prazo ainda não venceu: nada perdido.
+    expect(ledger([d(2 * D, 30), open(NOW + D)], NOW).lost).toBe(0);
+    // No nível 2 com 110 XP (começa em 100): a perda de 25 para em 100.
+    expect(ledger([d(2 * D, 110), open(NOW - D, 3)], NOW)).toEqual({ total: 100, lost: 10 });
+    // Concluída atrasada: ganha a base e perdeu metade quando venceu; vencer antes do primeiro XP não tira nada.
+    const late = { ...d(0, 25), due: NOW - D };
+    expect(ledger([late], NOW)).toEqual({ total: 25, lost: 0 });
+    expect(ledger([d(3 * D, 40), late], NOW)).toEqual({ total: 52, lost: 13 });
   });
   test('sequência: dias seguidos, atual e recorde', () => {
     const s = streak([d(0, 10), d(D, 10), d(2 * D, 10), d(5 * D, 10), d(6 * D, 10)], NOW);

@@ -29,7 +29,7 @@
   import LevelUp from './lib/LevelUp.svelte';
   import { CHROME, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
-  import { levelOf, titleOf, totalXp } from './lib/game';
+  import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { BASIC } from './lib/iconsBasic';
   import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
@@ -115,7 +115,7 @@
   const label = $derived(
     active ? (goal ? (arrived ? `Você chegou · ${goal.name}` : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
     : open.length ? `${open.length} ${open.length > 1 ? 'missões' : 'missão'}` : 'Criar missão');
-  const xp = $derived(totalXp(missions));
+  const xp = $derived(totalXp(missions, now));
   const lv = $derived(levelOf(xp));
   const status = $derived({
     ask: 'Localização ainda não permitida', wait: 'Procurando sinal de GPS…',
@@ -216,6 +216,19 @@
   }
 
   let noteTimer: ReturnType<typeof setTimeout>;
+  // Prazo vencendo com o app aberto: avisa uma vez por missão (ao abrir o app, as já vencidas não viram aviso).
+  const overdue = new Set<string>();
+  let seeded = false;
+  $effect(() => {
+    const late = missions.filter(m => m.status !== 'done' && m.due <= now);
+    if (!seeded) { late.forEach(m => overdue.add(m.id)); seeded = true; return; }
+    for (const m of late) {
+      if (overdue.has(m.id)) continue;
+      overdue.add(m.id);
+      const p = def(m.placeId);
+      say({ title: 'Prazo vencido', body: `${m.title} · −${missedXp(m)} XP`, icon: p?.icon, color: p?.color });
+    }
+  });
   function say(n: Omit<Note, 'id'>, ms = 4200) {
     clearTimeout(noteTimer);
     note = { ...n, id: Date.now() };
@@ -278,7 +291,7 @@
     m.status = 'done'; m.doneAt = at; m.xp = xpFor(m, at);
     const gain = m.xp;
     const freed = open.find(x => shut.has(x.id) && !locked(x, world));
-    const up = levelOf(totalXp(missions)).level;
+    const up = levelOf(totalXp(missions, at)).level;
     const p = def(m.placeId);
     navigator.vibrate?.([20, 40, 20]);
     const undo = () => { m.status = before; delete m.doneAt; delete m.xp; note = null; };

@@ -2,7 +2,7 @@
   import { glass } from './glass/action';
   import type { Mission, PlaceDef } from './missions';
   import { journal } from './profile';
-  import { badges, levelOf, streak, titleOf, totalXp, week, done } from './game';
+  import { badges, ledger, levelOf, streak, titleOf, week, done } from './game';
   import Icon from './Icon.svelte';
 
   // Perfil: uma hierarquia só, de cima para baixo. Quem você é (foto, nome, nível), quanto falta para subir,
@@ -14,7 +14,8 @@
   let { missions, places, now, name, avatar, onname, onavatar, oncompass }: Props = $props();
 
   let more = $state(false);
-  const xp = $derived(totalXp(missions));
+  const book = $derived(ledger(missions, now));
+  const xp = $derived(book.total);
   const lv = $derived(levelOf(xp));
   const st = $derived(streak(missions, now));
   const wk = $derived(week(missions, now));
@@ -70,6 +71,8 @@
     <section class="level" aria-label="Nível">
       <div class="bar"><i style="width:{lv.progress * 100}%"></i></div>
       <p><b>{lv.into}</b> / {lv.need} XP · faltam {lv.need - lv.into} para o nível {lv.level + 1}</p>
+      <!-- Prazo vencido tira metade da base da missão, uma vez; nunca abaixo do começo do nível. -->
+      {#if book.lost}<p class="lost">−{book.lost} XP por prazos vencidos</p>{/if}
     </section>
 
     <section class="nums" aria-label="Números">
@@ -140,6 +143,7 @@
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--home); transition: width .9s cubic-bezier(.2,.8,.2,1); }
   .level p { margin-top: 10px; font-size: 13px; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
   .level p b { color: var(--ink); font-weight: 600; }
+  .level p.lost { margin-top: 4px; color: #ff7a6b; }
 
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 28px; }
   .nums b { display: flex; align-items: center; gap: 4px; font-size: 34px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
