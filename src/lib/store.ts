@@ -85,3 +85,7 @@ export const loadBooked = (): Record<string, { due: number; ids: string[] }> => 
   return v && typeof v === 'object' ? v : {};
 };
 export const saveBooked = (v: Record<string, { due: number; ids: string[] }>) => write('bussola.lembretes.v1', v);
+
+/** Já viu as boas-vindas? */
+export const loadSeen = (): boolean => read<boolean>('bussola.intro.v1') === true;
+export const saveSeen = () => write('bussola.intro.v1', true);

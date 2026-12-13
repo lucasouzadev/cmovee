@@ -9,7 +9,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadAvatar, loadBooked, loadDefs, loadEmail, saveBooked, saveEmail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadEmail, saveBooked, saveEmail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
@@ -26,6 +26,7 @@
   const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
   import Notice, { type Note } from './lib/Notice.svelte';
+  import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
   import { CHROME, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
@@ -42,6 +43,9 @@
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
   let email = $state(loadEmail());
+  // Boas-vindas só para quem chega sem nada (sem missões nem lugares) e ainda não viu; dá para rever no Perfil.
+  let intro = $state(!loadSeen() && !(loadMissions()?.length) && !Object.keys(loadPlaces()).length);
+  const endIntro = () => { intro = false; saveSeen(); };
   let now = $state(Date.now());
   let target = $state(0), heading = $state(0);
   let me = $state<Pos>(origin);
@@ -373,7 +377,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} {email} onemail={v => (email = v)} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} onintro={() => (intro = true)} onemail={v => (email = v)} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
   <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
@@ -561,6 +565,7 @@
   </Sheet>
 {/if}
 
+{#if intro}<Onboarding ondone={endIntro} />{/if}
 {#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
 
 {#if mapOpen}

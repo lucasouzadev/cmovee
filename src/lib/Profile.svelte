@@ -9,10 +9,10 @@
   // Perfil: uma hierarquia só, de cima para baixo. Quem você é (foto, nome, nível), quanto falta para subir,
   // três números, a semana, as conquistas numa prateleira e o diário. Mesmas peças das folhas (grupo, linha, vidro).
   type Props = {
-    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; onemail: (v: string) => void;
+    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; onemail: (v: string) => void; onintro: () => void;
     onname: (v: string) => void; onavatar: (v: string) => void; oncompass: () => void;
   };
-  let { missions, places, now, name, avatar, email, onemail, onname, onavatar, oncompass }: Props = $props();
+  let { missions, places, now, name, avatar, email, onemail, onintro, onname, onavatar, oncompass }: Props = $props();
 
   let more = $state(false);
   const book = $derived(ledger(missions, now));
@@ -124,6 +124,7 @@
       <span class="glabel">Diário</span>
       <p class="empty">Cada missão concluída entra aqui, com a hora e o lugar.</p>
     {/each}
+    <button class="btn quiet more" onclick={onintro}>Rever a introdução</button>
     {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>Ver tudo ({count})</button>{/if}
     </div>
   </main>
