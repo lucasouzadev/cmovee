@@ -12,7 +12,7 @@
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
   import { glide, meters, type Pos } from './geo';
-  import { locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
+  import { arcSpan, locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
   import { glassDirty } from './glass/dirty';
@@ -155,14 +155,19 @@
   const clampPin = (x: number, y: number) => {
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
     const cx = Math.min(w - EDGE, Math.max(EDGE, x)), cy = Math.min(h - EDGE - 60, Math.max(EDGE + 70, y));
-    return { x: cx, y: cy, edge: cx !== x || cy !== y };
+    // Lado em que ficou preso (o mais longe que passou), para o arco de borda.
+    const over = { l: EDGE - x, r: x - (w - EDGE), t: EDGE + 70 - y, b: y - (h - EDGE - 60) };
+    const [far, by] = (Object.entries(over) as [Side, number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
+    const side = by > 0 ? far : null;
+    return { x: cx, y: cy, edge: cx !== x || cy !== y, side, rx: x, ry: y };
   };
+  type Side = 'l' | 'r' | 't' | 'b';
 
   // Posição final de cada ícone: preso na borda se estiver fora, afastado da seta (KEEP) e dos outros ícones (GAP).
   // Assim o ícone nunca cobre você nem a linha-guia; um lugar a poucos metros fica logo abaixo da seta, como na bússola.
   const KEEP = 46, GAP = 40;
   const layout = $derived.by(() => {
-    const out = new Map<string, { x: number; y: number; edge: boolean }>();
+    const out = new Map<string, { x: number; y: number; edge: boolean; side: Side | null; rx: number; ry: number }>();
     const list = pins.filter(p => p.front).map(p => ({ id: p.id, ...clampPin(p.x, p.y) }));
     for (let pass = 0; pass < 4; pass++) {
       for (const a of list) {
@@ -182,6 +187,32 @@
     for (const a of list) out.set(a.id, a);
     return out;
   });
+  // Arcos de borda, como os da bússola: pino com missão fora da tela ganha um traço colado na borda do cartão,
+  // no ponto em que a direção dele cruza a borda; o comprimento cresce com a urgência (arcSpan, em graus → px).
+  const RIM = 7, CORNER = 48, PX_PER_DEG = 5;
+  const rims = $derived.by(() => {
+    const lay = layout;   // lido antes de tudo: é ele que faz isto ser refeito (o canvas não é reativo)
+    const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
+    if (!w || !h) return [];
+    const out: { id: string; color: string; off: boolean; x1: number; y1: number; x2: number; y2: number }[] = [];
+    for (const p of places) {
+      const at = lay.get(p.id);
+      if (!at?.side || !withMissions(p.id)) continue;
+      const ms = missions.filter(m => m.status !== 'done' && m.placeId === p.id);
+      const half = (arcSpan(due(p.id), now) * PX_PER_DEG) / 2;
+      // Onde a reta de mim até o pino cruza a borda (o pino solto fica afastado por causa dos botões).
+      const ox = mine.front ? mine.x : w / 2, oy = mine.front ? mine.y : h / 2;
+      const k = at.side === 'l' ? (RIM - ox) / (at.rx - ox) : at.side === 'r' ? (w - RIM - ox) / (at.rx - ox) : at.side === 't' ? (RIM - oy) / (at.ry - oy) : (h - RIM - oy) / (at.ry - oy);
+      const along = at.side === 'l' || at.side === 'r' ? oy + (at.ry - oy) * k : ox + (at.rx - ox) * k;
+      const len = at.side === 'l' || at.side === 'r' ? h : w;
+      const c = Math.min(len - CORNER - half, Math.max(CORNER + half, along));
+      const x = at.side === 'l' ? RIM : w - RIM, y = at.side === 't' ? RIM : h - RIM;
+      const seg = at.side === 'l' || at.side === 'r' ? { x1: x, y1: c - half, x2: x, y2: c + half } : { x1: c - half, y1: y, x2: c + half, y2: y };
+      out.push({ id: p.id, color: p.color, off: ms.every(m => locked(m, world)), ...seg });
+    }
+    return out;
+  });
+
   // Linha-guia igual à da bússola: o lugar seguido; sem seguir, o da missão mais urgente.
   const guide = $derived(route ?? places.filter(p => withMissions(p.id)).sort((a, b) => due(a.id) - due(b.id))[0] ?? null);
   const guideLine = $derived.by(() => {
@@ -210,6 +241,9 @@
     <!-- Mesmas peças da bússola: rastro pontilhado, linha tracejada até o destino, ícones soltos e a seta branca. -->
     <svg class="over" aria-hidden="true">
       {#if trailPts}<polyline class="trail" points={trailPts} />{/if}
+      {#each rims as r (r.id)}
+        <line class="rim" class:off={r.off} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} style="stroke:{r.color}" />
+      {/each}
       {#if guideLine && guide}
         <line class="route" class:soft={!route} x1={guideLine.x1} y1={guideLine.y1} x2={guideLine.x2} y2={guideLine.y2} style="stroke:{guide.color}" />
       {/if}
@@ -241,7 +275,8 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
     <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
-    <span class="north" role="img" aria-label="Norte" style="transform:rotate({-heading}deg)"><i></i><b>N</b></span>
+    <!-- Só a agulha gira; a letra fica sempre em pé para ler. -->
+    <span class="north" role="img" aria-label="Norte"><span class="needle" style="transform:rotate({-heading}deg)"><i></i></span><b>N</b></span>
     <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label="Voltar para onde estou">
       <Icon name="crosshair" />
     </button>
@@ -274,15 +309,16 @@
   {:else}
     <p class="hint">{places.length ? 'Toque num pino para ver as missões' : 'Salve lugares para vê-los no mapa'}</p>
   {/if}
-  {#if area}<p class="credit">{creditOf(area)}</p>{/if}
 </div>
+<!-- Crédito fora do cartão, centrado e na mesma linha visual da dica: não cobre o mapa. -->
+{#if area}<p class="credit">{creditOf(area)}</p>{/if}
 
 <style>
   .dim { position: fixed; inset: 0; z-index: 6; background: #050505; animation: fade .3s; }
   @keyframes fade { from { opacity: 0; } }
-  .card { position: fixed; z-index: 7; inset: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); border-radius: 44px; overflow: hidden;
+  .card { position: fixed; z-index: 7; inset: calc(8px + env(safe-area-inset-top)) 10px calc(26px + env(safe-area-inset-bottom)); border-radius: 44px; overflow: hidden;
     background: #111; clip-path: inset(0 round 44px); }
-  @media (min-width: 820px) { .card { inset: 24px; max-width: 1100px; margin: 0 auto; } }
+  @media (min-width: 820px) { .card { inset: 24px 24px 40px; max-width: 1100px; margin: 0 auto; } .credit { bottom: 14px; } }
   .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -292,6 +328,8 @@
   .trail { fill: none; stroke: #ffffff55; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: .5 5; }
   line.route { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: .9; }
   line.route.soft { opacity: .5; }
+  line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }
+  line.rim.off { opacity: .35; }
   .pin { position: absolute; width: 48px; height: 48px; margin: -24px; display: grid; place-items: center; z-index: 1; transition: transform .2s cubic-bezier(.2,1.4,.4,1); }
   .pin i { width: 26px; height: 26px; filter: drop-shadow(0 2px 6px #000) drop-shadow(0 0 1px #000); }
   .pin.quiet i { opacity: .55; filter: saturate(.6) drop-shadow(0 2px 6px #000); }
@@ -309,10 +347,12 @@
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
   .north { position: relative; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-    background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; will-change: transform; }
+    background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; }
+  .needle { position: absolute; inset: 0; will-change: transform; }
   .north b { font-size: 11px; font-weight: 600; color: #e8e8e8; letter-spacing: .02em; }
   .north i { position: absolute; top: -3px; left: 50%; margin-left: -4px; border: 4px solid transparent; border-bottom: 7px solid #ff5a4f; border-top: 0; }
-  .credit { position: absolute; right: 22px; bottom: 6px; font-size: 9px; color: #6a6a6a; pointer-events: none; }
+  .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: #6a6a6a;
+    pointer-events: none; animation: fade .3s; }
 
   .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
   .panel { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;
