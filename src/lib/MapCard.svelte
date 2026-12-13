@@ -15,6 +15,7 @@
   import { locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
+  import { glassDirty } from './glass/dirty';
   import { blendHex, mixHex } from './tint';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
@@ -77,9 +78,12 @@
       // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
       const sig = `${heading.toFixed(2)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${trail.length}`;
       if (sig === was && t - drawn < 100) return;
+      const changed = sig !== was;
       was = sig; drawn = t;
       // Mesmo mapa da bússola: gira com o seu rumo (para onde você olha fica para cima).
       city.frame(heading, t / 1000, view);
+      // O vidro dos botões refaz a foto só quando o mapa embaixo mudou de verdade (não pela poeira).
+      if (changed) glassDirty(canvas);
       pins = places.map(p => { const a = inArea(p); return { id: p.id, ...city!.project(a.x, a.y) }; });
       mine = city.project(shown.x, shown.y);
       trailPts = trail.map(p => { const a = inArea(p), q = city!.project(a.x, a.y); return `${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ');
@@ -98,7 +102,12 @@
     const disc = `inset(${from.top - c.top}px ${c.right - from.right}px ${c.bottom - from.bottom}px ${from.left - c.left}px round ${r}px)`;
     const full = 'inset(0px 0px 0px 0px round 44px)';
     const a = card.animate({ clipPath: open ? [disc, full] : [full, disc] }, { duration: open ? 460 : 340, easing: open ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
-    return a.finished.then(() => { if (!open) onclose(); }, () => {});
+    // Animação feita por JS (Web Animations) não dispara eventos CSS: avisa o vidro a cada quadro dela.
+    let on = true;
+    const tick = () => { if (!on) return; glassDirty(card); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    const done = () => { on = false; glassDirty(card); };
+    return a.finished.then(() => { done(); if (!open) onclose(); }, done);
   }
   function close() { if (closing) return; closing = true; picked = null; grow(false); }
 
@@ -228,12 +237,12 @@
 
   <div class="top">
     <!-- Vidro sem `live`: relê o mapa no máximo a cada 120 ms em vez de todo quadro (ler o WebGL trava a GPU). -->
-    <button class="g round" use:glass={{ tint: 0.15, optics: tone }} onclick={close} aria-label="Fechar mapa">
+    <button class="g round" use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={close} aria-label="Fechar mapa">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
     <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
     <span class="north" role="img" aria-label="Norte" style="transform:rotate({-heading}deg)"><i></i><b>N</b></span>
-    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone }} onclick={center} aria-label="Voltar para onde estou">
+    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label="Voltar para onde estou">
       <Icon name="crosshair" />
     </button>
   </div>

@@ -345,14 +345,14 @@
   <Profile {missions} places={defs} {now} {name} {avatar} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
-  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
+  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
     {#key ringBump}
       <svg class="ring" viewBox="0 0 48 48" aria-hidden="true" class:bump={ringBump > 0}><circle cx="24" cy="24" r="22" class="track" /><circle cx="24" cy="24" r="22" class="fill" style="stroke-dasharray:{RING};stroke-dashoffset:{RING * (1 - lv.progress)}" /></svg>
     {/key}
     {#if avatar}<img src={avatar} alt="" />{:else if initials}<span>{initials}</span>{:else}<span class="anon"><Icon name="footprints" /></span>{/if}
     <b>{lv.level}</b>
   </button>
-  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
+  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
     <Icon name="map-pin" />
     <i class={dot}></i>
   </button>
@@ -369,7 +369,7 @@
     </div>
   {:else}
     <!-- Pílula principal: maior e mais baixa, no espaço vazio entre a bússola e a borda. -->
-    <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor) }} onclick={pill}>
+    <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor), backdrop: 'main' }} onclick={pill}>
       {#if goal}<i><Icon d={goal.icon} /></i>{:else if !open.length}<i class="plus"><Icon name="plus" /></i>{/if}
       {#key label}<span>{label}</span>{/key}
     </button>

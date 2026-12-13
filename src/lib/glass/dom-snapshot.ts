@@ -179,8 +179,27 @@ function drawFitted(ctx: CanvasRenderingContext2D, source: Drawable, sw: number,
     ctx.roundRect(box.x, box.y, box.w, box.h, radius)
     ctx.clip()
   }
-  ctx.drawImage(source, box.x + ox, box.y + oy, w, h)
+  if (!cropped(ctx, source, sw, sh, box.x + ox, box.y + oy, w, h)) ctx.drawImage(source, box.x + ox, box.y + oy, w, h)
   if (clips) ctx.restore()
+}
+
+/**
+ * Copia só a parte da fonte que cai dentro da foto (o vidro é pequeno, o mapa ocupa a tela):
+ * um botão de 48 px lê ~48 px do canvas do mapa em vez da tela inteira. Só sem rotação/inclinação.
+ */
+function cropped(ctx: CanvasRenderingContext2D, source: Drawable, sw: number, sh: number, x: number, y: number, w: number, h: number) {
+  if (!(w > 0 && h > 0)) return true
+  const m = ctx.getTransform()
+  if (m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) return false
+  // A foto inteira, em coordenadas locais.
+  const l = -m.e / m.a, t = -m.f / m.d
+  const r = l + ctx.canvas.width / m.a, b = t + ctx.canvas.height / m.d
+  const x0 = Math.max(x, l), y0 = Math.max(y, t), x1 = Math.min(x + w, r), y1 = Math.min(y + h, b)
+  if (x1 <= x0 || y1 <= y0) return true            // nada dela aparece
+  if (x0 === x && y0 === y && x1 === x + w && y1 === y + h) return false
+  const kx = sw / w, ky = sh / h
+  ctx.drawImage(source, (x0 - x) * kx, (y0 - y) * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0)
+  return true
 }
 
 const svgCache = new WeakMap<Element, { key: string; image: HTMLImageElement }>()

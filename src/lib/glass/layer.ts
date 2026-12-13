@@ -50,6 +50,10 @@
 
 
 import { drawAround, drawDom } from './dom-snapshot'
+import { touches, watchMotion } from './dirty'
+
+/** Menor intervalo entre duas fotos do fundo pedidas por 'glass-dirty' (~30 por segundo). */
+const SOILED_MS = 33
 import {
   BUD,
   DESIGN_HEIGHT,
@@ -377,6 +381,7 @@ export function mountGlass(canvasEl: HTMLCanvasElement, props: GlassLayerProps =
     if (!canvas || !host || !ctx || !engine) return
 
     const clear = material === 'clear'
+    if (clear) watchMotion()
     let w = 0
     let h = 0
     let hasDroplet = false
@@ -1106,6 +1111,25 @@ export function mountGlass(canvasEl: HTMLCanvasElement, props: GlassLayerProps =
     // Sem isso o vidro guardava o que havia atrás quando a folha cobria o botão.
     const restale = () => { page.stale = true; view.repaint = true; engine.wake() }
     addEventListener('glass-refresh', restale)
+    // Fundo vivo sob demanda (ver dirty.ts): quem desenha avisa a área que mudou; se ela passa por baixo
+    // deste vidro, a foto é refeita, no máximo a cada SOILED_MS. Sem `live`, nada é relido quando nada muda.
+    let soiledAt = 0, soiledTimer = 0
+    const onSoiled = (e: Event) => {
+      if (!clear) return
+      const list = (e as CustomEvent<Element[]>).detail
+      if (!Array.isArray(list)) return
+      const mine = canvas.getBoundingClientRect()
+      if (!(mine.width > 0 && mine.height > 0)) return
+      if (!list.some((el) => el !== host && !host.contains(el) && touches(el.getBoundingClientRect(), mine, 6))) return
+      const wait = SOILED_MS - (performance.now() - soiledAt)
+      if (wait > 0) {
+        if (!soiledTimer) soiledTimer = window.setTimeout(() => { soiledTimer = 0; soiledAt = performance.now(); restale() }, wait)
+        return
+      }
+      soiledAt = performance.now()
+      restale()
+    }
+    addEventListener('glass-dirty', onSoiled)
     engine.add(view)
 
     cleanup = () => {
@@ -1118,6 +1142,8 @@ export function mountGlass(canvasEl: HTMLCanvasElement, props: GlassLayerProps =
       mo.disconnect()
       removeEventListener('scroll', onScroll, { capture: true })
       removeEventListener('glass-refresh', restale)
+      removeEventListener('glass-dirty', onSoiled)
+      clearTimeout(soiledTimer)
       target.removeEventListener('pointerdown', onDown)
       target.removeEventListener('pointerup', onUp)
       target.removeEventListener('pointercancel', onUp)
