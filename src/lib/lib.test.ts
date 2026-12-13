@@ -7,9 +7,10 @@ import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
 import { ARRIVED, arcSpan, locked, met, timeLeft, xpFor, type World } from './missions';
-import { badges, levelOf, streak, titleOf, week } from './game';
+import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
+import { clampView, toFix, trimIsle } from './islands';
 
 const world = (): World => ({ missions: missions(0), places: locate(places, start), now: new Date(2026, 11, 10, 15) });
 
@@ -292,6 +293,21 @@ suite('jogo', () => {
     expect(titleOf(1)).toBe('Recruta');
     expect(titleOf(7)).toBe('Explorador');
   });
+  test('prazo vencido: perde metade da base, uma vez, sem descer de nível', () => {
+    const open = (due: number, priority: 1 | 2 | 3 = 2) =>
+      ({ id: String(Math.random()), title: 't', notes: '', placeId: null, due, conditions: [], status: 'open' as const, priority });
+    expect(missedXp({ priority: 3 })).toBe(25);
+    // 30 XP ganhos, depois uma missão média vence: 30 − 13 = 17 (nível 1 começa em 0).
+    expect(ledger([d(2 * D, 30), open(NOW - D)], NOW)).toEqual({ total: 17, lost: 13 });
+    // Prazo ainda não venceu: nada perdido.
+    expect(ledger([d(2 * D, 30), open(NOW + D)], NOW).lost).toBe(0);
+    // No nível 2 com 110 XP (começa em 100): a perda de 25 para em 100.
+    expect(ledger([d(2 * D, 110), open(NOW - D, 3)], NOW)).toEqual({ total: 100, lost: 10 });
+    // Concluída atrasada: ganha a base e perdeu metade quando venceu; vencer antes do primeiro XP não tira nada.
+    const late = { ...d(0, 25), due: NOW - D };
+    expect(ledger([late], NOW)).toEqual({ total: 25, lost: 0 });
+    expect(ledger([d(3 * D, 40), late], NOW)).toEqual({ total: 52, lost: 13 });
+  });
   test('sequência: dias seguidos, atual e recorde', () => {
     const s = streak([d(0, 10), d(D, 10), d(2 * D, 10), d(5 * D, 10), d(6 * D, 10)], NOW);
     expect(s).toEqual({ current: 3, best: 3 });
@@ -325,5 +341,25 @@ suite('crédito do mapa', () => {
     const base = { center: { lat: 0, lon: 0 }, at: 0, buildings: [], roads: [], water: [], rivers: [], parks: [] };
     expect(creditOf({ ...base, credit: 'OpenMapTiles' })).toBe('© OpenMapTiles © OpenStreetMap');
     expect(creditOf(base)).toBe('© OpenStreetMap');
+  });
+});
+
+suite('ilhas', () => {
+  test('toFix desfaz toMeters', () => {
+    const o = { lat: -23.56, lon: -46.65 }, f = toFix({ x: 1200, y: -800 }, o), m = toMeters(f, o);
+    expect(m.x).toBeCloseTo(1200, 0); expect(m.y).toBeCloseTo(-800, 0);
+  });
+  test('arraste fica no bairro ou numa ilha', () => {
+    const disks = [{ x: 0, y: 0, r: 550 }, { x: 2000, y: 0, r: 250 }];
+    expect(clampView({ x: 100, y: 100 }, disks)).toEqual({ x: 100, y: 100 });
+    expect(clampView({ x: 2100, y: 0 }, disks)).toEqual({ x: 2100, y: 0 });
+    expect(clampView({ x: 0, y: 900 }, disks)).toEqual({ x: 0, y: 550 });
+    expect(clampView({ x: 1700, y: 0 }, disks)).toEqual({ x: 1750, y: 0 });   // mais perto da ilha que do bairro
+  });
+  test('ilha perde o que já está no bairro', () => {
+    const sq = (x: number, y: number): [number, number][] => [[x - 5, y - 5], [x + 5, y - 5], [x + 5, y + 5], [x - 5, y + 5]];
+    const a = { center: { lat: 0, lon: 0 }, at: 0, buildings: [{ ring: sq(-200, 0), h: 10 }, { ring: sq(100, 0), h: 10 }], roads: [], water: [], rivers: [], parks: [] };
+    // Ilha 700 m a leste de um bairro de 550 m: o prédio 200 m a oeste dela (500 m do centro) já está no bairro.
+    expect(trimIsle(a, { x: 700, y: 0 }, 550).buildings).toHaveLength(1);
   });
 });

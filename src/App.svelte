@@ -21,12 +21,15 @@
   import WherePicker from './lib/WherePicker.svelte';
   import Profile from './lib/Profile.svelte';
   import MapCard from './lib/MapCard.svelte';
+  // Painel de diagnóstico do rumo: só com ?debug=1 na URL; carregado à parte, fora do bundle normal.
+  const debug = new URLSearchParams(location.search).has('debug');
+  const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
   import Notice, { type Note } from './lib/Notice.svelte';
   import LevelUp from './lib/LevelUp.svelte';
   import { CHROME, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
-  import { levelOf, titleOf, totalXp } from './lib/game';
+  import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { BASIC } from './lib/iconsBasic';
   import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
@@ -112,7 +115,7 @@
   const label = $derived(
     active ? (goal ? (arrived ? `Você chegou · ${goal.name}` : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
     : open.length ? `${open.length} ${open.length > 1 ? 'missões' : 'missão'}` : 'Criar missão');
-  const xp = $derived(totalXp(missions));
+  const xp = $derived(totalXp(missions, now));
   const lv = $derived(levelOf(xp));
   const status = $derived({
     ask: 'Localização ainda não permitida', wait: 'Procurando sinal de GPS…',
@@ -213,6 +216,19 @@
   }
 
   let noteTimer: ReturnType<typeof setTimeout>;
+  // Prazo vencendo com o app aberto: avisa uma vez por missão (ao abrir o app, as já vencidas não viram aviso).
+  const overdue = new Set<string>();
+  let seeded = false;
+  $effect(() => {
+    const late = missions.filter(m => m.status !== 'done' && m.due <= now);
+    if (!seeded) { late.forEach(m => overdue.add(m.id)); seeded = true; return; }
+    for (const m of late) {
+      if (overdue.has(m.id)) continue;
+      overdue.add(m.id);
+      const p = def(m.placeId);
+      say({ title: 'Prazo vencido', body: `${m.title} · −${missedXp(m)} XP`, icon: p?.icon, color: p?.color });
+    }
+  });
   function say(n: Omit<Note, 'id'>, ms = 4200) {
     clearTimeout(noteTimer);
     note = { ...n, id: Date.now() };
@@ -245,14 +261,15 @@
     defs = defs.map(d => (d.id === target ? { ...d, ...rest } : d));
     if (at) { stored = { ...stored, [target]: at }; savePlaces(stored); }
   }
-  function saveDraft() {
+  function saveDraft(andMission = false) {
     if (!draft.at) return;
     const id = uid();
     const fallback = draft.address?.split(',')[0].trim() || BASIC.find(b => b.icon === draft.iconName)?.label || 'Novo lugar';
     defs.push({ id, name: draft.name.trim() || fallback, iconName: draft.iconName, icon: draft.icon, color: draft.color, ...(draft.address ? { address: draft.address } : {}) });
     stored = { ...stored, [id]: draft.at }; savePlaces(stored);
     pop_ = { id, n: (pop_?.n ?? 0) + 1 };
-    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }];
+    // Com missão: o lugar fica na pilha embaixo (voltar da missão cai nele) e a missão já abre com ele escolhido.
+    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }, ...(andMission ? [{ k: 'edit' as const, mission: null, preset: id }] : [])];
     say({ title: 'Lugar salvo', body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
   }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
@@ -275,7 +292,7 @@
     m.status = 'done'; m.doneAt = at; m.xp = xpFor(m, at);
     const gain = m.xp;
     const freed = open.find(x => shut.has(x.id) && !locked(x, world));
-    const up = levelOf(totalXp(missions)).level;
+    const up = levelOf(totalXp(missions, at)).level;
     const p = def(m.placeId);
     navigator.vibrate?.([20, 40, 20]);
     const undo = () => { m.status = before; delete m.doneAt; delete m.xp; note = null; };
@@ -342,14 +359,14 @@
   <Profile {missions} places={defs} {now} {name} {avatar} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} />
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
-  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
+  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
     {#key ringBump}
       <svg class="ring" viewBox="0 0 48 48" aria-hidden="true" class:bump={ringBump > 0}><circle cx="24" cy="24" r="22" class="track" /><circle cx="24" cy="24" r="22" class="fill" style="stroke-dasharray:{RING};stroke-dashoffset:{RING * (1 - lv.progress)}" /></svg>
     {/key}
     {#if avatar}<img src={avatar} alt="" />{:else if initials}<span>{initials}</span>{:else}<span class="anon"><Icon name="footprints" /></span>{/if}
     <b>{lv.level}</b>
   </button>
-  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix) }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
+  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
     <Icon name="map-pin" />
     <i class={dot}></i>
   </button>
@@ -366,7 +383,7 @@
     </div>
   {:else}
     <!-- Pílula principal: maior e mais baixa, no espaço vazio entre a bússola e a borda. -->
-    <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor) }} onclick={pill}>
+    <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor), backdrop: 'main' }} onclick={pill}>
       {#if goal}<i><Icon d={goal.icon} /></i>{:else if !open.length}<i class="plus"><Icon name="plus" /></i>{/if}
       {#key label}<span>{label}</span>{/key}
     </button>
@@ -507,7 +524,13 @@
 
     {#snippet footer()}
       {#if top?.k === 'placeNew'}
-        <button class="btn primary full" style="--c:{draft.color}" disabled={!draft.at} onclick={saveDraft}>{draft.at ? 'Salvar lugar' : 'Escolha onde fica'}</button>
+        {#if draft.at}
+          <!-- Criar missão é opcional: salvar sozinho continua a ação principal. -->
+          <button class="btn primary full" style="--c:{draft.color}" onclick={() => saveDraft()}>Salvar lugar</button>
+          <button class="btn quiet full" onclick={() => saveDraft(true)}>Salvar e criar missão</button>
+        {:else}
+          <button class="btn primary full" style="--c:{draft.color}" disabled>Escolha onde fica</button>
+        {/if}
       {:else if top?.k === 'pName'}
         <button class="btn full" onclick={pop}>Pronto</button>
       {:else if top?.k === 'edit'}
@@ -520,6 +543,8 @@
     {/snippet}
   </Sheet>
 {/if}
+
+{#if loadDebug}{#await loadDebug then m}<m.default {target} />{/await}{/if}
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} {trail} route={goal ?? null} from={mapFrom}

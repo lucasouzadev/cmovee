@@ -5,6 +5,7 @@
   import { delta, distTo, follow, glide, LAG, SMOOTH, type Pos } from './geo';
   import Icon from './Icon.svelte';
   import { watchTilt } from './heading';
+  import { glassDirty } from './glass/dirty';
   import { arcSpan, HERE, type Located, type Mission } from './missions';
   import { arcGlow } from './tint';
 
@@ -104,6 +105,8 @@
       const moving = distTo(shown, areaPos) > 0.05;
       if (moving) shown = still.matches ? { x: areaPos.x, y: areaPos.y } : glide(shown, areaPos, dt);
       if (turning || moving || (!still.matches && t - drawn > 50)) { city?.frame(heading, still.matches ? 0 : t / 1000, shown, light()); drawn = t; }
+      // Só giro e deslocamento sujam o vidro; a poeira sozinha não vale uma foto nova.
+      if (city && (turning || moving)) glassDirty(canvas);
     };
     raf = requestAnimationFrame(loop);
     return () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); unTilt(); city?.dispose(); };
