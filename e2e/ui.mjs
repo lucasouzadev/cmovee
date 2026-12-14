@@ -161,7 +161,9 @@ await t('UI 5d · desistir perto do objetivo pede confirmação e dá metade do 
   const seed = [mk('k', 'Regar as plantas', 'h', 4, 2, 'active'), ...done];
   const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
-  await p.locator('.card .pin[aria-label^="Casa"]').click(); await p.waitForTimeout(700);
+  ok(await p.locator('.card .here').count() === 1, 'sem "Você está aqui" a 67 m da Casa');
+  ok(await p.locator('.card .pin[aria-label^="Casa"]').count() === 0, 'pino da Casa continua sobre você');
+  await p.locator('.card .here .tag').click(); await p.waitForTimeout(700);
   await p.getByRole('button', { name: 'Desistir' }).click(); await p.waitForTimeout(200);
   const arm = await p.locator('.chip.quit.arm').innerText(); ok(/Confirmar \+\d+/.test(arm), 'botão armado: ' + arm);
   ok(await p.locator('.notice').count() === 0, 'fechou no primeiro toque');
@@ -179,6 +181,26 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
   const r = await p.locator('summary em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
+});
+
+await t('UI 5f · rota: seguindo, a linha vai pelas ruas na bússola e no mapa; pinos em gota 3D', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(2500);
+  const nc = (await p.locator('polyline.road').first().getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
+  ok(nc >= 3, 'bússola sem rota pelas ruas: ' + nc + ' pontos');
+  await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const nm = (await p.locator('.card polyline.road').getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
+  ok(nm >= 3, 'mapa sem rota: ' + nm + ' pontos'); ok(await p.locator('.card line.route').count() === 0, 'linha reta ainda aparece');
+  ok(await p.locator('.card .pin svg.drop').count() === await p.locator('.card .pin').count(), 'pino sem gota 3D');
+  await p.screenshot({ path: OUT + '/e5f-route.png' }); await ctx.close(); return `bússola ${nc} pts, mapa ${nm} pts`;
+});
+await t('UI 5g · pino de lugar concluído hoje ganha ✓ e apaga', async () => {
+  const seed = [mk('o', 'Comprar frutas', 'm', 8, 1, 'open'), mk('z', 'Treino', 'g', 0, 2, 'done', { doneAt: Date.now() - 6e5, xp: 25 })];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const d = await p.locator('.card .pin.done').evaluateAll(es => es.map(e => e.getAttribute('aria-label')));
+  ok(d.length === 1 && /^Academia.*concluído/.test(d[0]), 'concluídos: ' + d);
+  await ctx.close(); return d[0];
 });
 
 // ---------- 6. vidro x aviso ----------

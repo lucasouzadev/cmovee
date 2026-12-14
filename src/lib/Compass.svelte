@@ -12,12 +12,12 @@
   // missions vazio = lugar salvo sem missão: aparece apagado, sem arco (para você ver que ele existe).
   export type Spot = { place: Located; missions: Mission[]; locked: boolean };
   type Props = {
-    spots: Spot[]; area: Area | null; areaPos: Pos; me: Pos; trail: Pos[]; route: Located | null; now: number; target: number; heading: number; live: boolean; hint: [string, string]; children?: Snippet; pop?: { id: string; n: number } | null; pulse?: number; sun?: number;
+    spots: Spot[]; area: Area | null; areaPos: Pos; me: Pos; path: Pos[] | null; route: Located | null; now: number; target: number; heading: number; live: boolean; hint: [string, string]; children?: Snippet; pop?: { id: string; n: number } | null; pulse?: number; sun?: number;
     /** Mapa expandido aberto por cima: o rumo continua andando (o mapa usa), mas a cena 3D para de desenhar. */
     paused?: boolean;
     onturn: (deg: number) => void; ondrag: () => void; ontap: () => void; onpick: (s: Spot) => void; onexpand: () => void;
   };
-  let { spots, area, areaPos, me, trail, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, paused = false, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
+  let { spots, area, areaPos, me, path, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, paused = false, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
 
   // Coordenadas medidas no vídeo de referência: quadro 1170 × 1234, disco em (585, 590).
   const W = 1170, H = 1234, CX = 585, CY = 590, R = 403;
@@ -42,17 +42,16 @@
     const a = at(mid - span / 2, r), b = at(mid + span / 2, r);
     return `M${a.x} ${a.y}A${r} ${r} 0 0 1 ${b.x} ${b.y}`;
   };
-  // Rastro: cada ponto vira (rumo, raio) em relação a mim. Escala: 1 m = 1,4 unidades do desenho,
-  // então o círculo do rastro cobre ~215 m. A cidade ainda não anda junto (fase 3/4).
-  const PX_PER_M = 1.4, TRAIL_R = 330;
-  const trailPath = $derived.by(() => {
-    const pts = trail.map(p => {
-      const dx = p.x - me.x, dy = p.y - me.y;
-      const r = Math.hypot(dx, dy) * PX_PER_M;
-      return at((Math.atan2(dx, dy) * 180) / Math.PI - heading, Math.min(r, TRAIL_R + 40));
-    });
-    return pts.length > 1 ? 'M' + pts.map(p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L') : '';
-  });
+  // Rota pelas ruas (o que falta andar), projetada pela mesma câmera da cidade do disco: a linha cai em cima das ruas 3D.
+  // O resultado vem em px do canvas e é levado para o desenho (viewBox W×H) pela posição do canvas dentro da camada.
+  let roadPts = $state(''), over = $state<SVGSVGElement>();
+  function drawRoad() {
+    if (!city || !over || !path || path.length < 2) { roadPts = ''; return; }
+    const o = over.getBoundingClientRect(), c = canvas.getBoundingClientRect(), k = W / o.width;
+    const pts = path.map(p => city!.project(p.x, p.y)).filter(q => q.front);
+    roadPts = pts.map(q => `${((c.left - o.left + q.x) * k).toFixed(1)},${((c.top - o.top + q.y) * k).toFixed(1)}`).join(' ');
+  }
+  $effect(() => { void path; void ready; drawRoad(); });
   // Lugares onde estou: ícones lado a lado logo abaixo da seta, sem arco nem linha.
   const hereSpots = $derived(spots.filter(s => s.place.distance <= HERE));
   const farSpots = $derived(spots.filter(s => s.place.distance > HERE));
@@ -104,7 +103,7 @@
       if (!still.matches) { tilt = [tilt[0] + (want[0] - tilt[0]) * Math.min(1, dt * 4), tilt[1] + (want[1] - tilt[1]) * Math.min(1, dt * 4)]; }
       const moving = distTo(shown, areaPos) > 0.05;
       if (moving) shown = still.matches ? { x: areaPos.x, y: areaPos.y } : glide(shown, areaPos, dt);
-      if (turning || moving || (!still.matches && t - drawn > 50)) { city?.frame(heading, still.matches ? 0 : t / 1000, shown, light()); drawn = t; }
+      if (turning || moving || (!still.matches && t - drawn > 50)) { city?.frame(heading, still.matches ? 0 : t / 1000, shown, light()); drawn = t; if (turning || moving) drawRoad(); }
       // Só giro e deslocamento sujam o vidro; a poeira sozinha não vale uma foto nova.
       if (city && (turning || moving)) glassDirty(canvas);
     };
@@ -178,18 +177,18 @@
     <div class="glass" style="--gx:{glare.x}%;--gy:{glare.y}%"></div>
   </div>
 
-  <svg class="layer" viewBox="0 0 {W} {H}" aria-hidden="true">
+  <svg class="layer" bind:this={over} viewBox="0 0 {W} {H}" aria-hidden="true">
     <defs>
       <linearGradient id="me" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="543" y2="614">
         <stop offset="0" stop-color="#fff" /><stop offset=".5" stop-color="#f4f4f4" /><stop offset="1" stop-color="#cfcfcf" />
       </linearGradient>
       <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity=".16" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
     </defs>
-    <clipPath id="rim"><circle cx={CX} cy={CY} r={TRAIL_R} /></clipPath>
-    {#if trailPath}
-      <path class="trail" d={trailPath} clip-path="url(#rim)" />
-    {/if}
-    {#if guide && guide.distance > HERE}
+    <clipPath id="rim"><circle cx={CX} cy={CY} r={R - 8} /></clipPath>
+    {#if roadPts && route}
+      <polyline class="road" points={roadPts} clip-path="url(#rim)" style="stroke:{route.color}" />
+      <polyline class="road-core" points={roadPts} clip-path="url(#rim)" />
+    {:else if guide && guide.distance > HERE}
       {@const a = at(guide.bearing - lagged, 70)}
       {@const b = at(guide.bearing - lagged, 266)}
       <line class="route" class:soft={!route} x1={a.x} y1={a.y} x2={b.x} y2={b.y} style="stroke:{guide.color}" />
@@ -243,7 +242,9 @@
   .hint text { fill: #4b4b4b; font: 400 66px 'Reenie Beanie', cursive; letter-spacing: 1px; }
   .hint path { fill: none; stroke: #4b4b4b; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .arc { fill: none; stroke-width: 10; stroke-linecap: round; }
-  .trail { fill: none; stroke: #ffffff55; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 11; }
+  /* Rota: faixa cheia na cor do lugar, com um fio claro no meio (o jeito dos mapas convencionais). */
+  .road { fill: none; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+  .road-core { fill: none; stroke: #ffffffb0; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 16; }
   /* Linha-guia: sai da seta e para antes do ícone, para nunca passar por cima dos dois. */
   line.route { stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 14; opacity: .85; }
   line.route.soft { opacity: .45; }

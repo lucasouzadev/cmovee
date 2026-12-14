@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Compass, { type Spot } from './lib/Compass.svelte';
   import { delta, meters, norm, turnHint, distTo, bearingTo, toMeters, type Fix, type Pos } from './lib/geo';
   import { startGps, type GpsFix } from './lib/gps';
@@ -12,6 +12,7 @@
   import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
+  import { buildGraph, findRoute, remaining, OFF_ROUTE, type Route } from './lib/route';
   import { sunPosition } from './lib/sun';
   import { glass, refreshGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
@@ -120,6 +121,8 @@
   const here = $derived(located(listPlace ?? ''));
   const shown = $derived(listPlace === 'all' ? open : open.filter(m => m.placeId === listPlace));
   const goal = $derived(active && placeOf(active));
+  // Lugares com missão concluída hoje: o mapa mostra o pino deles com ✓ e apagado.
+  const doneToday = $derived(missions.filter(m => m.status === 'done' && !m.quit && (m.doneAt ?? 0) >= new Date(now).setHours(0, 0, 0, 0) && m.placeId).map(m => m.placeId!));
   const nextPlace = $derived(nextStep && active?.step ? placeOf(nextStep) ?? null : null);
   // O vidro da interface toma o tom dos pins: a pílula, o do lugar que você segue (ou o da missão mais urgente);
   // os botões, a mistura de todos os pins com missão. Escurecido, para continuar sendo vidro e não um botão colorido.
@@ -251,6 +254,23 @@
   // Sol de verdade (hora + lugar): a luz da bússola cai do lado dele.
   const sun = $derived(sunPosition(fix?.lat ?? -23.55, fix?.lon ?? -46.63, new Date(now)).azimuth);
   const areaPos = $derived<Pos>(area && fix ? toMeters(fix, area.center) : { x: 0, y: 0 });
+
+  // Rota pelas ruas até a missão seguida, calculada aqui mesmo sobre as ruas do bairro (route.ts).
+  // Refaz quando muda o destino, o bairro, ou quando você sai mais de 30 m do caminho.
+  const graph = $derived(area ? buildGraph([...area.roads.map(r => r.pts), ...(area.paths ?? [])]) : null);
+  let route = $state<Route | null>(null), routeFor = '', routeAt = 0;
+  const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
+  $effect(() => {
+    const g = graph, dest = goal, here = areaPos;
+    if (!g || !dest || dest.distance <= ARRIVED) { route = null; routeFor = ''; return; }
+    const id = `${dest.id}|${area?.at}`;
+    const off = route && routeFor === id ? remaining(route, here).off : Infinity;
+    if (routeFor === id && off <= OFF_ROUTE) return;
+    if (routeFor === id && Date.now() - routeAt < 4000) return;      // saiu do caminho: no máximo uma rota nova a cada 4 s
+    route = untrack(() => findRoute(g, here, inArea(dest))); routeFor = id; routeAt = Date.now();
+  });
+  // O que falta andar (o trecho já percorrido some), no referencial do bairro.
+  const path = $derived(route ? remaining(route, areaPos) : null);
 
   function onFix(f: GpsFix) {
     ensureArea(f);
@@ -447,7 +467,7 @@
     <i class={dot}></i>
   </button>
 
-  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} {trail} route={goal ?? null} pop={pop_} {pulse} {sun} paused={mapOpen}
+  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} path={path?.pts ?? null} route={goal ?? null} pop={pop_} {pulse} {sun} paused={mapOpen}
     onturn={d => (target = norm(d))} ondrag={manual} ontap={useSensor} onpick={s => pick(s.place.id)} onexpand={expand} />
 
   {#if gps === 'ask' || gps === 'denied'}
@@ -628,7 +648,7 @@
 {#if loadDebug}{#await loadDebug then m}<m.default {target} {bias} />{/await}{/if}
 
 {#if mapOpen}
-  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} next={nextPlace} from={mapFrom}
+  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
     onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 

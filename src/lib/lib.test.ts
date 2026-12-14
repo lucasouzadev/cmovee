@@ -1,6 +1,7 @@
 import { describe as suite, expect, test, vi } from 'vitest';
 import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
 import { readHeading } from './heading';
+import { buildGraph, findRoute, remaining } from './route';
 import { apply, decay, learn, NO_BIAS } from './bias';
 import { parseNominatim } from './geocode';
 import { buildArea } from './areaMesh';
@@ -469,5 +470,33 @@ suite('desistir e condições', () => {
     expect(rulesSummary(cs, w)).toBe('Libera seg, qua · 8h–18h · depois de “Pagar”');
     const x: Mission = { id: 'x', title: 'x', notes: '', placeId: null, due: 0, conditions: [cs[1]], status: 'open', priority: 2 };
     expect(missing(x, w)).toBe('Entre 8h e 18h');
+  });
+});
+
+suite('rotas pelas ruas', () => {
+  // Grade de 3×3 quarteirões de 100 m: ruas em x = 0,100,200,300 e y = 0,100,200,300.
+  const lines: [number, number][][] = [];
+  for (let k = 0; k <= 300; k += 100) { lines.push([[k, 0], [k, 150], [k, 300]]); lines.push([[0, k], [150, k], [300, k]]); }
+  const g = buildGraph(lines);
+  test('vai pelas ruas (Manhattan), não em linha reta', () => {
+    const r = findRoute(g, { x: 5, y: 2 }, { x: 295, y: 298 })!;
+    expect(r.partial).toBe(false);
+    expect(r.length).toBeGreaterThan(575); expect(r.length).toBeLessThan(605);
+    expect(r.pts.at(-1)!.y).toBeCloseTo(300, 0);
+  });
+  test('liga cruzamento em T sem vértice em comum e junta pontas cortadas pelo tile', () => {
+    const g2 = buildGraph([[[0, 0], [200, 0]], [[100, 4], [100, 100]], [[200.8, 0.6], [300, 0]]]);
+    const r = findRoute(g2, { x: 100, y: 95 }, { x: 290, y: 0 })!;
+    expect(r).not.toBeNull(); expect(r.length).toBeLessThan(300);
+  });
+  test('destino fora do mapa: vai pela rua até o ponto mais perto e segue reto', () => {
+    const r = findRoute(g, { x: 0, y: 0 }, { x: 1300, y: 300 })!;
+    expect(r.partial).toBe(true); expect(r.pts.at(-2)!.x).toBeCloseTo(300, 0); expect(r.pts.at(-1)).toEqual({ x: 1300, y: 300 });
+  });
+  test('o trecho andado some e "fora da rota" é medido', () => {
+    const r = findRoute(g, { x: 0, y: 0 }, { x: 0, y: 300 })!;
+    const left = remaining(r, { x: 0, y: 120 });
+    expect(left.left).toBeCloseTo(180, 0); expect(left.off).toBeCloseTo(0, 5);
+    expect(remaining(r, { x: 50, y: 120 }).off).toBeCloseTo(50, 0);
   });
 });
