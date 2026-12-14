@@ -12,6 +12,7 @@
   import Icon from './Icon.svelte';
   import Sticker from './Sticker.svelte';
   import Halftone from './Halftone.svelte';
+  import ActionButton from './ui/ActionButton.svelte';
   import { mixHex } from './tint';
   import type { Mission, PlaceDef } from './missions';
 
@@ -46,7 +47,7 @@
   let ask = $state<'' | 'sending' | 'sent' | 'error'>('');
   let editing = $state(false);
   const focusIf = (el: HTMLInputElement, on: boolean) => { if (on) el.focus(); };
-  async function confirm() { ask = 'sending'; ask = (await askConfirmation(email)) ? 'sent' : 'error'; }
+  async function confirm() { ask = 'sending'; const ok = await askConfirmation(email); ask = ok ? 'sent' : 'error'; return ok; }
   $effect(() => { void email; ask = ''; });   // mudou o endereço: o aviso de "enviado" já não vale
   const book = $derived(ledger(missions, now));
   const xp = $derived(book.total);
@@ -184,7 +185,7 @@
           placeholder={msg.email_ph()} maxlength="120" aria-label={msg.email_aria()} use:focusIf={editing} />
       {/if}
       {#if email && !confirmed && validEmail(email)}
-        <button class="btn mailbtn" onclick={confirm} disabled={ask === 'sending' || ask === 'sent'}>{ask === 'sent' ? msg.link_sent() : ask === 'sending' ? msg.sending() : msg.send_link()}</button>
+        <div class="mailbtn"><ActionButton label={msg.send_link()} pending={msg.sending()} done={msg.link_sent()} failed={msg.send_failed_btn()} onaction={confirm} resetKey={email} /></div>
         {#if ask === 'sent'}<p class="note">{msg.sent_note()}</p>
         {:else if ask === 'error'}<p class="note bad">{msg.send_fail()}</p>{/if}
       {:else}
@@ -258,7 +259,7 @@
   .tabwrap.look { margin-top: 4px; }
 
   .mail { width: 100%; margin-top: 8px; }
-  .mailbtn { width: 100%; margin-top: 8px; min-height: 44px; font-size: 15px; }
+  .mailbtn { width: 100%; margin-top: 8px; }
   .note.bad { color: #ff7a6b; }
   .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: var(--faint); }
 

@@ -399,5 +399,12 @@
  "kind_daily_sub": "Misión en un lugar, con plazo",
  "kind_trail": "Ruta",
  "kind_trail_sub": "Parada solo de hoy, en orden",
- "kind_aria": "Tipo de misión"
+ "kind_aria": "Tipo de misión",
+ "del_mission_title": "¿Borrar esta misión?",
+ "del_mission_body": "“{title}” sale de la lista. Puedes deshacerlo justo después.",
+ "del_place_title": "¿Quitar este lugar?",
+ "del_place_body": "“{name}” desaparece del mapa y de la brújula. Puedes deshacerlo justo después.",
+ "send_failed_btn": "Falló, reintentar",
+ "color_wheel": "Rueda de color: tono e intensidad",
+ "color_hex": "Color actual {hex}"
 }

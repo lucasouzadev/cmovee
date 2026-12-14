@@ -399,5 +399,12 @@
  "kind_daily_sub": "A mission at a place, with a deadline",
  "kind_trail": "Trail",
  "kind_trail_sub": "A stop just for today, in order",
- "kind_aria": "Mission type"
+ "kind_aria": "Mission type",
+ "del_mission_title": "Delete this mission?",
+ "del_mission_body": "“{title}” leaves the list. You can undo it right after.",
+ "del_place_title": "Remove this place?",
+ "del_place_body": "“{name}” disappears from the map and compass. You can undo it right after.",
+ "send_failed_btn": "Failed, try again",
+ "color_wheel": "Colour wheel: hue and intensity",
+ "color_hex": "Current colour {hex}"
 }

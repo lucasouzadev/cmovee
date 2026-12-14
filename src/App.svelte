@@ -35,6 +35,7 @@
   import { applyTheme, loadPref, savePref, type Pref } from './lib/theme';
   import Morph from './lib/ui/Morph.svelte';
   import SlideConfirm from './lib/ui/SlideConfirm.svelte';
+  import GlassDialog from './lib/ui/GlassDialog.svelte';
   import { toFix } from './lib/islands';
   import Notice, { type Note } from './lib/Notice.svelte';
   import Onboarding from './lib/Onboarding.svelte';
@@ -345,6 +346,8 @@
       say({ title: msg.n_created_title(), body: `${m.title}${p ? ` · ${p.name}` : ''} · ${msg.n_worth({ xp: PRIORITIES[m.priority - 1].xp })}`, icon: p?.icon, color: p?.color });
     } else say({ title: msg.n_saved_title(), body: m.title, icon: p?.icon, color: p?.color });
   }
+  // Apagar missão e remover lugar pedem confirmação num diálogo (o aviso com Desfazer continua depois).
+  let sure = $state<{ k: 'mission'; m: Mission } | { k: 'place'; id: string; name: string } | null>(null);
   function deleteMission(m: Mission) {
     const i = missions.findIndex(x => x.id === m.id);
     if (i < 0) return;
@@ -644,7 +647,7 @@
           <button class="row" onclick={() => push({ k: 'pWhere', target: d.id })}><i><Icon name="map-pin" /></i><span><b>{msg.head_where()}</b><small>{d.address ?? msg.pos_saved()}</small></span><span class="end"><span class="chev"></span></span></button>
         </div>
         <div class="group gap">
-          <button class="row danger" style="--c:#ff6b6b" onclick={() => removePlace(d.id)}><i><Icon name="trash" /></i><span><b>{msg.remove_place()}</b></span><span class="end"></span></button>
+          <button class="row danger" style="--c:#ff6b6b" onclick={() => (sure = { k: 'place', id: d.id, name: d.name })}><i><Icon name="trash" /></i><span><b>{msg.remove_place()}</b></span><span class="end"></span></button>
         </div>
       {/if}
 
@@ -698,7 +701,7 @@
       {:else if top?.k === 'edit'}
         {@const m = top.mission}
         <div class="btns">
-          {#if m}<button class="btn danger" onclick={() => deleteMission(m)}>{msg.delete()}</button>{/if}
+          {#if m}<button class="btn danger" onclick={() => (sure = { k: 'mission', m })}>{msg.delete()}</button>{/if}
           <button type="submit" form="mf" class="btn primary" style="--c:var(--home)">{m ? msg.save() : msg.create_mission()}</button>
         </div>
       {/if}
@@ -712,6 +715,13 @@
 {#if mapOpen}
   <MapCard bright={light} {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
+{/if}
+
+{#if sure}
+  <GlassDialog destructive title={sure.k === 'mission' ? msg.del_mission_title() : msg.del_place_title()}
+    body={sure.k === 'mission' ? msg.del_mission_body({ title: sure.m.title }) : msg.del_place_body({ name: sure.name })}
+    confirm={sure.k === 'mission' ? msg.delete() : msg.remove_place()} cancel={msg.cancel()}
+    oncancel={() => (sure = null)} onconfirm={() => { const s = sure; sure = null; if (s?.k === 'mission') deleteMission(s.m); else if (s) removePlace(s.id); }} />
 {/if}
 
 {#each notes as n, i (n.id)}

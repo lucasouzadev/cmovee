@@ -399,5 +399,12 @@
  "kind_daily_sub": "Missão num lugar, com prazo",
  "kind_trail": "Trilha",
  "kind_trail_sub": "Parada só de hoje, na ordem do dia",
- "kind_aria": "Tipo de missão"
+ "kind_aria": "Tipo de missão",
+ "del_mission_title": "Apagar esta missão?",
+ "del_mission_body": "“{title}” sai da lista. Dá para desfazer logo depois.",
+ "del_place_title": "Remover este lugar?",
+ "del_place_body": "“{name}” some do mapa e da bússola. Dá para desfazer logo depois.",
+ "send_failed_btn": "Falhou, tentar de novo",
+ "color_wheel": "Roda de cores: matiz e intensidade",
+ "color_hex": "Cor atual {hex}"
 }

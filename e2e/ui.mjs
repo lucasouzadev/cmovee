@@ -368,6 +368,34 @@ await t('UI 7 · "Criar missão" abre um painel com Diária e Trilha; Diária ab
   ok(await p.locator('.quick').count() > 0, 'Trilha não abriu a folha');
   await ctx.close();
 });
+await t('UI 8a · diálogo: Apagar missão pede confirmação (Esc cancela, confirmar apaga) e a roda de cores escolhe uma cor', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').first().click(); await p.waitForTimeout(500);
+  await p.getByRole('button', { name: /Comprar frutas/ }).first().click(); await p.waitForTimeout(700);
+  await p.getByRole('button', { name: 'Apagar', exact: true }).click(); await p.waitForTimeout(800);
+  ok(await p.locator('[role=alertdialog]').count() === 1, 'diálogo não abriu');
+  ok(await p.locator('[role=alertdialog] [data-cancel]').evaluate(e => e === document.activeElement), 'foco não foi para Cancelar');
+  await p.screenshot({ path: OUT + '/e8-dialog.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  ok(await p.locator('[role=alertdialog]').count() === 0, 'Esc não fechou');
+  await p.getByRole('button', { name: 'Apagar', exact: true }).click(); await p.waitForTimeout(700);
+  await p.locator('[role=alertdialog] .main').click(); await p.waitForTimeout(900);
+  ok(await p.locator('[role=alertdialog]').count() === 0, 'não fechou ao confirmar');
+  ok(await p.getByText('Missão apagada').count() > 0 || await p.getByText('Comprar frutas').count() === 0, 'missão não foi apagada');
+  await ctx.close();
+  // roda de cores: lugar novo → Cor
+  const { ctx: c2, p: q } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(c2);
+  await q.goto(URL); await q.waitForSelector('.places-btn', { timeout: 30000 }); await q.waitForTimeout(1500);
+  await q.locator('.places-btn').click(); await q.waitForTimeout(600);
+  await q.locator('button.add').click(); await q.waitForTimeout(600);
+  await q.getByRole('button', { name: /^Cor/ }).click(); await q.waitForTimeout(600);
+  const w = q.locator('[role=slider]'); ok(await w.count() === 1, 'sem roda de cores');
+  const box = await w.boundingBox();
+  await q.mouse.move(box.x + box.width * 0.95, box.y + box.height / 2); await q.mouse.down(); await q.mouse.up(); await q.waitForTimeout(500);
+  await q.screenshot({ path: OUT + '/e8-wheel.png' });
+  ok(await q.locator('[role=slider]').count() === 0, 'a roda não escolheu e voltou');
+  await c2.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);
