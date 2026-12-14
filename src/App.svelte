@@ -36,6 +36,7 @@
   import Morph from './lib/ui/Morph.svelte';
   import SlideConfirm from './lib/ui/SlideConfirm.svelte';
   import GlassDialog from './lib/ui/GlassDialog.svelte';
+  import GlassDropdownMenu from './lib/ui/GlassDropdownMenu.svelte';
   import { toFix } from './lib/islands';
   import Notice, { type Note } from './lib/Notice.svelte';
   import Onboarding from './lib/Onboarding.svelte';
@@ -424,7 +425,6 @@
   let kinds = $state(false);
   const chooseDaily = () => { kinds = false; dir = 1; stack = [{ k: 'edit', mission: null, preset: '' }]; };
   const chooseTrail = () => { kinds = false; openTrail(); };
-  function sprout(_: Element) { return { duration: 340, easing: (t: number) => 1 - Math.pow(1 - t, 3), css: (t: number) => `transform:scale(${.4 + .6 * t}, ${.25 + .75 * t});opacity:${Math.min(1, t * 1.8)}` }; }
   function pick(id: string) {
     const list = open.filter(m => m.placeId === id);
     dir = 1;
@@ -530,13 +530,9 @@
       {#if goal}<i><Icon d={goal.icon} /></i>{:else if !open.length}<i class="plus"><Icon name="plus" /></i>{/if}
       <span><Morph text={label} /></span>
     </button>
-    {#if kinds}
-      <button class="scrim" tabindex="-1" aria-label={msg.kind_aria()} onclick={() => (kinds = false)}></button>
-      <div class="kinds" role="menu" aria-label={msg.kind_aria()} transition:sprout use:glass={{ tint: 0.24, optics: glassTone(guideColor), backdrop: 'main' }}>
-        <button role="menuitem" onclick={chooseDaily}><b>{msg.kind_daily()}</b><small>{msg.kind_daily_sub()}</small></button>
-        <button role="menuitem" onclick={chooseTrail}><b>{msg.kind_trail()}</b><small>{msg.kind_trail_sub()}</small></button>
-      </div>
-    {/if}
+    <GlassDropdownMenu open={kinds} label={msg.kind_aria()} onclose={() => (kinds = false)} tone={glassTone(guideColor)}
+      style="left:50%;translate:-50% 0;bottom:calc(max(6svh, 40px) + 58px + 10px + env(safe-area-inset-bottom));width:min(300px, calc(100vw - 32px))"
+      items={[{ label: msg.kind_daily(), sub: msg.kind_daily_sub(), run: chooseDaily }, { label: msg.kind_trail(), sub: msg.kind_trail_sub(), run: chooseTrail }]} />
   {/if}
   {#if area}<p class="osm">{creditOf(area)}</p>{/if}
 </main>
@@ -767,13 +763,6 @@
   .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; width: max-content; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
     background: var(--surf); color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
   .pill:active { transform: scale(.96); }
-  .scrim { position: fixed; inset: 0; z-index: 1; background: transparent; }
-  /* Brota de baixo, do centro da pílula: o raio (29 − 8 de folga … 8 de respiro) acompanha a curva do botão. */
-  .kinds { position: fixed; z-index: 2; left: 50%; translate: -50% 0; bottom: calc(max(6svh, 40px) + 58px + 10px + env(safe-area-inset-bottom)); width: min(300px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 8px; border-radius: 29px; transform-origin: 50% 100%; background: var(--surf); box-shadow: inset 0 0 0 1px var(--line); }
-  .kinds button { display: grid; gap: 2px; text-align: left; padding: 12px 18px; border-radius: 21px; color: var(--ink); }
-  .kinds button:active { background: var(--fill); }
-  .kinds b { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
-  .kinds small { font-size: 13px; color: var(--dim); }
   .pill > span { overflow: hidden; min-width: 0; }
   .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c); }
   .pill .plus { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--home); color: #111; }

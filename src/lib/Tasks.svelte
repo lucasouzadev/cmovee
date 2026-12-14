@@ -3,6 +3,7 @@
   import { glass } from './glass/action';
   import { locked, missing, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
+  import { highlight } from './ui/highlight';
 
   // Tarefas: todas as missões num lugar só (a segunda tela da referência), na linguagem do app: linhas planas com o
   // ícone colorido do lugar, grupos com rótulo e fio, a ativa em destaque na cor dela. Tocar na linha edita; o botão redondo segue.
@@ -52,17 +53,17 @@
       <span class="end"><span class="chev"></span></span>
     </button>
 
-    {#if ready.length}<span class="glabel">{msg.pending()}<span>{ready.length}</span></span><div class="group">{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
+    {#if ready.length}<span class="glabel">{msg.pending()}<span>{ready.length}</span></span><div class="group" use:highlight={{ item: '.row' }}>{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
     {#if !todo.length}<p class="empty">{msg.tasks_empty()}</p>{/if}
 
     {#if shut.length}
       <span class="glabel">{msg.waiting_cond()}<span>{shut.length}</span></span>
-      <div class="group">{#each shut as m (m.id)}{@render line(m)}{/each}</div>
+      <div class="group" use:highlight={{ item: '.row' }}>{#each shut as m (m.id)}{@render line(m)}{/each}</div>
     {/if}
 
     {#if finished.length}
       <span class="glabel">{msg.done_today()}<span>+{gained} XP</span></span>
-      <div class="group">
+      <div class="group" use:highlight={{ item: '.row' }}>
         {#each finished as m (m.id)}
           {@const d = def(m.placeId)}
           <div class="row done" style="--c:{d?.color ?? 'var(--none)'}">

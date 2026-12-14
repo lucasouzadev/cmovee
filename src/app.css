@@ -108,3 +108,10 @@ input.cb.cb:checked::after { transform: rotate(45deg) scale(1); }
 input.cb.cb:active { transform: scale(.9); }
 input.cb.cb:disabled { opacity: .35; cursor: default; }
 @media (prefers-reduced-motion: reduce) { input.switch.switch::before, input.cb.cb::after { transition: none; } }
+
+/* GlassHighlight: a pílula que viaja até a linha ativa (ver ui/highlight.ts). */
+.glass-hl { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 14px; background: rgb(var(--w) / 0.08); pointer-events: none; opacity: 0;
+  transition: transform .3s cubic-bezier(.3,1.25,.4,1), width .3s cubic-bezier(.3,1.25,.4,1), height .3s cubic-bezier(.3,1.25,.4,1), opacity .2s; }
+.glass-hl.on { opacity: 1; }
+[data-hl] button.row:hover, [data-hl] button.row:active { background: none; }
+@media (prefers-reduced-motion: reduce) { .glass-hl { transition: opacity .15s; } }

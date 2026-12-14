@@ -209,11 +209,11 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
   await p.locator('.add').click(); await p.waitForTimeout(600);
-  await p.locator('details summary').click(); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   ok(await p.getByText('crie outra missão primeiro').count() === 1, 'sem a explicação do encadeamento');
-  ok((await p.locator('summary em').innerText()) === 'Sempre liberada', 'resumo inicial');
+  ok((await p.locator('.acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
   await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
-  const r = await p.locator('summary em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
+  const r = await p.locator('.acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
 });
 
@@ -276,10 +276,10 @@ await t('UI 5j · formulário: lugar pela lista, prazo em rolo, switch e caixa d
   await p.getByRole('spinbutton', { name: 'Hora' }).focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(700);
   const due1 = await p.getByRole('button', { name: /^Prazo:/ }).innerText(); ok(due1 !== due0 && /\d\d:\d\d/.test(due1), 'prazo: ' + due0 + ' → ' + due1);
   await p.screenshot({ path: OUT + '/e5j-reel.png' });
-  await p.locator('details summary').click(); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   const sw = p.getByRole('switch', { name: /Só estando no lugar/ }); ok(!(await sw.isDisabled()), 'switch desligado com lugar escolhido');
   await sw.check(); await p.locator('input.cb').check(); await p.waitForTimeout(150);
-  const r = await p.locator('summary em').innerText(); ok(/8h–18h/.test(r) && /em Casa/.test(r), 'resumo: ' + r);
+  const r = await p.locator('.acc .head em').innerText(); ok(/8h–18h/.test(r) && /em Casa/.test(r), 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5j-form.png' });
   await p.getByRole('button', { name: /Salvar|Criar/ }).first().click(); await p.waitForTimeout(600);
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('bussola.missoes.v1')).find(m => m.title === 'Levar o carro'));
@@ -353,12 +353,12 @@ await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a ima
 await t('UI 7 · "Criar missão" abre um painel com Diária e Trilha; Diária abre o formulário, Trilha abre a folha', async () => {
   const { ctx, p } = await ctxWith(base({})); await lembretes(ctx);
   await p.goto(URL); await p.waitForSelector('.pill', { timeout: 30000 }); await p.waitForTimeout(1500);
-  ok(await p.locator('.kinds').count() === 0, 'painel já aberto');
+  ok(await p.locator('[role=menu]').count() === 0, 'painel já aberto');
   await p.locator('.pill').click(); await p.waitForTimeout(600);
-  ok(await p.locator('.kinds [role=menuitem]').count() === 2, 'esperava 2 opções');
+  ok(await p.locator('[role=menu] [role=menuitem]').count() === 2, 'esperava 2 opções');
   await p.screenshot({ path: OUT + '/e7-kinds.png' });
   await p.locator('.scrim').click({ position: { x: 10, y: 10 } }); await p.waitForTimeout(500);
-  ok(await p.locator('.kinds').count() === 0, 'toque fora não fechou');
+  ok(await p.locator('[role=menu]').count() === 0, 'toque fora não fechou');
   await p.locator('.pill').click(); await p.waitForTimeout(500);
   await p.getByRole('menuitem', { name: /Diária/ }).click(); await p.waitForTimeout(700);
   ok(await p.getByLabel('Título').count() > 0, 'Diária não abriu o formulário');
@@ -395,6 +395,24 @@ await t('UI 8a · diálogo: Apagar missão pede confirmação (Esc cancela, conf
   await q.screenshot({ path: OUT + '/e8-wheel.png' });
   ok(await q.locator('[role=slider]').count() === 0, 'a roda não escolheu e voltou');
   await c2.close();
+});
+await t('UI 8b · destaque de vidro segue a linha tocada; acordeão abre/fecha com aria-expanded', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').first().click(); await p.waitForTimeout(600);
+  const rows = p.locator('.group .row'); ok(await rows.count() >= 2, 'poucas linhas');
+  await rows.nth(1).hover(); await p.waitForTimeout(500);
+  const hl = p.locator('.group .glass-hl.on').first(); ok(await hl.count() === 1, 'destaque não acendeu');
+  const a = await hl.boundingBox(), r = await rows.nth(1).boundingBox();
+  ok(Math.abs(a.y - r.y) < 3 && Math.abs(a.height - r.height) < 3, 'destaque fora da linha: ' + a.y + ' vs ' + r.y);
+  await p.mouse.move(5, 5); await p.waitForTimeout(500);
+  ok(await p.locator('.group .glass-hl.on').count() === 0, 'destaque não apagou');
+  await p.locator('.tasks .add').click(); await p.waitForTimeout(700);
+  const head = p.getByRole('button', { name: /^Condições/ });
+  ok(await head.getAttribute('aria-expanded') === 'false', 'acordeão já aberto');
+  await head.click(); await p.waitForTimeout(500); ok(await head.getAttribute('aria-expanded') === 'true', 'não abriu');
+  ok(await p.getByRole('region', { name: 'Condições' }).count() === 1, 'sem painel');
+  await head.click(); await p.waitForTimeout(500); ok(await head.getAttribute('aria-expanded') === 'false', 'não fechou');
+  await ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

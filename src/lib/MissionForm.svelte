@@ -3,6 +3,7 @@
   import type { Mission, PlaceDef, Priority } from './missions';
   import { PRIORITIES, uid } from './missions';
   import GlassSelect from './ui/GlassSelect.svelte';
+  import GlassAccordion from './ui/GlassAccordion.svelte';
   import DateReel from './ui/DateReel.svelte';
 
   // Só o conteúdo: a folha (título, fechar, botões de baixo) vem de fora. Os botões de baixo enviam este form pelo id "mf".
@@ -87,8 +88,7 @@
     <DateReel bind:value={due} />
   </div>
 
-  <details bind:open={more}>
-    <summary><span>{msg.conditions()}<em>{rule ? msg.rules_lead({ rules: rule }) : msg.always_open()}</em></span></summary>
+  <GlassAccordion title={msg.conditions()} hint={rule ? msg.rules_lead({ rules: rule }) : msg.always_open()} bind:open={more}>
     <div class="conds">
       <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}</label>
       <GlassSelect label={msg.from_aria()} bind:value={fromS} options={HOUR_OPTS} disabled={!useHours} />
@@ -106,7 +106,7 @@
       {/if}
       <label class="check sw"><span>{msg.there_only()}{#if !placeId}<small class="hint">{msg.pick_place_above()}</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
     </div>
-  </details>
+  </GlassAccordion>
 
   {#if bad}<p class="bad" role="alert">{bad}</p>{/if}
 </form>
@@ -133,15 +133,6 @@
   textarea { resize: none; }
   label.check.sw { justify-content: space-between; flex-wrap: nowrap; }
   label.check.sw small { display: block; }
-  details { margin-top: 2px; }
-  summary { min-height: 54px; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 16px; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
-  details[open] summary::after { transform: rotate(-135deg); }
-  summary > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 0; }
-  summary em { font-style: normal; font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hint { margin: 4px 0; font-size: 13px; color: var(--dim); }
-  label.check .hint { margin: 0; flex-basis: 100%; padding-left: 28px; }
   .conds { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }

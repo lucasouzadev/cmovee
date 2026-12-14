@@ -5,13 +5,14 @@
   type Opt = { value: string; label: string; sub?: string; color?: string };
   let { value = $bindable(), options, label, disabled = false }: { value: string; options: Opt[]; label: string; disabled?: boolean } = $props();
 
+  import { highlight } from './highlight';
   let open = $state(false), at = $state(0), list = $state<HTMLElement>(), btn: HTMLButtonElement;
   const id = `gs-${Math.random().toString(36).slice(2, 8)}`;
   const cur = $derived(options.find(o => o.value === value) ?? options[0]);
   function show() { at = Math.max(0, options.findIndex(o => o.value === value)); open = true; queueMicrotask(() => list?.focus()); }
   function choose(v: string) { value = v; open = false; btn.focus(); }
   function key(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length; list?.querySelector(`#${id}-${at}`)?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length; const el = list?.querySelector(`#${id}-${at}`); el?.scrollIntoView({ block: 'nearest' }); queueMicrotask(() => list?.dispatchEvent(new CustomEvent('glass-hl', { detail: el }))); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(options[at].value); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open = false; btn.focus(); }
   }
@@ -29,7 +30,7 @@
   </button>
 </div>
 {#if open}
-  <div class="list" role="listbox" tabindex="-1" aria-label={label} aria-activedescendant="{id}-{at}" bind:this={list} onkeydown={key} transition:grow>
+  <div class="list" role="listbox" tabindex="-1" aria-label={label} aria-activedescendant="{id}-{at}" bind:this={list} onkeydown={key} transition:grow use:highlight={{ item: '[role=option]' }}>
     {#each options as o, i (o.value)}
       <div id="{id}-{i}" role="option" tabindex="-1" aria-selected={o.value === value} class:at={i === at} class:on={o.value === value}
         onclick={() => choose(o.value)} onkeydown={() => {}} onpointermove={() => (at = i)}>
@@ -56,7 +57,8 @@
   .list { margin: 0 0 10px; padding: 4px; max-height: 264px; overflow-y: auto; border-radius: 18px; background: rgb(var(--w) / 0.05); box-shadow: inset 0 0 0 1px var(--line); outline: 0; }
   .list:focus-visible { box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.31); }
   [role='option'] { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 14px; cursor: pointer; }
-  [role='option'].at { background: rgb(var(--w) / 0.07); }
+  [role='option'] { position: relative; }
+  [role='option'].on { background: transparent; }
   [role='option'] b { display: block; font-size: 15px; font-weight: 500; color: var(--ink); }
   [role='option'] small { display: block; font-size: 12px; color: var(--dim); }
   [role='option'] svg { width: 18px; height: 18px; fill: none; stroke: var(--home); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
