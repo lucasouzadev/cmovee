@@ -156,6 +156,31 @@ await t('UI 5c · concluir a parada ativa puxa a próxima da trilha; "Desfazer" 
   await ctx.close(); return 'aviso: ' + body.replace(/\n/g, ' · ');
 });
 
+// ---------- 5d. desistir e condições ----------
+await t('UI 5d · desistir perto do objetivo pede confirmação e dá metade do XP', async () => {
+  const seed = [mk('k', 'Regar as plantas', 'h', 4, 2, 'active'), ...done];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .pin[aria-label^="Casa"]').click(); await p.waitForTimeout(700);
+  await p.getByRole('button', { name: 'Desistir' }).click(); await p.waitForTimeout(200);
+  const arm = await p.locator('.chip.quit.arm').innerText(); ok(/Confirmar \+\d+/.test(arm), 'botão armado: ' + arm);
+  ok(await p.locator('.notice').count() === 0, 'fechou no primeiro toque');
+  await p.locator('.chip.quit.arm').click(); await p.waitForTimeout(800);
+  const body = await p.locator('.notice').innerText(); ok(/desistiu/i.test(body) && /metade/i.test(body), 'aviso: ' + body.replace(/\n/g, ' '));
+  await ctx.close(); return arm;
+});
+await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando não há outra missão', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600);
+  await p.locator('details summary').click(); await p.waitForTimeout(200);
+  ok(await p.getByText('crie outra missão primeiro').count() === 1, 'sem a explicação do encadeamento');
+  ok((await p.locator('summary em').innerText()) === 'Sempre liberada', 'resumo inicial');
+  await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
+  const r = await p.locator('summary em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
+  await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
+});
+
 // ---------- 6. vidro x aviso ----------
 await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a imagem do aviso', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);

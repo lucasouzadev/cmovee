@@ -6,7 +6,7 @@ const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0
 
 /** Frases simples, sem gráficos: o que foi feito e o que falta. */
 export function summary(missions: Mission[], now: number): string[] {
-  const done = missions.filter(m => m.status === 'done' && m.doneAt);
+  const done = missions.filter(m => m.status === 'done' && m.doneAt && !m.quit);
   const week = done.filter(m => now - m.doneAt! < 7 * DAY).length;
   const today = done.filter(m => m.doneAt! >= startOfDay(now)).length;
   const open = missions.filter(m => m.status !== 'done');
@@ -21,7 +21,7 @@ export function summary(missions: Mission[], now: number): string[] {
   return [a, b];
 }
 
-export type Day = { label: string; items: { id: string; title: string; place: string; time: string }[] };
+export type Day = { label: string; items: { id: string; title: string; place: string; time: string; quit?: boolean }[] };
 
 export function dayLabel(t: number, now: number) {
   const diff = Math.round((startOfDay(now) - startOfDay(t)) / DAY);
@@ -39,7 +39,7 @@ export function journal(missions: Mission[], places: PlaceDef[], now: number, li
     let day = days[days.length - 1];
     if (!day || day.label !== label) days.push((day = { label, items: [] }));
     day.items.push({
-      id: m.id, title: m.title,
+      id: m.id, title: m.title, quit: m.quit,
       place: places.find(p => p.id === m.placeId)?.name ?? '',
       time: new Date(m.doneAt!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     });

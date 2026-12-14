@@ -26,7 +26,7 @@
   // Cor da capa: a do lugar onde mais missões foram concluídas; sem histórico, o amarelo do app.
   const cover = $derived.by(() => {
     const n = new Map<string, number>();
-    for (const m of missions) if (m.status === 'done' && m.placeId) n.set(m.placeId, (n.get(m.placeId) ?? 0) + 1);
+    for (const m of missions) if (m.status === 'done' && !m.quit && m.placeId) n.set(m.placeId, (n.get(m.placeId) ?? 0) + 1);
     const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
     return places.find(p => p.id === top)?.color ?? '#ffd00d';
   });
@@ -135,7 +135,7 @@
         <span class="glabel">{d.label}{#if i === 0 && st.best > 1}<span>recorde de {st.best} dias</span>{/if}</span>
         <div class="log">
           {#each d.items as it (it.id)}
-            <div class="row"><time>{it.time}</time><span><b>{it.title}</b>{#if it.place}<small>{it.place}</small>{/if}</span><span class="end"></span></div>
+            <div class="row"><time>{it.time}</time><span><b>{it.title}</b>{#if it.place || it.quit}<small>{it.quit ? 'Desistiu' : ''}{it.place && it.quit ? ' · ' : ''}{it.place}</small>{/if}</span><span class="end"></span></div>
           {/each}
         </div>
       {:else}

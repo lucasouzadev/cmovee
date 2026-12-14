@@ -16,7 +16,10 @@ export function levelOf(total: number) {
 const TITLES: [number, string][] = [[1, 'Recruta'], [3, 'Batedor'], [6, 'Explorador'], [10, 'Desbravador'], [15, 'Cartógrafo'], [21, 'Lenda do bairro']];
 export const titleOf = (level: number) => [...TITLES].reverse().find(([l]) => level >= l)![1];
 
-export const done = (ms: Mission[]) => ms.filter(m => m.status === 'done' && m.doneAt);
+/** Concluídas de verdade (desistências ficam de fora de conquistas e dias seguidos). */
+export const done = (ms: Mission[]) => ms.filter(m => m.status === 'done' && m.doneAt && !m.quit);
+/** Tudo que fechou e pode ter dado XP (inclui desistência perto do objetivo). */
+export const closed = (ms: Mission[]) => ms.filter(m => m.status === 'done' && m.doneAt);
 export const totalXp = (ms: Mission[], now = Date.now()) => ledger(ms, now).total;
 
 /** Perda por prazo vencido: metade do XP base da prioridade, uma vez só por missão. */
@@ -60,7 +63,7 @@ export function streak(ms: Mission[], now: number) {
 /** XP de cada um dos últimos 7 dias, do mais antigo (índice 0) para hoje (6). */
 export function week(ms: Mission[], now: number) {
   const today = dayOf(now), out = Array(7).fill(0) as number[];
-  for (const m of done(ms)) {
+  for (const m of closed(ms)) {
     const i = 6 - Math.round((today - dayOf(m.doneAt!)) / DAY);
     if (i >= 0 && i < 7) out[i] += m.xp ?? 0;
   }

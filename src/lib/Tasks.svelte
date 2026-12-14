@@ -1,6 +1,6 @@
 <script lang="ts">
   import { glass } from './glass/action';
-  import { locked, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
+  import { locked, missing, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
 
   // Tarefas: todas as missões num lugar só (a segunda tela da referência), na linguagem do app: linhas planas com o
@@ -37,7 +37,7 @@
       <div class="item" class:on style="--c:{d?.color ?? 'var(--none)'}">
         <button class="row" onclick={() => onopen(m)} aria-label="Editar {m.title}">
           <i class:off>{#if off}<Icon name="lock-simple" />{:else}<Icon d={d?.icon} />{/if}</i>
-          <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : ''}{d?.name ?? 'Sem lugar'} · <em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em></small></span>
+          <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : ''}{d?.name ?? 'Sem lugar'} · {#if off}<em class="why">falta {missing(m, world).toLowerCase()}</em>{:else}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em>{/if}</small></span>
           <span class="end" class:late={m.due < now}>{timeLeft(m.due, now)}</span>
         </button>
         {#if !m.step}<button class="tr" onclick={() => ontrail(m, 'add')} aria-label="Adicionar à trilha de hoje"><Icon name="plus" /></button>{/if}
@@ -55,7 +55,7 @@
           <div class="item" class:on style="--c:{d?.color ?? 'var(--none)'}">
             <button class="row" onclick={() => onopen(m)} aria-label="Editar {m.title}">
               <i class:off><b class="n">{i + 1}</b></i>
-              <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : off ? 'Esperando · ' : ''}{d?.name ?? 'Sem lugar'} · {timeLeft(m.due, now)}</small></span>
+              <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : off ? `Falta ${missing(m, world).toLowerCase()} · ` : ''}{d?.name ?? 'Sem lugar'} · {timeLeft(m.due, now)}</small></span>
             </button>
             <span class="mv">
               <button onclick={() => ontrail(m, 'up')} disabled={i === 0} aria-label="Subir na trilha"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
@@ -130,4 +130,5 @@
   .go:active { transform: scale(.94); }
   .row.done { opacity: .6; }
   .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }
+  .why { color: #9a9a9a; }
 </style>

@@ -17,6 +17,8 @@ export type Mission = {
   placeId: string | null; due: number;
   conditions: Condition[]; status: 'open' | 'active' | 'done';
   doneAt?: number; // quando foi concluída; o perfil usa isto no diário
+  /** Fechada por desistência (status 'done' + quit): não conta conquista nem dias seguidos. */
+  quit?: boolean;
   /** 1 baixa, 2 média, 3 alta. Define quanto XP a missão vale. */
   priority: Priority;
   /** Posição na trilha do dia (1, 2, 3…). Sem valor = fora da trilha. */
@@ -67,6 +69,27 @@ export function describe(c: Condition, w: World): string {
 }
 
 export const locked = (m: Mission, w: World) => !m.conditions.every(c => met(c, w));
+
+/** Até esta distância do lugar, desistir ainda vale metade do XP: você foi até lá. */
+export const NEAR_QUIT = 150;
+/** XP de desistir: metade do que valeria agora, só perto do objetivo (missão sem lugar não tem "perto"). */
+export const quitXp = (m: Pick<Mission, 'priority' | 'due'>, distance: number | undefined, at: number) =>
+  distance !== undefined && distance <= NEAR_QUIT ? Math.round(xpFor(m, at) / 2) : 0;
+
+/** Primeira condição que ainda falta, em palavras ("Entre 8h e 18h"), para dizer por que a missão está bloqueada. */
+export const missing = (m: Mission, w: World) => { const c = m.conditions.find(c => !met(c, w)); return c ? describe(c, w) : ''; };
+
+/** Resumo das condições numa frase: "Libera seg, qua · 8h–18h · depois de “Pagar”". */
+export function rulesSummary(cs: Condition[], w: World) {
+  const p: string[] = [];
+  for (const c of cs) {
+    if (c.kind === 'weekdays') p.push(c.days.map(d => WEEK[d]).join(', '));
+    else if (c.kind === 'hours') p.push(`${c.from}h–${c.to}h`);
+    else if (c.kind === 'after') p.push(`depois de “${w.missions.find(m => m.id === c.missionId)?.title ?? '?'}”`);
+    else p.push(`em ${w.places.find(pl => pl.id === c.placeId)?.name ?? 'o lugar'}`);
+  }
+  return p.length ? 'Libera ' + p.join(' · ') : '';
+}
 
 // Trilha do dia: a fila ordenada das missões que você quer fazer hoje. Só o primeiro passo livre fica ativo;
 // concluir um puxa o próximo. Mora na própria missão (`step`), então não há segunda lista para ficar fora de sincronia.

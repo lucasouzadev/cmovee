@@ -8,7 +8,8 @@ import { join } from 'node:path';
 const PORT = 5199, URL = `http://localhost:${PORT}/`, out = mkdtempSync(join(tmpdir(), 'cmovee-e2e-'));
 const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
 if (build.status) process.exit(build.status);
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+// O vite direto (não via npx): assim matar o processo derruba o servidor de verdade.
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let code = 0;
 try {
   for (let i = 0; i < 40; i++) { try { if ((await fetch(URL)).ok) break; } catch { /* ainda subindo */ } await new Promise(r => setTimeout(r, 250)); }

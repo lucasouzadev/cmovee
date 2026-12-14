@@ -42,6 +42,14 @@
   let more = $state(!!m?.conditions.length);
 
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));
+  // Frase do que está valendo, no lugar de um contador: "Libera seg, qua · 8h–18h · depois de “Pagar”".
+  const rule = $derived([
+    days.length ? days.map(d => DAYS[d]).join(', ') : '',
+    useHours ? `${from}h–${to}h` : '',
+    after ? `depois de “${others.find(o => o.id === after)?.title ?? '?'}”` : '',
+    mustBeThere && placeId ? `em ${places.find(p => p.id === placeId)?.name ?? 'o lugar'}` : '',
+  ].filter(Boolean).join(' · '));
+  const placeName = (id: string | null) => places.find(p => p.id === id)?.name;
   const toggle = (d: number) => (days = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort());
 
   function save() {
@@ -85,7 +93,7 @@
   </div>
 
   <details bind:open={more}>
-    <summary>Condições <small>{[useHours, days.length, after, mustBeThere].filter(Boolean).length || ''}</small></summary>
+    <summary><span>Condições<em>{rule ? `Libera ${rule}` : 'Sempre liberada'}</em></span></summary>
     <div class="conds">
       <label class="check"><input type="checkbox" bind:checked={useHours} />Só entre
         <select bind:value={from} disabled={!useHours} aria-label="Hora inicial">{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select> e
@@ -96,13 +104,18 @@
           <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
         {/each}
       </div>
-      <label>Só depois de
-        <select bind:value={after}>
-          <option value="">Nenhuma</option>
-          {#each others as o (o.id)}<option value={o.id}>{o.title}</option>{/each}
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" bind:checked={mustBeThere} disabled={!placeId} />Só estando no lugar</label>
+      <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, explica em vez de mostrar um seletor vazio. -->
+      {#if others.length}
+        <label>Só depois de concluir
+          <select bind:value={after}>
+            <option value="">Qualquer momento</option>
+            {#each others as o (o.id)}<option value={o.id}>{o.title}{placeName(o.placeId) ? ` · ${placeName(o.placeId)}` : ''}</option>{/each}
+          </select>
+        </label>
+      {:else}
+        <p class="hint">Para encadear (“só depois de…”), crie outra missão primeiro.</p>
+      {/if}
+      <label class="check"><input type="checkbox" bind:checked={mustBeThere} disabled={!placeId} />Só estando no lugar{#if !placeId}<small class="hint">escolha um lugar acima</small>{/if}</label>
     </div>
   </details>
 
@@ -137,8 +150,10 @@
   summary::-webkit-details-marker { display: none; }
   summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
   details[open] summary::after { transform: rotate(-135deg); }
-  summary small { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ffffff18; color: var(--ink); font-size: 12px; display: grid; place-items: center; }
-  summary small:empty { display: none; }
+  summary > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 0; }
+  summary em { font-style: normal; font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hint { margin: 4px 0; font-size: 13px; color: var(--dim); }
+  label.check .hint { margin: 0; flex-basis: 100%; padding-left: 28px; }
   .conds { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }

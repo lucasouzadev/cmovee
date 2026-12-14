@@ -7,7 +7,8 @@ import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, type Mission, type World } from './missions';
+import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
+import { done as gameDone, totalXp as totalXpOf } from './game';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
@@ -445,5 +446,28 @@ suite('correção do rumo pelo GPS', () => {
   test('parado, o desvio some pela metade a cada 3 minutos', () => {
     const b = { off: 30, n: 10 };
     expect(decay(b, 180).off).toBeCloseTo(15, 5); expect(decay(b, 0)).toEqual(b);
+  });
+});
+
+suite('desistir e condições', () => {
+  const m = { priority: 2 as const, due: Date.now() + 36e5 };
+  test('perto do objetivo vale metade; longe ou sem lugar, nada', () => {
+    const full = xpFor(m, Date.now());
+    expect(quitXp(m, 120, Date.now())).toBe(Math.round(full / 2));
+    expect(quitXp(m, 151, Date.now())).toBe(0);
+    expect(quitXp(m, undefined, Date.now())).toBe(0);
+  });
+  test('desistência dá XP mas não conta conquista nem dias seguidos', () => {
+    const at = Date.now();
+    const q: Mission = { id: 'q', title: 'q', notes: '', placeId: null, due: at + 1, conditions: [], status: 'done', priority: 2, doneAt: at, xp: 12, quit: true };
+    expect(gameDone([q])).toHaveLength(0);
+    expect(totalXpOf([q], at)).toBe(12);
+  });
+  test('frase das condições e o que falta', () => {
+    const w: World = { missions: [{ id: 'p', title: 'Pagar', notes: '', placeId: null, due: 0, conditions: [], status: 'open', priority: 2 }], places: [], now: new Date(2026, 11, 14, 7) };
+    const cs = [{ kind: 'weekdays' as const, days: [1, 3] }, { kind: 'hours' as const, from: 8, to: 18 }, { kind: 'after' as const, missionId: 'p' }];
+    expect(rulesSummary(cs, w)).toBe('Libera seg, qua · 8h–18h · depois de “Pagar”');
+    const x: Mission = { id: 'x', title: 'x', notes: '', placeId: null, due: 0, conditions: [cs[1]], status: 'open', priority: 2 };
+    expect(missing(x, w)).toBe('Entre 8h e 18h');
   });
 });

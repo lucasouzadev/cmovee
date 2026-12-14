@@ -12,7 +12,7 @@
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
   import { glide, meters, type Pos } from './geo';
-  import { arcSpan, locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
+  import { arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import { glass } from './glass/action';
   import { glassDirty, glassHold } from './glass/dirty';
@@ -23,9 +23,9 @@
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; next?: Located | null;
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onnew: (placeId: string) => void;
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, next = null, from, onclose, onstart, oncomplete, onnew }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, next = null, from, onclose, onstart, oncomplete, onquit, onnew }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -42,6 +42,9 @@
   // Lugar no bairro = onde estou no bairro + (lugar − eu).
   const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
   const sel = $derived(places.find(p => p.id === picked));
+  // Desistir pede um segundo toque (vira "Confirmar") para um esbarrão não fechar a missão.
+  let quitting = $state<string | null>(null);
+  const quit = (m: Mission) => { if (quitting === m.id) { quitting = null; onquit?.(m); } else { quitting = m.id; setTimeout(() => { if (quitting === m.id) quitting = null; }, 3500); } };
   // Seguindo uma missão: só o pino dela (e o que você tocou). Os outros somem para não competir com o caminho.
   const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === next?.id || p.id === picked) : places);
   const selMissions = $derived(sel ? missions.filter(m => m.status !== 'done' && m.placeId === sel.id) : []);
@@ -422,6 +425,10 @@
           {:else}
             <button class="chip" onclick={() => onstart(m)}>{m.status === 'active' ? 'Seguindo' : 'Seguir'}</button>
             <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>Concluir +{xpFor(m, now)}</button>
+            {#if m.status === 'active' && onquit}
+              {@const q = quitXp(m, sel.distance, now)}
+              <button class="chip quit" class:arm={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? (q ? `Confirmar +${q}` : 'Confirmar') : 'Desistir'}</button>
+            {/if}
           {/if}
         </div>
       {:else}
@@ -515,4 +522,5 @@
   .lock { width: 20px; height: 20px; color: #6a6a6a; }
   .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
+  .chip.quit.arm { background: #ff6b5a; color: #0c0c0c; }
 </style>

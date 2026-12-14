@@ -36,7 +36,7 @@
   import { pending, validEmail, type Item } from './lib/reminders';
   import { confirmToken, syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
-  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, trailAdd, trailDrop, trailMove, trailNext, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
 
   let missions = $state(loadMissions() ?? []);
@@ -342,25 +342,37 @@
     m.status = 'active';
     closeAll();
   }
-  async function complete(m: Mission) {
+  /** Fecha a missão: concluir (XP cheio) ou desistir (metade perto do objetivo, senão nada). Puxa a próxima da trilha. */
+  async function close(m: Mission, quit = false) {
     const before = m.status, level = lv.level;
     const shut = new Set(open.filter(x => locked(x, world)).map(x => x.id));
     const at = Date.now();
-    m.status = 'done'; m.doneAt = at; m.xp = xpFor(m, at);
-    const gain = m.xp;
-    const freed = open.find(x => shut.has(x.id) && !locked(x, world));
+    const gain = quit ? quitXp(m, placeOf(m)?.distance, at) : xpFor(m, at);
+    m.status = 'done'; m.doneAt = at; m.xp = gain; if (quit) m.quit = true;
+    const freed = quit ? undefined : open.find(x => shut.has(x.id) && !locked(x, world));
     const up = levelOf(totalXp(missions, at)).level;
     const p = def(m.placeId);
-    navigator.vibrate?.([20, 40, 20]);
-    // Trilha: concluir puxa o próximo passo livre (e desfazer devolve).
+    navigator.vibrate?.(quit ? 30 : [20, 40, 20]);
+    // Trilha: fechar a parada ativa puxa o próximo passo livre (e desfazer devolve).
     const wasActive = before === 'active', next = m.step && wasActive ? trailNext(missions, world, m) : undefined;
     if (next) { missions.forEach(x => { if (x.status === 'active') x.status = 'open'; }); next.status = 'active'; }
-    const undone = () => { m.status = before; delete m.doneAt; delete m.xp; if (next) next.status = 'open'; note = null; };
-    say({ title: 'Missão concluída', body: next ? `${m.title} · próxima: “${next.title}”` : freed ? `${m.title} · liberou “${freed.title}”` : m.title, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
+    const undone = () => { m.status = before; delete m.doneAt; delete m.xp; delete m.quit; if (next) next.status = 'open'; note = null; };
+    const tail = next ? ` · próxima: “${next.title}”` : freed ? ` · liberou “${freed.title}”` : '';
+    say(quit
+      ? { title: 'Você desistiu', body: `${m.title}${gain ? ' · metade do XP: você chegou perto' : ''}${tail}`, xp: gain || undefined, icon: p?.icon, color: p?.color, undo: undone }
+      : { title: 'Missão concluída', body: `${m.title}${tail}`, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
+    if (!gain) return;
     // O XP voa até o anel do perfil; quando chega, o anel pulsa e enche.
     await tick();
     flyXp = { n: (flyXp?.n ?? 0) + 1, xp: gain };
     setTimeout(() => { ringBump++; if (up > level) setTimeout(() => (levelUp = up), 350); }, 900);
+  }
+  const complete = (m: Mission) => close(m);
+  // Desistir pede um segundo toque (o botão vira "Confirmar") para um esbarrão não fechar a missão.
+  let quitting = $state<string | null>(null), quitTimer: ReturnType<typeof setTimeout> | undefined;
+  function quit(m: Mission) {
+    if (quitting !== m.id) { quitting = m.id; clearTimeout(quitTimer); quitTimer = setTimeout(() => (quitting = null), 3500); return; }
+    quitting = null; close(m, true);
   }
   function pill() {
     if (open.length) { openId = active?.id ?? open[0]?.id ?? null; dir = 1; stack = [{ k: 'missions', place: 'all' }]; }
@@ -488,13 +500,17 @@
                 {#each m.conditions as c}
                   <p class="cond" class:ok={met(c, world)}>{met(c, world) ? '✓' : '✕'} {describe(c, world)}</p>
                 {/each}
-                {#if off}<p class="cond">Ainda bloqueada.</p>{/if}
+                {#if off}<p class="cond">Falta: {missing(m, world)}</p>{/if}
                 <div class="acts tiles">
                   {#if !off}
                     <button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? 'Parar' : 'Seguir'}</button>
                     <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />Concluir +{xpFor(m, now)}</button>
                   {/if}
                   <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label="Editar {m.title}"><Icon name="pencil-simple" />Editar</button>
+                  {#if m.status === 'active'}
+                    {@const q = quitXp(m, placeOf(m)?.distance, now)}
+                    <button class="tile-btn quit" class:arm={quitting === m.id} onclick={() => quit(m)} aria-label="Desistir de {m.title}"><Icon name="flag" />{quitting === m.id ? (q ? `Confirmar · +${q}` : 'Confirmar') : 'Desistir'}</button>
+                  {/if}
                 </div>
               </div>
             {/if}
@@ -613,7 +629,7 @@
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} next={nextPlace} from={mapFrom}
-    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
+    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
 {#if note}
