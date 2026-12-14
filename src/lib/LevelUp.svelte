@@ -52,7 +52,7 @@
   .ring { position: relative; width: 168px; height: 168px; margin: 0 auto 28px; display: grid; place-items: center; }
   .ring svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
   circle { fill: none; stroke-width: 4; }
-  .track { stroke: #ffffff14; }
+  .track { stroke: rgb(var(--w) / 0.08); }
   .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset 1.1s cubic-bezier(.3,.7,.2,1); }
   .num { font-size: 80px; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; animation: bump .5s cubic-bezier(.2,1.6,.4,1); }
   @keyframes bump { from { transform: scale(.4); opacity: 0; } }

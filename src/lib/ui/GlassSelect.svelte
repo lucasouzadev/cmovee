@@ -50,13 +50,13 @@
   .val:disabled { opacity: .35; }
   .val span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .val i, .list i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-  .list i.none { box-shadow: inset 0 0 0 1.5px #ffffff40; }
+  .list i.none { box-shadow: inset 0 0 0 1.5px rgb(var(--w) / 0.25); }
   .val b { flex: none; width: 7px; height: 7px; margin: 0 2px 3px 2px; border: solid #8a8a8a; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); transition: transform .25s; }
   .val b.up { transform: translateY(3px) rotate(-135deg); }
-  .list { margin: 0 0 10px; padding: 4px; max-height: 264px; overflow-y: auto; border-radius: 18px; background: #ffffff0d; box-shadow: inset 0 0 0 1px var(--line); outline: 0; }
-  .list:focus-visible { box-shadow: inset 0 0 0 1px #ffffff50; }
+  .list { margin: 0 0 10px; padding: 4px; max-height: 264px; overflow-y: auto; border-radius: 18px; background: rgb(var(--w) / 0.05); box-shadow: inset 0 0 0 1px var(--line); outline: 0; }
+  .list:focus-visible { box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.31); }
   [role='option'] { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 14px; cursor: pointer; }
-  [role='option'].at { background: #ffffff12; }
+  [role='option'].at { background: rgb(var(--w) / 0.07); }
   [role='option'] b { display: block; font-size: 15px; font-weight: 500; color: var(--ink); }
   [role='option'] small { display: block; font-size: 12px; color: var(--dim); }
   [role='option'] svg { width: 18px; height: 18px; fill: none; stroke: var(--home); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

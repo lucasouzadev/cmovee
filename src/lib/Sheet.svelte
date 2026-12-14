@@ -99,7 +99,7 @@
 
   header { flex: none; padding: 7px 14px 0; touch-action: none; cursor: grab; }
   .wide header { cursor: default; padding-top: 14px; }
-  .grab { display: block; width: 36px; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: #ffffff38; }
+  .grab { display: block; width: 36px; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: rgb(var(--w) / 0.22); }
   /* Três colunas fixas: as pontas têm sempre o mesmo tamanho, então o título nunca desalinha entre folhas. */
   .bar { display: flex; align-items: center; gap: 10px; min-height: 48px; }
   .bar h2 { flex: 1; }
@@ -107,8 +107,8 @@
   .lead, .trail { display: flex; align-items: center; gap: 8px; }
   h2 { display: flex; align-items: baseline; gap: 8px; font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   h2 small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--dim); }
-  .icon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: #d0d0d0; }
-  .icon:active { background: #ffffff2c; }
+  .icon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--ink2); }
+  .icon:active { background: rgb(var(--w) / 0.17); }
   .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .close svg { width: 13px; height: 13px; }
   .trail :global(.add) { height: 32px; padding: 0 14px 0 11px; display: flex; align-items: center; gap: 5px; border-radius: 16px; background: var(--home); color: #0c0c0c; font-size: 14px; font-weight: 600;

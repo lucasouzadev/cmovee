@@ -1,6 +1,7 @@
 <script lang="ts">
   import GlassTabs from './ui/GlassTabs.svelte';
   import GlassMenu from './ui/GlassMenu.svelte';
+  import type { Pref } from './theme';
   import { glass } from './glass/action';
     import { journal } from './profile';
   import { validEmail } from './reminders';
@@ -16,12 +17,15 @@
   // dithering (tramado de pontos, como a bússola e o mapa), ícones Phosphor, linhas planas. Sticker só como recompensa.
   type Props = {
     missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; onemail: (v: string) => void; onintro: () => void;
-    onname: (v: string) => void; onavatar: (v: string) => void; oncompass: () => void; ontasks: () => void;
+    onname: (v: string) => void; onavatar: (v: string) => void; theme: Pref; ontheme: (p: Pref) => void; oncompass: () => void; ontasks: () => void;
   };
-  let { missions, places, now, name, avatar, email, confirmed, onemail, onintro, onname, onavatar, oncompass, ontasks }: Props = $props();
+  let { missions, places, now, name, avatar, email, confirmed, onemail, onintro, onname, onavatar, theme, ontheme, oncompass, ontasks }: Props = $props();
 
   let more = $state(false);
   let menuOpen = $state(false), file: HTMLInputElement;
+  // svelte-ignore state_referenced_locally
+  let look = $state<string>(theme);
+  $effect(() => { if (look !== theme) ontheme(look as Pref); });
   let tab = $state<'diario' | 'semana' | 'ajustes'>('diario');
   const todo = $derived(missions.filter(m => m.status !== 'done'));
   // Lugares das tarefas pendentes (sem repetir) viram os mini-stickers do cartão de nível.
@@ -181,6 +185,9 @@
       {:else}
         <p class="note">Avisamos 1 h antes e quando o prazo vence, só depois de você confirmar o e-mail. Para parar, apague-o.</p>
       {/if}
+      <span class="glabel">Aparência</span>
+      <div class="tabwrap look"><GlassTabs label="Tema" bind:value={look} items={[{ id: 'auto', label: 'Automático' }, { id: 'light', label: 'Claro' }, { id: 'dark', label: 'Escuro' }]} /></div>
+      <p class="note">Automático segue o tema do aparelho.</p>
       <button class="btn quiet more" onclick={onintro}>Rever a introdução</button>
     {/if}
   </main>
@@ -188,7 +195,7 @@
 
 <style>
   /* Pontos: a mesma trama (4 px) em barras, selos e colunas. */
-  .profile { --dot: repeating-conic-gradient(#ffffff2a 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  .profile { --dot: repeating-conic-gradient(rgb(var(--w) / 0.16) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
     position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }
   .back { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -202,25 +209,25 @@
   header { display: grid; justify-items: center; }
   .avatar { position: relative; width: 112px; height: 112px; display: grid; place-items: center; cursor: pointer; }
   .face { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--bg); }
-  .face b { font-size: 36px; font-weight: 600; color: #e6e6e6; }
-  .face .anon { width: 44px; height: 44px; color: #6a6a6a; }
+  .face b { font-size: 36px; font-weight: 600; color: var(--ink2); }
+  .face .anon { width: 44px; height: 44px; color: var(--faint); }
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  .avatar:focus-visible { outline: 2px solid #fff8; outline-offset: 4px; border-radius: 50%; }
+  .avatar:focus-visible { outline: 2px solid rgb(var(--w) / .53); outline-offset: 4px; border-radius: 50%; }
   .avatar:active .face { transform: scale(.96); }
   .face { transition: transform .15s; }
   .stk { position: absolute; right: -22px; top: -10px; pointer-events: none; }
   .name { margin-top: 12px; width: 100%; text-align: center; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -.035em; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
   .name:focus { outline: 0; }
-  .name::placeholder { color: #4a4a4a; }
+  .name::placeholder { color: var(--faint); }
   .tags { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-  .tags span { padding: 5px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; color: #d8d8d8; box-shadow: inset 0 0 0 1px #ffffff30; }
+  .tags span { padding: 5px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; color: var(--ink2); box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.19); }
 
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin-top: 22px; }
-  .nums > div + div { border-left: 1px dotted #ffffff30; }
+  .nums > div + div { border-left: 1px dotted rgb(var(--w) / 0.19); }
   .nums b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
   .nums small { display: block; margin-top: 6px; font-size: 12px; color: var(--dim); }
 
-  .glabel > span { color: #5f5f5f; font-weight: 400; }
+  .glabel > span { color: var(--faint); font-weight: 400; }
   /* Barra tramada: trilho de pontos, preenchimento sólido com a ponta em pontos. */
   .bar { height: 10px; margin-top: 12px; border-radius: 2px; background: var(--dot); overflow: hidden; }
   .bar i { position: relative; display: block; height: 100%; background: var(--home); transition: width .9s cubic-bezier(.2,.8,.2,1); }
@@ -238,28 +245,29 @@
   .badge:first-child { margin-left: 0; }
   .badge b { margin-top: 8px; font-size: 12px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
   .badge:not(.got) b { color: #7a7a7a; }
-  .badge small { font-size: 10px; color: #5f5f5f; line-height: 1.25; max-width: 84px; }
+  .badge small { font-size: 10px; color: var(--faint); line-height: 1.25; max-width: 84px; }
 
   .tabwrap { margin-top: 30px; }
+  .tabwrap.look { margin-top: 4px; }
 
   .mail { width: 100%; margin-top: 8px; }
   .mailbtn { width: 100%; margin-top: 8px; min-height: 44px; font-size: 15px; }
   .note.bad { color: #ff7a6b; }
-  .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: #5f5f5f; }
+  .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: var(--faint); }
 
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 112px; padding-top: 10px; }
   .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
   .col i { width: 100%; max-width: 28px; border-radius: 3px; background: var(--dot); transition: height .6s cubic-bezier(.2,.8,.2,1); }
   .col.today i { background: var(--home); }
-  .col small { font-size: 12px; color: #5f5f5f; }
+  .col small { font-size: 12px; color: var(--faint); }
   .col.today small { color: var(--ink); font-weight: 600; }
 
   .log { margin: 0 -10px; }
   .log .row { grid-template-columns: 44px 1fr 0; min-height: 48px; }
-  .log time { font-size: 13px; color: #5f5f5f; font-variant-numeric: tabular-nums; }
+  .log time { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
   .empty { padding: 18px 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
   .more { width: 100%; margin-top: 12px; }
   .mail.shut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .mail.shut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .alter { flex: none; padding: 6px 14px; border-radius: 16px; background: #ffffff1f; font-size: 14px; font-weight: 600; }
+  .alter { flex: none; padding: 6px 14px; border-radius: 16px; background: rgb(var(--w) / 0.12); font-size: 14px; font-weight: 600; }
 </style>

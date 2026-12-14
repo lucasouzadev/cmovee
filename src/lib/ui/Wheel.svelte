@@ -37,8 +37,8 @@
   .wheel { height: 180px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 72px 0; scrollbar-width: none; outline: 0; overscroll-behavior: contain;
     mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
   .wheel::-webkit-scrollbar { display: none; }
-  .wheel:focus-visible { box-shadow: inset 0 0 0 1px #ffffff40; border-radius: 12px; }
-  button { display: block; width: 100%; height: 36px; scroll-snap-align: center; font-size: 19px; font-variant-numeric: tabular-nums; color: #a8a8a8; white-space: nowrap; perspective: 420px; }
+  .wheel:focus-visible { box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.25); border-radius: 12px; }
+  button { display: block; width: 100%; height: 36px; scroll-snap-align: center; font-size: 19px; font-variant-numeric: tabular-nums; color: var(--dim); white-space: nowrap; perspective: 420px; }
   button span { display: block; line-height: 36px; transform-origin: 50% 50% -60px; }
   button.on { color: var(--ink); font-weight: 600; }
 </style>

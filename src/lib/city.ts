@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pal, tone } from './palette';
 import { buildArea, disposeGroup, drawWindow, S } from './areaMesh';
 import type { Area } from './osm';
 import type { Pos } from './geo';
@@ -78,14 +79,15 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });  // o vidro dos botões lê a imagem do mapa
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(HAZE);
-  scene.fog = new THREE.Fog(HAZE, 10, 22);
+  scene.background = new THREE.Color(tone(HAZE));
+  scene.fog = new THREE.Fog(tone(HAZE), 10, 22);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 80);
   camera.position.set(0, 7.6, 7.4);
   camera.lookAt(0, 0, 0.1);
 
   // Luz presa à câmera, vinda do fundo: o lado que olha para nós fica sempre quase preto.
   scene.add(new THREE.HemisphereLight(0xffffff, 0x000000, 0.42));
+  const hemi = scene.children[0] as THREE.HemisphereLight;
   const back = new THREE.DirectionalLight(0xffffff, 1.25);
   back.position.set(2.5, 5, -9);
   scene.add(back);
@@ -265,6 +267,17 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   if (map) { demo.visible = band.visible = false; place(); }
 
   const draw = () => renderer.render(scene, camera);
+  // Tema: cada material guarda a cor do escuro e a troca pelo claro sem refazer a cena; o bairro real e as ilhas, que
+  // são montados com a cor já resolvida, são refeitos. O bairro em `osm` é pulado de propósito (não tem cor "do escuro").
+  let lastArea: Area | null = null, lastIsles: { key: string; area: Area; x: number; y: number }[] = [];
+  const walk = (o: THREE.Object3D, fn: (m: THREE.Material & { color?: THREE.Color }) => void) => {
+    if (o === osm) return;
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (mat) for (const m of Array.isArray(mat) ? mat : [mat]) fn(m);
+    o.children.forEach(c => walk(c, fn));
+  };
+  walk(scene, m => { if (m.color) m.userData.dark = m.color.getHex(); });
+  const bgDark = HAZE;
   const v = new THREE.Vector3();
   return {
     resize(px: number, h = px) {
@@ -305,11 +318,13 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
       band.visible = !map;
       for (const [m, o] of hazes) m.opacity = area ? o * 0.4 : o;
       airy.visible = fill.visible = !!area || map;
-      ground.color.set(area ? 0x232323 : 0x3a3a3a);
+      ground.userData.dark = area ? 0x232323 : 0x3a3a3a; ground.color.set(tone(ground.userData.dark));
+      lastArea = area;
       draw();
     },
     /** Ilhas: `x`/`y` = centro da ilha em metros a partir do centro do bairro. Só monta as novas e solta as que saíram. */
     setIslands(list: { key: string; area: Area; x: number; y: number }[]) {
+      lastIsles = list;
       const want = new Set(list.map(i => i.key));
       for (const [k, g] of isleOf) if (!want.has(k)) { disposeGroup(g); isleOf.delete(k); }
       for (const i of list) {
@@ -334,6 +349,20 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
       if (pos) osm.position.set((-pos.x * S) / 0.7, 0, (pos.y * S) / 0.7);
       if (band.visible) drift(fine, dust, COUNT, t);
       if (airy.visible) drift(airy, loose, SPREAD, t);
+      draw();
+    },
+    /** Troca a paleta (claro/escuro). Barato para o que já existe; refaz o bairro e as ilhas visíveis. */
+    setTheme(light: boolean) {
+      pal.light = light;
+      (scene.background as THREE.Color).set(tone(bgDark)); (scene.fog as THREE.Fog).color.set(tone(bgDark));
+      walk(scene, m => { if (m.color && m.userData.dark !== undefined) m.color.set(tone(m.userData.dark)); });
+      hemi.intensity = light ? 0.75 : 0.42; back.intensity = light ? 0.7 : 1.25; fill.intensity = light ? 0.3 : 0.35;
+      if (main) { disposeGroup(main); main = null; }
+      if (lastArea) osm.add((main = buildArea(lastArea, spark, windows)));
+      const keep = lastIsles;
+      for (const [, g] of isleOf) disposeGroup(g);
+      isleOf.clear();
+      this.setIslands(keep);
       draw();
     },
     dispose() { renderer.dispose(); },

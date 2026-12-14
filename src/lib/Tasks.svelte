@@ -87,7 +87,7 @@
   main { --side: clamp(24px, 5vw, 40px); max-width: 34rem; margin: 0 auto; padding: calc(84px + env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
   .headline { margin: 0 0 22px; }
   main :global(.glabel) { margin-top: 30px; }
-  .glabel > :global(span) { color: #5f5f5f; font-weight: 400; }
+  .glabel > :global(span) { color: var(--faint); font-weight: 400; }
 
   /* A linha segue o padrão das missões da folha; o botão redondo (seguir) fica à direita. */
   .item { position: relative; border-radius: 14px; }
@@ -106,5 +106,5 @@
   .go:active { transform: scale(.94); }
   .row.done { opacity: .6; }
   .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }
-  .why { color: #9a9a9a; }
+  .why { color: var(--dim); }
 </style>

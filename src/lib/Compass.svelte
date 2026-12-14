@@ -15,9 +15,10 @@
     spots: Spot[]; area: Area | null; areaPos: Pos; me: Pos; path: Pos[] | null; route: Located | null; now: number; target: number; heading: number; live: boolean; hint: [string, string]; children?: Snippet; pop?: { id: string; n: number } | null; pulse?: number; sun?: number;
     /** Mapa expandido aberto por cima: o rumo continua andando (o mapa usa), mas a cena 3D para de desenhar. */
     paused?: boolean;
+    bright?: boolean;
     onturn: (deg: number) => void; ondrag: () => void; ontap: () => void; onpick: (s: Spot) => void; onexpand: () => void;
   };
-  let { spots, area, areaPos, me, path, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, paused = false, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
+  let { spots, area, areaPos, me, path, route, now, target, heading = $bindable(), live, hint, children, pop = null, pulse = 0, sun = 0, paused = false, bright = false, onturn, ondrag, ontap, onpick, onexpand }: Props = $props();
 
   // Coordenadas medidas no vídeo de referência: quadro 1170 × 1234, disco em (585, 590).
   const W = 1170, H = 1234, CX = 585, CY = 590, R = 403;
@@ -30,6 +31,8 @@
   // Bairro novo (ou volta ao exemplo): reconstrói a cena uma vez.
   // Com o mapa aberto por cima, a troca de bairro espera: ninguém vê, e reconstruir agora pesaria no mapa.
   let built: Area | null | undefined;
+  let tone: boolean | undefined;
+  $effect(() => { if (ready && tone !== bright) { tone = bright; city?.setTheme(bright); } });
   $effect(() => { if (ready && !paused && area !== built) { built = area; city?.setArea(area); } });
   // Onde estou desenhado: desliza até a medida do GPS em vez de pular (ver glide).
   let shown: Pos = { x: 0, y: 0 };   // vira a posição real quando a cena nasce (onMount)
@@ -244,7 +247,7 @@
   .arc { fill: none; stroke-width: 10; stroke-linecap: round; }
   /* Rota: faixa cheia na cor do lugar, com um fio claro no meio (o jeito dos mapas convencionais). */
   .road { fill: none; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
-  .road-core { fill: none; stroke: #ffffffb0; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 16; }
+  .road-core { fill: none; stroke: rgb(var(--w) / 0.69); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 16; }
   /* Linha-guia: sai da seta e para antes do ícone, para nunca passar por cima dos dois. */
   line.route { stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 14; opacity: .85; }
   line.route.soft { opacity: .45; }
@@ -258,9 +261,9 @@
   .glass { border-radius: 50%;
     background:
       radial-gradient(40% 26% at var(--gx, 66%) var(--gy, 4%), #d9c29a24, transparent),
-      radial-gradient(circle at 50% 50%, transparent 58%, #ffffff0d 66%, #ffffff30 71%),
+      radial-gradient(circle at 50% 50%, transparent 58%, rgb(var(--w) / 0.05) 66%, rgb(var(--w) / 0.19) 71%),
       linear-gradient(transparent 46%, #00000048 80%, #00000060);
-    box-shadow: inset 0 0 0 1px #ffffff14, inset 0 1px 1px #ffffff50; }
+    box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.08), inset 0 1px 1px rgb(var(--w) / 0.31); }
 
   .spot { position: absolute; width: 44px; height: 44px; margin: -22px; display: grid; place-items: center; z-index: 1; }
   .spot i { display: block; width: 5.1cqw; height: 5.1cqw; transition: transform .18s; }
@@ -276,11 +279,11 @@
   .mapbtn path { fill: none; stroke-linecap: round; }
   .mapbtn .hit { stroke: transparent; stroke-width: 150; }
   /* Mesma peça dos botões redondos: fundo escuro e fio fino, curvada na borda da bússola. */
-  .mapbtn .rim { stroke: #ffffff1e; stroke-width: 66; transition: stroke-width .2s; }
+  .mapbtn .rim { stroke: rgb(var(--w) / 0.12); stroke-width: 66; transition: stroke-width .2s; }
   .mapbtn .glow { stroke-width: 84; opacity: .32; pointer-events: none; }
   .mapbtn .body { stroke: #161616; stroke-width: 62; transition: stroke-width .2s; }
   .mapbtn:active .body { stroke-width: 56; } .mapbtn:active .rim { stroke-width: 60; }
-  .mapbtn:focus-visible .rim { stroke: #ffffff60; }
+  .mapbtn:focus-visible .rim { stroke: rgb(var(--w) / 0.38); }
   .mapbtn text { fill: #cfcfcf; font: 600 31px 'Inter', -apple-system, system-ui, sans-serif; text-anchor: middle; letter-spacing: -.01em; pointer-events: none; }
   .below { position: absolute; left: 0; right: 0; top: 89.465%; display: flex; justify-content: center; }
 </style>

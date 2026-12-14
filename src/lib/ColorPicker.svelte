@@ -18,7 +18,7 @@
   .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; padding: 8px 4px 18px; }
   .colors button { aspect-ratio: 1; border-radius: 50%; background: var(--s); box-shadow: 0 0 0 3px transparent; transition: box-shadow .15s, transform .15s; }
   .colors button.on { box-shadow: 0 0 0 3px #1d1d1d, 0 0 0 5px var(--s); transform: scale(.9); }
-  .custom { border-radius: 20px; background: #ffffff0a; cursor: pointer; }
+  .custom { border-radius: 20px; background: rgb(var(--w) / 0.04); cursor: pointer; }
   .custom .dot { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(#ff5a5a, #ffd00d, #28e882, #4aa8ff, #b98cff, #ff5a5a); }
   .custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 </style>

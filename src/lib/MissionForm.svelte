@@ -114,9 +114,9 @@
   .form { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
   /* Título e notas sem caixa, como uma nota: o texto é o campo. */
   .form .title { font-size: 24px; font-weight: 700; letter-spacing: -.03em; padding: 4px 0; min-height: 0; background: none; border: 0; border-radius: 0; }
-  .form textarea { padding: 2px 0 6px; min-height: 0; background: none; border: 0; border-radius: 0; color: #c8c8c8; font-size: 16px; }
-  .form .title::placeholder { color: #4a4a4a; }
-  .form textarea::placeholder { color: #5a5a5a; }
+  .form textarea { padding: 2px 0 6px; min-height: 0; background: none; border: 0; border-radius: 0; color: var(--ink2); font-size: 16px; }
+  .form .title::placeholder { color: var(--faint); }
+  .form textarea::placeholder { color: var(--faint); }
   .form .glabel { margin-top: 10px; }
   .chip small { font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
   .chip.on small { opacity: .7; }

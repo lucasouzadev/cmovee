@@ -18,7 +18,7 @@ const defs = [
   { id: 'g', name: 'Academia', iconName: 'barbell', icon: 'M2 2h20v20H2z', color: '#ff3c82' }, { id: 'm', name: 'Mercado', iconName: 'basket', icon: 'M2 2h20v20H2z', color: '#ff9f2e' }];
 const pos = { w: { lat: me.latitude - 0.002, lon: me.longitude }, h: { lat: me.latitude + 0.0006, lon: me.longitude }, g: { lat: me.latitude + 0.002, lon: me.longitude + 0.001 }, m: { lat: me.latitude, lon: me.longitude + 0.004 } };
 async function ctxWith(seed = {}, opts = {}) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: me, permissions: ['geolocation'], ...opts });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: me, permissions: ['geolocation'], colorScheme: 'dark', ...opts });
   await ctx.addInitScript(([seed]) => { for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v)); }, [seed]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::|tiles|pmtiles|fetch/i.test(m.text())) errs.push(m.text()); });
   return { ctx, p, errs };
@@ -241,7 +241,7 @@ await t('UI 5g · pino de lugar concluído hoje ganha ✓ e apaga', async () => 
 await t('UI 5h · abas: a lente vai até a aba escolhida (clique e setas)', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(2500);
-  const lens = async () => p.locator('.lens').evaluate(e => e.getBoundingClientRect().x);
+  const lens = async () => p.locator('.lens').first().evaluate(e => e.getBoundingClientRect().x);
   const tab = n => p.getByRole('tab', { name: n });
   const x0 = await lens(); await tab('Ajustes').click(); await p.waitForTimeout(700); const x1 = await lens();
   ok(x1 - x0 > 60, 'lente não andou: ' + x0 + '→' + x1); ok(await tab('Ajustes').getAttribute('aria-selected') === 'true', 'aba não selecionada');
@@ -304,6 +304,21 @@ await t('UI 5k · avisos empilham (o novo na frente) e a pílula rola os número
 });
 
 // ---------- 6. vidro x aviso ----------
+await t('UI 6a · aparência: Claro troca o tema, persiste; Automático segue o sistema', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  const th = () => p.evaluate(() => document.documentElement.dataset.theme);
+  ok(await th() === 'dark', 'padrão deveria ser escuro: ' + await th());
+  await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.waitForTimeout(500);
+  await p.getByRole('tab', { name: 'Claro' }).click(); await p.waitForTimeout(600);
+  ok(await th() === 'light', 'não ficou claro'); const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  ok(!/\(1[0-9]?, |\(\d, /.test(bg), 'fundo ainda escuro: ' + bg);
+  await p.screenshot({ path: OUT + '/e6a-claro.png' });
+  await p.reload(); await p.waitForTimeout(2200); ok(await th() === 'light', 'não persistiu');
+  await p.emulateMedia({ colorScheme: 'light' }); await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.getByRole('tab', { name: 'Automático' }).click(); await p.waitForTimeout(500);
+  ok(await th() === 'light', 'auto com sistema claro'); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(500);
+  ok(await th() === 'dark', 'auto não seguiu o sistema'); await ctx.close(); return 'claro → persiste → auto segue';
+});
 await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a imagem do aviso', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(2500);

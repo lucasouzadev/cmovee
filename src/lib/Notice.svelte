@@ -55,8 +55,8 @@
   .txt { min-width: 0; }
   .top { display: flex; align-items: baseline; gap: 8px; }
   .top b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  time { flex: none; font-size: 12px; font-weight: 400; color: #8a8a8a; }
-  .body { margin-top: 1px; font-size: 14px; font-weight: 400; color: #c4c4c4; line-height: 1.3; }
+  time { flex: none; font-size: 12px; font-weight: 400; color: var(--dim); }
+  .body { margin-top: 1px; font-size: 14px; font-weight: 400; color: var(--ink2); line-height: 1.3; }
   em { font-style: normal; font-weight: 600; color: var(--home); margin-right: 6px; font-variant-numeric: tabular-nums; }
-  button { min-height: 34px; padding: 0 14px; border-radius: 17px; background: #ffffff1f; font-size: 14px; font-weight: 600; }
+  button { min-height: 34px; padding: 0 14px; border-radius: 17px; background: rgb(var(--w) / 0.12); font-size: 14px; font-weight: 600; }
 </style>

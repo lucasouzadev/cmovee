@@ -3,7 +3,7 @@
   import type { Area } from './osm';
   // O mapa 3D do cartão nasce uma vez e fica guardado (canvas + cena): reabrir o cartão não recompila
   // shaders nem reconstrói o bairro. Enquanto o cartão está fechado, ele não desenha nada.
-  type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined };
+  type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined; bright?: boolean };
   let kept: Kept | null = null;
 </script>
 
@@ -27,8 +27,9 @@
     from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
     /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
     pick?: ((at: Pos) => void) | null;
+    bright?: boolean;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null, bright = false }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -56,6 +57,8 @@
   const withMissions = (id: string) => missions.some(m => m.status !== 'done' && m.placeId === id);
   const due = (id: string) => Math.min(...missions.filter(m => m.status !== 'done' && m.placeId === id).map(m => m.due));
 
+  // Tema: a paleta do mapa acompanha o app (antes do bairro, que é montado já com a cor certa).
+  $effect(() => { if (ready && kept && kept.bright !== bright) { kept.bright = bright; city?.setTheme(bright); } });
   // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
@@ -517,7 +520,7 @@
 
   .over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .road { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
-  .road-core { fill: none; stroke: #ffffffb0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .5 8; }
+  .road-core { fill: none; stroke: rgb(var(--w) / 0.69); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .5 8; }
   line.route { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: .9; }
   line.route.soft { opacity: .5; }
   line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }
@@ -555,23 +558,23 @@
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
   .north { position: relative; pointer-events: auto; padding: 0; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-    background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; }
+    background: #0a0a0acc; box-shadow: 0 0 0 1px rgb(var(--w) / 0.12); }
   .needle { position: absolute; inset: 0; will-change: transform; }
-  .north b { font-size: 11px; font-weight: 600; color: #e8e8e8; letter-spacing: .02em; }
+  .north b { font-size: 11px; font-weight: 600; color: var(--ink2); letter-spacing: .02em; }
   .north i { position: absolute; top: -3px; left: 50%; margin-left: -4px; border: 4px solid transparent; border-bottom: 7px solid #ff5a4f; border-top: 0; }
-  .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: #6a6a6a;
+  .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: var(--faint);
     pointer-events: none; animation: fade .3s; }
 
   .spot { position: absolute; width: 36px; height: 47px; margin: -47px 0 0 -18px; pointer-events: none; z-index: 2; overflow: visible; filter: drop-shadow(0 3px 5px #0009); animation: drop .25s cubic-bezier(.2,1.4,.4,1); }
   @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
   .marking { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: 20px; display: grid; gap: 10px; text-align: center; }
-  .marking p { margin: 0; font-size: 13px; color: #bdbdbd; text-shadow: 0 1px 6px #000; }
-  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
+  .marking p { margin: 0; font-size: 13px; color: var(--ink2); text-shadow: 0 1px 6px #000; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: var(--dim); pointer-events: none; text-shadow: 0 1px 6px #000; }
   .far { position: absolute; z-index: 3; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
   .far::-webkit-scrollbar { display: none; }
   .far button { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
     background: #0d0d0dd9; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); text-align: left; }
-  .far button.quiet { box-shadow: inset 0 0 0 1px #ffffff1f; }
+  .far button.quiet { box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.12); }
   .far i { width: 22px; height: 22px; color: var(--c); }
   .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .far small { display: block; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -582,7 +585,7 @@
   .head i { width: 40px; height: 40px; padding: 6px; color: var(--c); }
   .head b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
   .head small { font-size: 13px; color: var(--dim); }
-  .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: #d0d0d0; }
+  .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--ink2); }
   .x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); }
   .mt { flex: 1; min-width: 0; }
@@ -590,7 +593,7 @@
   .mt small { display: block; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt [data-p='3'] { color: #ff7a7a; } .mt [data-p='2'] { color: #e8c24a; }
   .m .chip { min-height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
-  .lock { width: 20px; height: 20px; color: #6a6a6a; }
+  .lock { width: 20px; height: 20px; color: var(--faint); }
   .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
   .chip.quit.arm { background: #ff6b5a26; color: #ff8a7a; }

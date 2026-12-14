@@ -58,6 +58,6 @@
   .val[aria-expanded='true'] { color: var(--home); }
   .reel { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; margin-bottom: 10px; }
   /* Faixa da escolha: uma lente clara atrás do centro das rodas. */
-  .band { position: absolute; left: 0; right: 0; top: 50%; height: 38px; margin-top: -19px; border-radius: 12px; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff10; pointer-events: none; }
+  .band { position: absolute; left: 0; right: 0; top: 50%; height: 38px; margin-top: -19px; border-radius: 12px; background: rgb(var(--w) / 0.07); box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.06); pointer-events: none; }
   .colon { font-size: 19px; font-weight: 600; color: var(--ink); margin-top: -2px; }
 </style>

@@ -76,7 +76,7 @@
   .stop i.off { opacity: .45; }
   .n { font-size: 15px; font-weight: 700; color: var(--c); }
   .mv { position: absolute; right: 52px; top: 50%; margin-top: -15px; display: flex; }
-  .mv button { width: 30px; height: 30px; display: grid; place-items: center; color: #8a8a8a; }
+  .mv button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--dim); }
   .mv button:disabled { opacity: .25; }
   .mv svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c); }
@@ -86,6 +86,6 @@
   .quick .chip :global(svg) { width: 16px; height: 16px; }
   .quick .chip:disabled { opacity: .35; }
   .quick .note { margin: 0; }
-  .plus { color: #8a8a8a; }
+  .plus { color: var(--dim); }
   .plus :global(svg) { width: 18px; height: 18px; }
 </style>

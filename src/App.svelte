@@ -29,6 +29,7 @@
   import Sheet from './lib/Sheet.svelte';
   import Tasks from './lib/Tasks.svelte';
   import Trail from './lib/Trail.svelte';
+  import { applyTheme, loadPref, savePref, type Pref } from './lib/theme';
   import Morph from './lib/ui/Morph.svelte';
   import SlideConfirm from './lib/ui/SlideConfirm.svelte';
   import { toFix } from './lib/islands';
@@ -49,6 +50,9 @@
   let defs = $state<PlaceDef[]>(purgeToday(loadDefs() ?? [], loadMissions() ?? [], Date.now()));
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
   let tasksOpen = $state(false);
+  let themePref = $state<Pref>(loadPref());
+  let light = $state(false);   // tema resolvido (claro?): o mapa 3D e a bússola trocam de paleta
+  $effect(() => { const p = themePref; savePref(p); return applyTheme(p, v => (light = v)); });
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
   let mail = $state(loadMail());
@@ -472,7 +476,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
+  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} theme={themePref} ontheme={p => (themePref = p)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
   {#if tasksOpen}
     <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
       onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} ontrail={openTrail} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
@@ -491,7 +495,7 @@
     <i class={dot}></i>
   </button>
 
-  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} path={path?.pts ?? null} route={goal ?? null} pop={pop_} {pulse} {sun} paused={mapOpen}
+  <Compass {spots} {area} {areaPos} {now} {target} bind:heading live={sensor === 'on'} {hint} {me} path={path?.pts ?? null} route={goal ?? null} pop={pop_} {pulse} {sun} paused={mapOpen} bright={light}
     onturn={d => (target = norm(d))} ondrag={manual} ontap={useSensor} onpick={s => pick(s.place.id)} onexpand={expand} />
 
   {#if gps === 'ask' || gps === 'denied'}
@@ -683,7 +687,7 @@
 {#if loadDebug}{#await loadDebug then m}<m.default {target} {bias} />{/await}{/if}
 
 {#if mapOpen}
-  <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
+  <MapCard bright={light} {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
@@ -716,8 +720,8 @@
   .me-btn .track { stroke: transparent; }
   .me-btn .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
   .me-btn img, .me-btn span { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
-  .me-btn span { display: grid; place-items: center; background: #262626; font-size: 15px; font-weight: 600; color: #e8e8e8; }
-  .me-btn .anon { padding: 10px; color: #8a8a8a; background: none; }
+  .me-btn span { display: grid; place-items: center; background: #262626; font-size: 15px; font-weight: 600; color: var(--ink2); }
+  .me-btn .anon { padding: 10px; color: var(--dim); background: none; }
   .me-btn .anon :global(svg) { width: 100%; height: 100%; }
   .me-btn b { position: absolute; right: -4px; bottom: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--home); color: #111; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 3px var(--bg); }
   i.ok { background: var(--bar); }
@@ -728,7 +732,7 @@
 
   /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */
   .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; width: max-content; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
-    background: #161616; color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
+    background: var(--surf); color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
   .pill:active { transform: scale(.96); }
   .pill > span { overflow: hidden; min-width: 0; }
   .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c); }
@@ -754,7 +758,7 @@
   .row em[data-p='3'] { color: #ff7a6b; } .row em[data-p='2'] { color: #d9b54a; }
   .more { padding: 0 10px 10px 50px; display: flex; flex-direction: column; gap: 4px; animation: open .28s cubic-bezier(.2,.8,.2,1); }
   @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
-  .notes { font-size: 15px; font-weight: 400; color: #bdbdbd; margin-bottom: 4px; }
+  .notes { font-size: 15px; font-weight: 400; color: var(--ink2); margin-bottom: 4px; }
   .cond { font-size: 14px; font-weight: 400; color: var(--dim); }
   .cond.ok { color: #c9c9c9; }
   .acts { margin: 10px 0 0 -40px; }

@@ -43,7 +43,7 @@
   p { font-size: 16px; line-height: 1.45; font-weight: 400; color: var(--dim); }
   .go { width: 100%; }
   .dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0 18px; }
-  .dots span { width: 6px; height: 6px; border-radius: 3px; background: #ffffff2a; transition: width .25s, background .25s; }
+  .dots span { width: 6px; height: 6px; border-radius: 3px; background: rgb(var(--w) / 0.16); transition: width .25s, background .25s; }
   .dots span.on { width: 18px; background: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .shade, .card, .step { animation: none; } }
 </style>

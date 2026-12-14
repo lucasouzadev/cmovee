@@ -47,8 +47,8 @@
   .menu { position: absolute; z-index: 5; top: calc(100% + 8px); left: 50%; translate: -50% 0; transform-origin: 50% -40px; min-width: 210px; padding: 6px;
     border-radius: 22px; background: #262626e8; -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 40px #000a; display: grid; }
   button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: 16px; font-size: 16px; font-weight: 500; text-align: left; color: var(--ink); white-space: nowrap; }
-  button:hover, button:focus-visible { background: #ffffff14; outline: 0; }
+  button:hover, button:focus-visible { background: rgb(var(--w) / 0.08); outline: 0; }
   button.danger { color: #ff7a6b; }
-  i { width: 20px; height: 20px; color: #bdbdbd; display: grid; }
+  i { width: 20px; height: 20px; color: var(--ink2); display: grid; }
   @media (prefers-reduced-motion: reduce) { .menu { transition: none; } }
 </style>
