@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
   import type { Area } from './osm';
   // O mapa 3D do cartão nasce uma vez e fica guardado (canvas + cena): reabrir o cartão não recompila
@@ -375,11 +376,11 @@
 </script>
 
 <div class="dim" bind:this={dim} aria-hidden="true"></div>
-<div class="card" class:closing bind:this={card} role="dialog" aria-modal="true" aria-label="Mapa">
+<div class="card" class:closing bind:this={card} role="dialog" aria-modal="true" aria-label={msg.map_word()}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage" bind:this={stage} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
     <div class="gl" bind:this={host}></div>
-    {#if !area}<p class="wait">{ready ? 'Esperando o mapa do bairro…' : ''}</p>{/if}
+    {#if !area}<p class="wait">{ready ? msg.map_wait() : ''}</p>{/if}
 
     <!-- Mesmas peças da bússola: rastro pontilhado, linha tracejada até o destino, ícones soltos e a seta branca. -->
     <svg class="over" aria-hidden="true">
@@ -402,7 +403,7 @@
       {#if p && at}
         {#if here?.id !== p.id}
         <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
-          onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? ', concluído' : ''}">
+          onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
           <!-- Mesmo volume da seta: corpo na cor do lugar, luz de cima, sombra no chão. -->
           <svg class="drop" viewBox="0 0 40 52" aria-hidden="true">
             <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
@@ -426,7 +427,7 @@
     {#if here && mine.front}
       <div class="here" style="left:{mine.x}px;top:{mine.y}px;--c:{here.color}" role="status">
         <span class="ring"></span><span class="ring late"></span>
-        <button class="tag" onclick={() => tapPin(here, false)} aria-label="{here.name}, você está aqui"><b>Você está aqui</b><small>{here.name}</small></button>
+        <button class="tag" onclick={() => tapPin(here, false)} aria-label={msg.here_aria({ name: here.name })}><b>{msg.here_tag()}</b><small>{here.name}</small></button>
       </div>
     {/if}
     {#if mine.front}
@@ -442,13 +443,13 @@
 
   <div class="top">
     <!-- Vidro sem `live`: relê o mapa no máximo a cada 120 ms em vez de todo quadro (ler o WebGL trava a GPU). -->
-    <button class="g round" use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={close} aria-label="Fechar mapa">
+    <button class="g round" use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={close} aria-label={msg.map_close()}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
     <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
     <!-- Só a agulha gira; a letra fica sempre em pé para ler. -->
-    <button class="north" onclick={() => { spin = 0; city?.tilt(51.5); }} aria-label="Norte: toque para voltar ao rumo do aparelho"><span class="needle" style="transform:rotate({-turned}deg)"><i></i></span><b>N</b></button>
-    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label="Voltar para onde estou">
+    <button class="north" onclick={() => { spin = 0; city?.tilt(51.5); }} aria-label={msg.north_aria()}><span class="needle" style="transform:rotate({-turned}deg)"><i></i></span><b>N</b></button>
+    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label={msg.recenter()}>
       <Icon name="crosshair" />
     </button>
   </div>
@@ -458,7 +459,7 @@
       <div class="head">
         <i><Icon d={sel.icon} /></i>
         <div><b>{sel.name}</b><small>{meters(sel.distance)} daqui</small></div>
-        <button class="x" onclick={() => (picked = null)} aria-label="Fechar">
+        <button class="x" onclick={() => (picked = null)} aria-label={msg.close()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>
@@ -467,38 +468,38 @@
         <div class="m">
           <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
           {#if off}
-            <span class="lock" title="Ainda não liberada"><Icon name="lock-simple" /></span>
+            <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
           {:else}
-            <button class="chip" onclick={() => onstart(m)}>{m.status === 'active' ? 'Seguindo' : 'Seguir'}</button>
-            <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>Concluir +{xpFor(m, now)}</button>
+            <button class="chip" onclick={() => onstart(m)}>{m.status === 'active' ? msg.following_chip() : msg.follow()}</button>
+            <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
             {#if m.status === 'active' && onquit}
               {@const q = quitXp(m, sel.distance, now)}
-              <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? 'Cancelar' : 'Desistir'}</button>
-              {#if quitting === m.id}<div class="slidewrap"><SlideConfirm label={q ? `Deslize para desistir · +${q} XP` : 'Deslize para desistir · sem XP'} onconfirm={() => { quitting = null; onquit(m); }} /></div>{/if}
+              <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? msg.cancel() : msg.quit()}</button>
+              {#if quitting === m.id}<div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>{/if}
             {/if}
           {/if}
         </div>
       {:else}
-        <p class="none">Nenhuma missão aqui ainda.</p>
+        <p class="none">{msg.map_none()}</p>
       {/each}
       <!-- Criar direto do mapa: a folha de missão abre por cima do cartão, já com este lugar escolhido. -->
-      <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>Nova missão aqui</button>
+      <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>{msg.new_here()}</button>
     </div>
   {:else if pick}
     <div class="marking">
-      <p>{spot ? 'Toque de novo para ajustar' : 'Toque no mapa para marcar a parada'}</p>
-      <button class="btn primary full" style="--c:var(--home)" disabled={!spot} onclick={() => { if (spot) { pick?.(spot); close(); } }}>Usar este ponto</button>
+      <p>{spot ? msg.pick_tap_again() : msg.pick_tap()}</p>
+      <button class="btn primary full" style="--c:var(--home)" disabled={!spot} onclick={() => { if (spot) { pick?.(spot); close(); } }}>{msg.use_spot()}</button>
     </div>
   {:else if far.length}
-    <nav class="far" aria-label="Destinos longe">
+    <nav class="far" aria-label={msg.far_aria()}>
       {#each far as p (p.id)}
         <button style="--c:{p.color}" class:quiet={!withMissions(p.id)} onclick={() => goTo(p)}>
-          <i><Icon d={p.icon} /></i><span><b>{p.name}</b><small>{waiting === p.id ? 'Carregando…' : meters(p.distance)}</small></span>
+          <i><Icon d={p.icon} /></i><span><b>{p.name}</b><small>{waiting === p.id ? msg.loading() : meters(p.distance)}</small></span>
         </button>
       {/each}
     </nav>
   {:else}
-    <p class="hint">{places.length ? 'Toque num pino para ver as missões' : 'Salve lugares para vê-los no mapa'}</p>
+    <p class="hint">{places.length ? msg.pins_hint() : msg.pins_empty()}</p>
   {/if}
 </div>
 <!-- Crédito fora do cartão, centrado e na mesma linha visual da dica: não cobre o mapa. -->

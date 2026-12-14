@@ -1,3 +1,5 @@
+import { m as msg } from '../paraglide/messages.js';
+import { BASE_XP } from './xp.js';
 
 // Posição em metros (x leste, y norte) a partir de um ponto de origem. Hoje a minha posição é
 // simulada; no GPS (fase 3) o mesmo modelo recebe latitude/longitude convertidas para metros.
@@ -27,7 +29,7 @@ export type Mission = {
 };
 export type Priority = 1 | 2 | 3;
 export const PRIORITIES: { p: Priority; label: string; xp: number }[] = [
-  { p: 1, label: 'Baixa', xp: 10 }, { p: 2, label: 'Média', xp: 25 }, { p: 3, label: 'Alta', xp: 50 },
+  { p: 1, get label() { return msg.prio_low(); }, xp: BASE_XP[1] }, { p: 2, get label() { return msg.prio_mid(); }, xp: BASE_XP[2] }, { p: 3, get label() { return msg.prio_high(); }, xp: BASE_XP[3] },
 ];
 /** XP de uma missão concluída: base pela prioridade, +20% se foi dentro do prazo. */
 export function xpFor(m: Pick<Mission, 'priority' | 'due'>, doneAt: number) {
@@ -46,7 +48,7 @@ export type World = { missions: Mission[]; places: Located[]; now: Date };
 export const ARRIVED = 80;
 /** Abaixo disto o rumo até o lugar é só ruído do GPS: o ícone sai do aro e fica junto da seta. */
 export const HERE = 25;
-const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const wd = (d: number) => [msg.wd0, msg.wd1, msg.wd2, msg.wd3, msg.wd4, msg.wd5, msg.wd6][d]();
 
 export function met(c: Condition, w: World): boolean {
   switch (c.kind) {
@@ -62,10 +64,10 @@ export function met(c: Condition, w: World): boolean {
 
 export function describe(c: Condition, w: World): string {
   switch (c.kind) {
-    case 'hours': return `Entre ${c.from}h e ${c.to}h`;
-    case 'weekdays': return c.days.map(d => WEEK[d]).join(', ');
-    case 'at': return `Estar em: ${w.places.find(p => p.id === c.placeId)?.name ?? '?'}`;
-    case 'after': return `Depois de “${w.missions.find(m => m.id === c.missionId)?.title ?? '?'}”`;
+    case 'hours': return msg.cond_hours({ from: c.from, to: c.to });
+    case 'weekdays': return c.days.map(wd).join(', ');
+    case 'at': return msg.cond_at({ name: w.places.find(p => p.id === c.placeId)?.name ?? '?' });
+    case 'after': return msg.cond_after({ title: w.missions.find(m => m.id === c.missionId)?.title ?? '?' });
   }
 }
 
@@ -84,12 +86,12 @@ export const missing = (m: Mission, w: World) => { const c = m.conditions.find(c
 export function rulesSummary(cs: Condition[], w: World) {
   const p: string[] = [];
   for (const c of cs) {
-    if (c.kind === 'weekdays') p.push(c.days.map(d => WEEK[d]).join(', '));
+    if (c.kind === 'weekdays') p.push(c.days.map(wd).join(', '));
     else if (c.kind === 'hours') p.push(`${c.from}h–${c.to}h`);
-    else if (c.kind === 'after') p.push(`depois de “${w.missions.find(m => m.id === c.missionId)?.title ?? '?'}”`);
-    else p.push(`em ${w.places.find(pl => pl.id === c.placeId)?.name ?? 'o lugar'}`);
+    else if (c.kind === 'after') p.push(msg.rules_after({ title: w.missions.find(m => m.id === c.missionId)?.title ?? '?' }));
+    else p.push(msg.rules_at({ name: w.places.find(pl => pl.id === c.placeId)?.name ?? msg.rules_place() }));
   }
-  return p.length ? 'Libera ' + p.join(' · ') : '';
+  return p.length ? msg.rules_lead({ rules: p.join(' · ') }) : '';
 }
 
 // Trilha do dia: a fila ordenada das missões que você quer fazer hoje. Só o primeiro passo livre fica ativo;
@@ -120,8 +122,8 @@ export function arcSpan(due: number, now: number) {
 
 export function timeLeft(due: number, now: number) {
   const min = Math.ceil(Math.abs(due - now) / 6e4);
-  const t = min < 60 ? `${min} min`
-    : min < 1440 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
-    : `${Math.floor(min / 1440)} d`;
-  return due < now ? `Atrasada ${t}` : t;
+  const t = min < 60 ? msg.t_min({ n: min })
+    : min < 1440 ? (min % 60 ? msg.t_hm({ h: Math.floor(min / 60), m: min % 60 }) : msg.t_h({ h: Math.floor(min / 60) }))
+    : msg.t_d({ n: Math.floor(min / 1440) });
+  return due < now ? msg.t_late({ t }) : t;
 }

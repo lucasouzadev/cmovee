@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { getLocale } from '../../paraglide/runtime.js';
+  import { m as msg } from '../../paraglide/messages.js';
   import Wheel from './Wheel.svelte';
 
   // Prazo em rolo (GlassDateReel da biblioteca, em Svelte): a linha mostra "Hoje, 18:00"; tocar abre três rodas
   // (dia, hora, minuto) logo abaixo, com uma faixa de vidro marcando a escolha. O valor é o mesmo do
   // <input type="datetime-local"> (AAAA-MM-DDTHH:mm), então o resto do formulário não muda.
-  let { value = $bindable(), label = 'Prazo' }: { value: string; label?: string } = $props();
+  let { value = $bindable(), label = msg.deadline() }: { value: string; label?: string } = $props();
   let open = $state(false);
 
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -14,8 +16,8 @@
   const t = $derived(parse(value));
   const day = $derived(midnight(t)), hour = $derived(new Date(t).getHours()), minute = $derived(new Date(t).getMinutes());
 
-  const wd = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
-  const dayName = (d: number) => { const n = Math.round((d - midnight(Date.now())) / DAY); return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n === -1 ? 'Ontem' : wd.format(d).replace(/\./g, ''); };
+  const wd = new Intl.DateTimeFormat(getLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const dayName = (d: number) => { const n = Math.round((d - midnight(Date.now())) / DAY); return n === 0 ? msg.today() : n === 1 ? msg.tomorrow() : n === -1 ? msg.yesterday() : wd.format(d).replace(/\./g, ''); };
   // 60 dias a partir de hoje (ou do prazo, se ele já ficou para trás ao editar).
   const days = $derived.by(() => { const s = Math.min(midnight(Date.now()), day); return Array.from({ length: 61 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + i); return { value: d.getTime(), label: dayName(d.getTime()) }; }); });
   const hours = Array.from({ length: 24 }, (_, h) => ({ value: h, label: pad(h) }));
@@ -43,10 +45,10 @@
   {#if open}
     <div class="reel" transition:grow role="group" aria-label={label}>
       <span class="band" aria-hidden="true"></span>
-      <Wheel bind:value={dSel} options={days} label="Dia" width="46%" />
-      <Wheel bind:value={hSel} options={hours} label="Hora" width="22%" />
+      <Wheel bind:value={dSel} options={days} label={msg.wh_day()} width="46%" />
+      <Wheel bind:value={hSel} options={hours} label={msg.wh_hour()} width="22%" />
       <span class="colon" aria-hidden="true">:</span>
-      <Wheel bind:value={mSel} options={mins} label="Minuto" width="22%" />
+      <Wheel bind:value={mSel} options={mins} label={msg.wh_minute()} width="22%" />
     </div>
   {/if}
 </div>

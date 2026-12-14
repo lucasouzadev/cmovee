@@ -4,7 +4,7 @@
 // O Resend agenda o envio por conta própria (scheduled_at, até 30 dias à frente), então não precisamos de
 // servidor ligado nem de banco: o app só pede o agendamento e guarda os ids para poder cancelar.
 import type { Mission } from './missions.js';
-import { missedXp } from './game.js';
+import { missedXp } from './xp.js';
 
 export const LEAD = 3600e3;
 /** O Resend só agenda até 30 dias; ficamos 1 dia abaixo. O resto entra quando o app abrir de novo. */

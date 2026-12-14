@@ -26,6 +26,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1",
+    "@inlang/paraglide-js": "^3.5.1",
+    "@inlang/plugin-message-format": "^4.6.4",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",

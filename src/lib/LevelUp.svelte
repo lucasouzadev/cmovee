@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { onMount } from 'svelte';
   import { titleOf } from './game';
 
@@ -28,8 +29,8 @@
   function fadeBg(_: Element) { return { duration: 350, css: (t: number) => `opacity:${t}` }; }
 </script>
 
-<button class="veil" onclick={onclose} transition:fadeBg aria-label="Fechar"></button>
-<div class="card" role="alertdialog" aria-label="Novo nível: {level}" transition:pop>
+<button class="veil" onclick={onclose} transition:fadeBg aria-label={msg.close()}></button>
+<div class="card" role="alertdialog" aria-label={msg.lv_aria({ level })} transition:pop>
   <div class="ring">
     <svg viewBox="0 0 160 160" aria-hidden="true">
       <circle cx="80" cy="80" r="70" class="track" />
@@ -40,9 +41,9 @@
       <i class="spark" style="--x:{s.x}px;--y:{s.y}px;--d:{s.d}ms;--s:{s.s}px"></i>
     {/each}
   </div>
-  <h2 class="headline"><span>Nível {level}</span>{titleOf(level)}</h2>
-  <p class="sub">Novo nível. Continue completando missões para subir.</p>
-  <button class="btn primary" style="--c:var(--home)" onclick={onclose}>Continuar</button>
+  <h2 class="headline"><span>{msg.lv_headline({ level })}</span>{titleOf(level)}</h2>
+  <p class="sub">{msg.lv_sub()}</p>
+  <button class="btn primary" style="--c:var(--home)" onclick={onclose}>{msg.go_on()}</button>
 </div>
 
 <style>

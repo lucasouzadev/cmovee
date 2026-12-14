@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { onMount, type Snippet } from 'svelte';
 
   // Uma folha só para o app inteiro, no jeito das folhas do Spotify: uma superfície translúcida, sem borda brilhante e sem caixas dentro.
@@ -69,7 +70,7 @@
     <div class="bar">
       <span class="lead">
         {#if back}
-          <button class="icon" onclick={back} aria-label="Voltar">
+          <button class="icon" onclick={back} aria-label={msg.back()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </button>
         {/if}
@@ -77,7 +78,7 @@
       <h2>{title}{#if sub}<small>{sub}</small>{/if}</h2>
       <span class="trail">
         {#if action}{@render action()}{/if}
-        <button class="icon close" onclick={onclose} aria-label="Fechar">
+        <button class="icon close" onclick={onclose} aria-label={msg.close()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </span>

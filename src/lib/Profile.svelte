@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getLocale, setLocale, locales } from '../paraglide/runtime.js';
+  import { m as msg } from '../paraglide/messages.js';
   import GlassTabs from './ui/GlassTabs.svelte';
   import GlassMenu from './ui/GlassMenu.svelte';
   import type { Pref } from './theme';
@@ -23,6 +25,9 @@
 
   let more = $state(false);
   let menuOpen = $state(false), file: HTMLInputElement;
+  const LANGS = locales.map(l => ({ id: l, label: ({ 'pt-BR': 'Português', en: 'English', es: 'Español' } as Record<string, string>)[l] }));
+  let lang = $state<string>(getLocale());
+  $effect(() => { if (lang !== getLocale()) setLocale(lang as (typeof locales)[number]); });   // recarrega a página já no idioma novo
   // svelte-ignore state_referenced_locally
   let look = $state<string>(theme);
   $effect(() => { if (look !== theme) ontheme(look as Pref); });
@@ -60,8 +65,8 @@
   const days = $derived(journal(missions, places, now, more ? 500 : 12));
   // Iniciais só de letras ("67" não vira "6"); sem letra, ícone.
   const initials = $derived(name.match(/\p{L}+/gu)?.slice(0, 2).map(w => w[0].toUpperCase()).join('') ?? '');
-  const DOW = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-  const dow = (i: number) => DOW[new Date(now - (6 - i) * 864e5).getDay()];
+  const dowFmt = new Intl.DateTimeFormat(getLocale(), { weekday: 'narrow' });
+  const dow = (i: number) => dowFmt.format(new Date(now - (6 - i) * 864e5));
 
   function pick(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -79,7 +84,7 @@
 </script>
 
 <div class="profile">
-  <button class="back round" use:glass={{ tint: 0.2 }} onclick={oncompass} aria-label="Voltar para a bússola">
+  <button class="back round" use:glass={{ tint: 0.2 }} onclick={oncompass} aria-label={msg.back_compass()}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
 
@@ -91,13 +96,13 @@
   <main>
     <header>
       <!-- O avatar abre um menu que cresce dele: trocar ou tirar a foto, rever a introdução. -->
-      <GlassMenu label="Foto e perfil" bind:open={menuOpen} items={[
-        { label: avatar ? 'Trocar foto' : 'Escolher foto', icon: camIcon, run: () => file.click() },
-        ...(avatar ? [{ label: 'Tirar foto', icon: trashIcon, danger: true, run: () => onavatar('') }] : []),
-        { label: 'Rever a introdução', icon: compassIcon, run: onintro },
+      <GlassMenu label={msg.menu_label()} bind:open={menuOpen} items={[
+        { label: avatar ? msg.change_photo() : msg.choose_photo(), icon: camIcon, run: () => file.click() },
+        ...(avatar ? [{ label: msg.remove_photo(), icon: trashIcon, danger: true, run: () => onavatar('') }] : []),
+        { label: msg.review_intro(), icon: compassIcon, run: onintro },
       ]}>
         {#snippet trigger({ toggle, open })}
-          <button class="avatar" aria-label="Foto e perfil" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
+          <button class="avatar" aria-label={msg.menu_label()} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
             <span class="face">
               {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={1} gain={1.05} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
             </span>
@@ -105,61 +110,61 @@
           </button>
         {/snippet}
       </GlassMenu>
-      <input class="file" type="file" accept="image/*" bind:this={file} onchange={pick} aria-label="Foto do perfil" tabindex="-1" />
+      <input class="file" type="file" accept="image/*" bind:this={file} onchange={pick} aria-label={msg.photo_aria()} tabindex="-1" />
       {#snippet camIcon()}<Icon name="camera" />{/snippet}
       {#snippet trashIcon()}<Icon name="trash" />{/snippet}
       {#snippet compassIcon()}<Icon name="compass" />{/snippet}
-      <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder="Seu nome" maxlength="40" aria-label="Seu nome" />
-      <div class="tags"><span>{title}</span><span>{st.current > 0 ? `${st.current} ${st.current === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Começando'}</span></div>
+      <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder={msg.name_ph()} maxlength="40" aria-label={msg.name_ph()} />
+      <div class="tags"><span>{title}</span><span>{st.current > 0 ? msg.streak_days({ count: st.current }) : msg.starting()}</span></div>
     </header>
 
-    <section class="nums" aria-label="Números">
-      <div><b>{count}</b><small>missões</small></div>
-      <div><b>{xp}</b><small>XP total</small></div>
-      <div><b>{st.best}</b><small>recorde (dias)</small></div>
+    <section class="nums" aria-label={msg.numbers()}>
+      <div><b>{count}</b><small>{msg.n_missions()}</small></div>
+      <div><b>{xp}</b><small>{msg.xp_total()}</small></div>
+      <div><b>{st.best}</b><small>{msg.best_days()}</small></div>
     </section>
 
     <!-- Nível: barra tramada e a porta para as tarefas. -->
-    <span class="glabel">Nível {lv.level} · {title}<span>{lv.into} / {lv.need} XP</span></span>
-    <div class="bar" role="progressbar" aria-valuenow={lv.into} aria-valuemax={lv.need} aria-label="Progresso do nível"><i style="width:{lv.progress * 100}%"></i></div>
+    <span class="glabel">{msg.level_line({ level: lv.level, title })}<span>{lv.into} / {lv.need} XP</span></span>
+    <div class="bar" role="progressbar" aria-valuenow={lv.into} aria-valuemax={lv.need} aria-label={msg.level_aria()}><i style="width:{lv.progress * 100}%"></i></div>
     <!-- Prazo vencido tira metade da base da missão, uma vez; nunca abaixo do começo do nível. -->
-    {#if book.lost}<p class="lost">−{book.lost} XP por prazos vencidos</p>{/if}
+    {#if book.lost}<p class="lost">{msg.lost_xp({ xp: book.lost })}</p>{/if}
     <div class="group tasks">
       <button class="row" onclick={ontasks}>
         <i><Icon name="check" /></i>
-        <span><b>{todo.length ? `${todo.length} ${todo.length === 1 ? 'tarefa' : 'tarefas'}` : 'Sem tarefas'}</b><small>{todo.length ? 'Ver e seguir' : 'Crie uma missão'}</small></span>
+        <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? msg.see_follow() : msg.create_one()}</small></span>
         <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="color:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
       </button>
     </div>
 
-    <span class="glabel">Conquistas<span>{got} de {list.length}</span></span>
+    <span class="glabel">{msg.achievements()}<span>{msg.x_of_y({ a: got, b: list.length })}</span></span>
     <div class="shelf" role="list">
       {#each list as b, i (b.id)}
         <div class="badge" class:got={b.got} role="listitem" title={b.hint} style="z-index:{list.length - i}">
           <Sticker id={b.id} size={82} locked={!b.got} tilt={TILT[i % TILT.length]} />
           <b>{b.name}</b>
-          <small>{b.got ? 'Conquistada' : b.hint}</small>
+          <small>{b.got ? msg.earned() : b.hint}</small>
         </div>
       {/each}
     </div>
 
-    <div class="tabwrap"><GlassTabs label="Seções do perfil" bind:value={tab} items={[{ id: 'diario', label: 'Diário' }, { id: 'semana', label: 'Semana' }, { id: 'ajustes', label: 'Ajustes' }]} /></div>
+    <div class="tabwrap"><GlassTabs label={msg.sections()} bind:value={tab} items={[{ id: 'diario', label: msg.tab_daily() }, { id: 'semana', label: msg.tab_week() }, { id: 'ajustes', label: msg.tab_settings() }]} /></div>
 
     {#if tab === 'diario'}
       {#each days as d, i (d.label)}
         <span class="glabel">{d.label}{#if i === 0 && st.best > 1}<span>recorde de {st.best} dias</span>{/if}</span>
         <div class="log">
           {#each d.items as it (it.id)}
-            <div class="row"><time>{it.time}</time><span><b>{it.title}</b>{#if it.place || it.quit}<small>{it.quit ? 'Desistiu' : ''}{it.place && it.quit ? ' · ' : ''}{it.place}</small>{/if}</span><span class="end"></span></div>
+            <div class="row"><time>{it.time}</time><span><b>{it.title}</b>{#if it.place || it.quit}<small>{it.quit ? msg.gave_up() : ''}{it.place && it.quit ? ' · ' : ''}{it.place}</small>{/if}</span><span class="end"></span></div>
           {/each}
         </div>
       {:else}
-        <p class="empty">Cada missão concluída entra aqui, com a hora e o lugar.</p>
+        <p class="empty">{msg.journal_empty()}</p>
       {/each}
-      {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>Ver tudo ({count})</button>{/if}
+      {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>{msg.see_all({ count })}</button>{/if}
     {:else if tab === 'semana'}
-      <span class="glabel">Esta semana<span>{wkTotal} XP</span></span>
-      <section class="week" aria-label="XP da semana">
+      <span class="glabel">{msg.this_week()}<span>{wkTotal} XP</span></span>
+      <section class="week" aria-label={msg.week_aria()}>
         {#each wk as v, i}
           <div class="col" class:today={i === 6}>
             <i style="height:{v ? Math.max(10, (v / peak) * 100) : 3}%"></i>
@@ -169,26 +174,28 @@
       </section>
     {:else}
       <!-- Opcional: com e-mail, o Cmovee avisa 1 h antes do prazo e quando ele vence. Fica só neste aparelho e no envio. -->
-      <span class="glabel">Lembretes por e-mail{#if email}<span>{confirmed ? 'ativos' : validEmail(email) ? 'falta confirmar' : 'e-mail inválido'}</span>{/if}</span>
+      <span class="glabel">{msg.email_h()}{#if email}<span>{confirmed ? msg.email_active() : validEmail(email) ? msg.email_confirm_needed() : msg.email_invalid()}</span>{/if}</span>
       <!-- Fechado quando há um e-mail válido: um esbarrão não muda o endereço. "Alterar" abre a edição de propósito. -->
       {#if email && validEmail(email) && !editing}
-        <div class="field mail shut"><span>{email}</span><button class="alter" onclick={() => editing = true} aria-label="Alterar e-mail">Alterar</button></div>
+        <div class="field mail shut"><span>{email}</span><button class="alter" onclick={() => editing = true} aria-label={msg.change_email_aria()}>{msg.change()}</button></div>
       {:else}
         <input class="field mail" type="email" inputmode="email" autocomplete="email" value={email} oninput={e => onemail(e.currentTarget.value.trim())}
           onfocus={() => (editing = true)} onblur={() => { if (!email || validEmail(email)) editing = false; }} onkeydown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          placeholder="seu@email.com" maxlength="120" aria-label="E-mail para lembretes de prazo" use:focusIf={editing} />
+          placeholder={msg.email_ph()} maxlength="120" aria-label={msg.email_aria()} use:focusIf={editing} />
       {/if}
       {#if email && !confirmed && validEmail(email)}
-        <button class="btn mailbtn" onclick={confirm} disabled={ask === 'sending' || ask === 'sent'}>{ask === 'sent' ? 'Link enviado' : ask === 'sending' ? 'Enviando…' : 'Enviar link de confirmação'}</button>
-        {#if ask === 'sent'}<p class="note">Abra o e-mail neste aparelho e toque em “Confirmar e-mail”. Confira também o spam.</p>
-        {:else if ask === 'error'}<p class="note bad">Não consegui enviar agora. Tente de novo em instantes.</p>{/if}
+        <button class="btn mailbtn" onclick={confirm} disabled={ask === 'sending' || ask === 'sent'}>{ask === 'sent' ? msg.link_sent() : ask === 'sending' ? msg.sending() : msg.send_link()}</button>
+        {#if ask === 'sent'}<p class="note">{msg.sent_note()}</p>
+        {:else if ask === 'error'}<p class="note bad">{msg.send_fail()}</p>{/if}
       {:else}
-        <p class="note">Avisamos 1 h antes e quando o prazo vence, só depois de você confirmar o e-mail. Para parar, apague-o.</p>
+        <p class="note">{msg.reminder_note()}</p>
       {/if}
-      <span class="glabel">Aparência</span>
-      <div class="tabwrap look"><GlassTabs label="Tema" bind:value={look} items={[{ id: 'auto', label: 'Automático' }, { id: 'light', label: 'Claro' }, { id: 'dark', label: 'Escuro' }]} /></div>
-      <p class="note">Automático segue o tema do aparelho.</p>
-      <button class="btn quiet more" onclick={onintro}>Rever a introdução</button>
+      <span class="glabel">{msg.appearance()}</span>
+      <div class="tabwrap look"><GlassTabs label={msg.theme_aria()} bind:value={look} items={[{ id: 'auto', label: msg.theme_auto() }, { id: 'light', label: msg.theme_light() }, { id: 'dark', label: msg.theme_dark() }]} /></div>
+      <p class="note">{msg.theme_note()}</p>
+      <span class="glabel">{msg.language()}</span>
+      <div class="tabwrap look"><GlassTabs label={msg.language_aria()} bind:value={lang} items={LANGS} /></div>
+      <button class="btn quiet more" onclick={onintro}>{msg.review_intro()}</button>
     {/if}
   </main>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { onMount, type Snippet } from 'svelte';
   import type { createCity as Create } from './city';
   import type { Area } from './osm';
@@ -173,7 +174,7 @@
   </svg>
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div class="disc" bind:this={disc} role="application" tabindex="0" aria-label="Bússola. Use as setas para girar e Enter para seguir o celular."
+  <div class="disc" bind:this={disc} role="application" tabindex="0" aria-label={msg.compass_aria()}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (grab = null)} onkeydown={key}>
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
     <div class="blur"></div>
@@ -207,7 +208,7 @@
   {#each spots as s (s.place.id)}
     {@const p = s.place.distance <= HERE ? hereAt(s) : at(s.place.bearing - lagged, 305)}
     <button class="spot" class:off={s.locked && s.missions.length} class:quiet={!s.missions.length} style="left:{(p.x / W) * 100}%;top:{(p.y / H) * 100}%;color:{s.place.color}"
-      onclick={() => onpick(s)} aria-label="{s.place.name}: {s.missions.length || 'nenhuma'} {s.missions.length > 1 ? 'missões' : 'missão'}">
+      onclick={() => onpick(s)} aria-label={msg.place_missions_aria({ name: s.place.name, count: s.missions.length ? msg.missions_n({ count: s.missions.length }) : msg.none_word() })}>
       {#key pop?.id === s.place.id ? pop.n : 0}<i class:popped={pop?.id === s.place.id}><Icon d={s.place.icon} /></i>{/key}
     </button>
   {/each}
@@ -223,12 +224,12 @@
       </linearGradient>
     </defs>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <g class="mapbtn" role="button" tabindex="0" aria-label="Abrir mapa" onclick={onexpand} onkeydown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onexpand())}>
+    <g class="mapbtn" role="button" tabindex="0" aria-label={msg.map_open()} onclick={onexpand} onkeydown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onexpand())}>
       <path d={mapArc} class="hit" />
       {#if mapGlow.length}<path d={mapArc} class="glow" style="stroke:url(#mapglow)" />{/if}
       <path d={mapArc} class="rim" style={mapGlow.length ? 'stroke:url(#mapglow)' : ''} />
       <path d={mapArc} class="body" />
-      <text dy="11"><textPath href="#maptext" startOffset="50%">Mapa</textPath></text>
+      <text dy="11"><textPath href="#maptext" startOffset="50%">{msg.map_word()}</textPath></text>
     </g>
   </svg>
 

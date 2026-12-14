@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { locked, missing, trailOf, timeLeft, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
 
@@ -18,49 +19,49 @@
 </script>
 
 {#if trail.length}
-  <span class="glabel">Paradas<span>{trail.length} {trail.length === 1 ? 'parada' : 'paradas'}</span></span>
+  <span class="glabel">{msg.stops()}<span>{msg.trail_stops({ count: trail.length })}</span></span>
   <ol class="group stops">
     {#each trail as m, i (m.id)}
       {@const d = def(m.placeId)}
       {@const off = locked(m, world)}
       {@const on = m.status === 'active'}
       <li class="stop" class:on style="--c:{d?.color ?? 'var(--none)'}">
-        <button class="row" onclick={() => onopen(m)} aria-label="Editar {m.title}">
+        <button class="row" onclick={() => onopen(m)} aria-label={msg.edit_aria({ title: m.title })}>
           <i class:off><b class="n">{i + 1}</b></i>
-          <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : off ? `Falta ${missing(m, world).toLowerCase()} · ` : ''}{d?.until ? 'Só hoje' : d?.name ?? 'Sem lugar'} · {timeLeft(m.due, now)}</small></span>
+          <span><b>{m.title}</b><small>{on ? msg.following() : off ? `${msg.trail_missing({ what: missing(m, world).toLowerCase() })} · ` : ''}{d?.until ? msg.only_today() : d?.name ?? msg.no_place()} · {timeLeft(m.due, now)}</small></span>
         </button>
         <span class="mv">
-          <button onclick={() => ontrail(m, 'up')} disabled={i === 0} aria-label="Subir na trilha"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
-          <button onclick={() => ontrail(m, 'down')} disabled={i === trail.length - 1} aria-label="Descer na trilha"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
-          <button onclick={() => ontrail(m, 'drop')} aria-label="Tirar da trilha"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
+          <button onclick={() => ontrail(m, 'up')} disabled={i === 0} aria-label={msg.trail_up()}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
+          <button onclick={() => ontrail(m, 'down')} disabled={i === trail.length - 1} aria-label={msg.trail_down()}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
+          <button onclick={() => ontrail(m, 'drop')} aria-label={msg.trail_drop()}><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
         </span>
-        {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? 'Parar de seguir' : 'Seguir'}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+        {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </li>
     {/each}
   </ol>
 {:else}
-  <p class="intro">Monte a ordem do seu dia: ao concluir uma parada, a bússola já aponta para a próxima.</p>
+  <p class="intro">{msg.trail_intro()}</p>
 {/if}
 
-<span class="glabel">Parada só de hoje</span>
+<span class="glabel">{msg.quick_h()}</span>
 <form class="quick" onsubmit={e => { e.preventDefault(); onadd(); }}>
-  <input class="field" bind:value={quick.title} placeholder="O que fazer (ex.: buscar encomenda)" maxlength="80" aria-label="Parada só de hoje" />
-  <div class="chips" role="radiogroup" aria-label="Onde">
-    <button type="button" class="chip" role="radio" aria-checked={quick.where === 'here'} disabled={!canHere} onclick={onhere}><Icon name="navigation-arrow" />Aqui agora</button>
-    <button type="button" class="chip" role="radio" aria-checked={quick.where === 'map'} onclick={onmap}><Icon name="map-pin" />{quick.where === 'map' ? 'Ponto marcado' : 'Marcar no mapa'}</button>
+  <input class="field" bind:value={quick.title} placeholder={msg.quick_ph()} maxlength="80" aria-label={msg.quick_h()} />
+  <div class="chips" role="radiogroup" aria-label={msg.where_q()}>
+    <button type="button" class="chip" role="radio" aria-checked={quick.where === 'here'} disabled={!canHere} onclick={onhere}><Icon name="navigation-arrow" />{msg.here_now()}</button>
+    <button type="button" class="chip" role="radio" aria-checked={quick.where === 'map'} onclick={onmap}><Icon name="map-pin" />{quick.where === 'map' ? msg.spot_marked() : msg.mark_map()}</button>
   </div>
-  <button class="btn primary" style="--c:var(--home)" disabled={!quick.title.trim() || !quick.where}>Pôr na trilha</button>
-  <p class="note">O lugar some sozinho amanhã; não entra nos seus lugares salvos.</p>
+  <button class="btn primary" style="--c:var(--home)" disabled={!quick.title.trim() || !quick.where}>{msg.put_trail()}</button>
+  <p class="note">{msg.quick_note()}</p>
 </form>
 
 {#if loose.length}
-  <span class="glabel">Das suas missões<span>{loose.length}</span></span>
+  <span class="glabel">{msg.from_missions()}<span>{loose.length}</span></span>
   <div class="group">
     {#each loose as m (m.id)}
       {@const d = def(m.placeId)}
-      <button class="row" style="--c:{d?.color ?? 'var(--none)'}" onclick={() => ontrail(m, 'add')} aria-label="Pôr {m.title} na trilha">
+      <button class="row" style="--c:{d?.color ?? 'var(--none)'}" onclick={() => ontrail(m, 'add')} aria-label={msg.put_aria({ title: m.title })}>
         <i><Icon d={d?.icon} /></i>
-        <span><b>{m.title}</b><small>{d?.name ?? 'Sem lugar'} · {timeLeft(m.due, now)}</small></span>
+        <span><b>{m.title}</b><small>{d?.name ?? msg.no_place()} · {timeLeft(m.due, now)}</small></span>
         <span class="end plus"><Icon name="plus" /></span>
       </button>
     {/each}

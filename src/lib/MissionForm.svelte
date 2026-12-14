@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import type { Mission, PlaceDef, Priority } from './missions';
   import { PRIORITIES, uid } from './missions';
   import GlassSelect from './ui/GlassSelect.svelte';
@@ -13,7 +14,7 @@
     const d = new Date(ms);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
-  const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const DAYS = [msg.wd0(), msg.wd1(), msg.wd2(), msg.wd3(), msg.wd4(), msg.wd5(), msg.wd6()];
   const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
   // Estado inicial vem da missão (editar) ou de valores padrão (nova). O formulário é recriado a cada abertura,
@@ -47,8 +48,8 @@
   const rule = $derived([
     days.length ? days.map(d => DAYS[d]).join(', ') : '',
     useHours ? `${from}h–${to}h` : '',
-    after ? `depois de “${others.find(o => o.id === after)?.title ?? '?'}”` : '',
-    mustBeThere && placeId ? `em ${places.find(p => p.id === placeId)?.name ?? 'o lugar'}` : '',
+    after ? msg.rules_after({ title: others.find(o => o.id === after)?.title ?? '?' }) : '',
+    mustBeThere && placeId ? msg.rules_at({ name: places.find(p => p.id === placeId)?.name ?? msg.rules_place() }) : '',
   ].filter(Boolean).join(' · '));
   const placeName = (id: string | null) => places.find(p => p.id === id)?.name;
   const toggle = (d: number) => (days = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort());
@@ -56,8 +57,8 @@
   function save() {
     const t = title.trim();
     const when = new Date(due).getTime();
-    if (!t) { bad = 'Dê um título à missão.'; return; }
-    if (!Number.isFinite(when)) { bad = 'Escolha o prazo.'; return; }
+    if (!t) { bad = msg.form_title_err(); return; }
+    if (!Number.isFinite(when)) { bad = msg.form_deadline_err(); return; }
     const conditions: Mission['conditions'] = [];
     if (useHours) conditions.push({ kind: 'hours', from, to });
     if (days.length) conditions.push({ kind: 'weekdays', days });
@@ -69,10 +70,10 @@
 
 <form id="mf" class="form" novalidate onsubmit={e => { e.preventDefault(); save(); }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input class="title" bind:value={title} autofocus={!m} maxlength="80" placeholder="O que fazer?" aria-label="Título" />
-  <textarea bind:value={notes} rows="2" maxlength="300" placeholder="Notas (opcional)" aria-label="Notas"></textarea>
-  <span class="glabel">Prioridade</span>
-  <div class="prio chips" role="radiogroup" aria-label="Prioridade">
+  <input class="title" bind:value={title} autofocus={!m} maxlength="80" placeholder={msg.form_what_ph()} aria-label={msg.form_title_aria()} />
+  <textarea bind:value={notes} rows="2" maxlength="300" placeholder={msg.form_notes_ph()} aria-label={msg.form_notes_aria()}></textarea>
+  <span class="glabel">{msg.priority()}</span>
+  <div class="prio chips" role="radiogroup" aria-label={msg.priority()}>
     {#each PRIORITIES as x}
       <button type="button" class="chip" role="radio" aria-checked={priority === x.p} class:on={priority === x.p} data-p={x.p} onclick={() => (priority = x.p)}>
         {x.label}<small>{x.xp} XP</small>
@@ -81,29 +82,29 @@
   </div>
   <!-- Lugar e prazo como linhas (rótulo à esquerda, valor à direita): mais calmo que dois campos empilhados. -->
   <div class="rows">
-    <GlassSelect label="Lugar" bind:value={placeId} options={[{ value: '', label: 'Sem lugar' }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address }))]} />
+    <GlassSelect label={msg.place_label()} bind:value={placeId} options={[{ value: '', label: msg.no_place() }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address }))]} />
     <DateReel bind:value={due} />
   </div>
 
   <details bind:open={more}>
-    <summary><span>Condições<em>{rule ? `Libera ${rule}` : 'Sempre liberada'}</em></span></summary>
+    <summary><span>{msg.conditions()}<em>{rule ? msg.rules_lead({ rules: rule }) : msg.always_open()}</em></span></summary>
     <div class="conds">
-      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />Só entre
-        <select bind:value={from} disabled={!useHours} aria-label="Hora inicial">{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select> e
-        <select bind:value={to} disabled={!useHours} aria-label="Hora final">{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select>
+      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}
+        <select bind:value={from} disabled={!useHours} aria-label={msg.from_aria()}>{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select> {msg.and()}
+        <select bind:value={to} disabled={!useHours} aria-label={msg.to_aria()}>{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select>
       </label>
-      <div class="days" role="group" aria-label="Dias da semana">
+      <div class="days" role="group" aria-label={msg.weekdays_aria()}>
         {#each DAYS as d, i}
           <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
         {/each}
       </div>
       <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, explica em vez de mostrar um seletor vazio. -->
       {#if others.length}
-        <GlassSelect label="Só depois de concluir" bind:value={after} options={[{ value: '', label: 'Qualquer momento' }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
+        <GlassSelect label={msg.after_label()} bind:value={after} options={[{ value: '', label: msg.any_time() }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
       {:else}
-        <p class="hint">Para encadear (“só depois de…”), crie outra missão primeiro.</p>
+        <p class="hint">{msg.chain_hint()}</p>
       {/if}
-      <label class="check sw"><span>Só estando no lugar{#if !placeId}<small class="hint">escolha um lugar acima</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
+      <label class="check sw"><span>{msg.there_only()}{#if !placeId}<small class="hint">{msg.pick_place_above()}</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
     </div>
   </details>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { glass } from './glass/action';
   import { locked, missing, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
@@ -22,51 +23,51 @@
 </script>
 
 <div class="tasks">
-  <button class="back round" use:glass={{ tint: 0.2 }} onclick={onback} aria-label="Voltar ao perfil">
+  <button class="back round" use:glass={{ tint: 0.2 }} onclick={onback} aria-label={msg.tasks_back()}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
-  <button class="add" onclick={onnew} aria-label="Nova missão">Nova</button>
+  <button class="add" onclick={onnew} aria-label={msg.head_new()}>{msg.add_new_f()}</button>
 
   <main>
-    <p class="headline"><span>Tarefas</span>de hoje</p>
+    <p class="headline"><span>{msg.tasks_h1()}</span>{msg.tasks_h2()}</p>
 
     {#snippet line(m: Mission)}
       {@const d = def(m.placeId)}
       {@const off = locked(m, world)}
       {@const on = m.status === 'active'}
       <div class="item" class:on style="--c:{d?.color ?? 'var(--none)'}">
-        <button class="row" onclick={() => onopen(m)} aria-label="Editar {m.title}">
+        <button class="row" onclick={() => onopen(m)} aria-label={msg.edit_aria({ title: m.title })}>
           <i class:off>{#if off}<Icon name="lock-simple" />{:else if m.step}<b class="n">{trail.indexOf(m) + 1}</b>{:else}<Icon d={d?.icon} />{/if}</i>
-          <span><b>{m.title}</b><small>{on ? 'Seguindo · ' : ''}{d?.name ?? 'Sem lugar'} · {#if off}<em class="why">falta {missing(m, world).toLowerCase()}</em>{:else}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em>{/if}</small></span>
+          <span><b>{m.title}</b><small>{on ? msg.following() : ''}{d?.name ?? msg.no_place()} · {#if off}<em class="why">{msg.why_missing({ what: missing(m, world).toLowerCase() })}</em>{:else}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em>{/if}</small></span>
           <span class="end" class:late={m.due < now}>{timeLeft(m.due, now)}</span>
         </button>
-        {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? 'Parar de seguir' : 'Seguir'}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+        {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </div>
     {/snippet}
 
     <!-- A trilha tem folha própria; aqui só o atalho (as paradas aparecem nas listas com o número delas). -->
     <button class="row trail-link" onclick={ontrail}>
       <i><Icon name="footprints" /></i>
-      <span><b>Trilha de hoje</b><small>{trail.length ? `${trail.length} ${trail.length === 1 ? 'parada' : 'paradas'} em ordem` : 'Monte a ordem do seu dia'}</small></span>
+      <span><b>{msg.head_trail()}</b><small>{trail.length ? msg.trail_in_order({ count: trail.length }) : msg.trail_plan()}</small></span>
       <span class="end"><span class="chev"></span></span>
     </button>
 
-    {#if ready.length}<span class="glabel">Pendentes<span>{ready.length}</span></span><div class="group">{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
-    {#if !todo.length}<p class="empty">Nada pendente. Crie uma missão e ela aparece aqui.</p>{/if}
+    {#if ready.length}<span class="glabel">{msg.pending()}<span>{ready.length}</span></span><div class="group">{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
+    {#if !todo.length}<p class="empty">{msg.tasks_empty()}</p>{/if}
 
     {#if shut.length}
-      <span class="glabel">Esperando condição<span>{shut.length}</span></span>
+      <span class="glabel">{msg.waiting_cond()}<span>{shut.length}</span></span>
       <div class="group">{#each shut as m (m.id)}{@render line(m)}{/each}</div>
     {/if}
 
     {#if finished.length}
-      <span class="glabel">Concluídas hoje<span>+{gained} XP</span></span>
+      <span class="glabel">{msg.done_today()}<span>+{gained} XP</span></span>
       <div class="group">
         {#each finished as m (m.id)}
           {@const d = def(m.placeId)}
           <div class="row done" style="--c:{d?.color ?? 'var(--none)'}">
             <i><Icon d={d?.icon} /></i>
-            <span><b>{m.title}</b><small>{d?.name ?? 'Sem lugar'}</small></span>
+            <span><b>{m.title}</b><small>{d?.name ?? msg.no_place()}</small></span>
             <span class="end">+{m.xp ?? xpFor(m, m.doneAt!)} XP</span>
           </div>
         {/each}

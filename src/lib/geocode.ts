@@ -1,3 +1,4 @@
+import { getLocale } from '../paraglide/runtime.js';
 import type { Fix } from './geo';
 
 export type Hit = { label: string; lat: number; lon: number };
@@ -14,7 +15,7 @@ export function parseNominatim(json: unknown): Hit[] {
 /** Busca um endereço no Nominatim (OpenStreetMap). Só no toque em Buscar: a regra de uso deles é 1 pedido por segundo e sem autocompletar.
  *  Com `near`, resultados perto de você vêm primeiro (viewbox sem "bounded": prefere, não obriga). */
 export async function searchAddress(q: string, near?: Fix, signal?: AbortSignal): Promise<Hit[]> {
-  const p = new URLSearchParams({ format: 'jsonv2', q, limit: '5', 'accept-language': 'pt-BR' });
+  const p = new URLSearchParams({ format: 'jsonv2', q, limit: '5', 'accept-language': getLocale() });
   if (near) { const d = 0.4; p.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`); }
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${p}`, { signal });
   if (!res.ok) throw new Error(`nominatim ${res.status}`);

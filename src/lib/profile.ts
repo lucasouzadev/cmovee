@@ -1,3 +1,5 @@
+import { getLocale } from '../paraglide/runtime.js';
+import { m as msg } from '../paraglide/messages.js';
 import type { Mission, PlaceDef } from './missions';
 
 const DAY = 864e5;
@@ -25,9 +27,9 @@ export type Day = { label: string; items: { id: string; title: string; place: st
 
 export function dayLabel(t: number, now: number) {
   const diff = Math.round((startOfDay(now) - startOfDay(t)) / DAY);
-  if (diff === 0) return 'Hoje';
-  if (diff === 1) return 'Ontem';
-  return new Date(t).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+  if (diff === 0) return msg.today();
+  if (diff === 1) return msg.yesterday();
+  return new Date(t).toLocaleDateString(getLocale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
 }
 
 /** Diário: concluídas, mais recentes primeiro, agrupadas por dia. */
@@ -41,7 +43,7 @@ export function journal(missions: Mission[], places: PlaceDef[], now: number, li
     day.items.push({
       id: m.id, title: m.title, quit: m.quit,
       place: places.find(p => p.id === m.placeId)?.name ?? '',
-      time: new Date(m.doneAt!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date(m.doneAt!).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }),
     });
   }
   return days;

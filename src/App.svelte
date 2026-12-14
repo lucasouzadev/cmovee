@@ -1,4 +1,7 @@
 <script module lang="ts">
+  import { m as msg } from './paraglide/messages.js';
+  import { getLocale } from './paraglide/runtime.js';
+  document.documentElement.lang = getLocale();
   export function fadeIn(_: Element) { return { duration: 260, css: (t: number) => `opacity:${t}` }; }
 </script>
 
@@ -140,17 +143,17 @@
   const pinMix = $derived(blendHex(spots.filter(s => s.missions.length).map(s => s.place.color)));
   const glassTone = (c: string | null) => (c ? { tintColor: mixHex(c, '#000000', 0.58) } : undefined);
   const turn = $derived(goal ? delta(heading, goal.bearing) : 0);
-  const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? ['Arraste o', 'disco'] : ['Toque e gire', 'o celular']);
+  const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
   const arrived = $derived(!!goal && goal.distance <= ARRIVED);
   const label = $derived(
-    active ? (goal ? (arrived ? `Você chegou · ${goal.name}` : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
-    : open.length ? `${open.length} ${open.length > 1 ? 'missões' : 'missão'}` : 'Criar missão');
+    active ? (goal ? (arrived ? msg.pill_arrived({ name: goal.name }) : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
+    : open.length ? msg.missions_n({ count: open.length }) : msg.create_mission());
   const xp = $derived(totalXp(missions, now));
   const lv = $derived(levelOf(xp));
   const status = $derived({
-    ask: 'Localização ainda não permitida', wait: 'Procurando sinal de GPS…',
-    on: [fix ? `Precisão de ${Math.round(fix.acc)} m` : '', areaMsg || (area ? `bairro com ${area.buildings.length} prédios e ${area.roads.length + (area.paths?.length ?? 0)} ruas e caminhos` : '')].filter(Boolean).join(' · '),
-    denied: 'Localização negada nos ajustes do navegador', unavailable: 'Sem sinal de GPS agora',
+    ask: msg.gps_ask(), wait: msg.gps_wait(),
+    on: [fix ? msg.gps_acc({ m: Math.round(fix.acc) }) : '', areaMsg || (area ? msg.area_info({ b: area.buildings.length, r: area.roads.length + (area.paths?.length ?? 0) }) : '')].filter(Boolean).join(' · '),
+    denied: msg.gps_denied(), unavailable: msg.gps_unavailable(),
   }[gps]);
   const dot = $derived(gps === 'denied' || gps === 'unavailable' || areaErr ? 'bad' : gps === 'on' && area ? 'ok' : 'wait');
   const initials = $derived(name.match(/\p{L}+/gu)?.slice(0, 2).map(w => w[0].toUpperCase()).join('') ?? '');
@@ -175,8 +178,8 @@
     if (!token) return;
     history.replaceState(null, '', location.pathname);
     const r = await confirmToken(token);
-    if (r) { mail = { email: r.email, proof: r.proof, proofEmail: r.email }; say({ title: 'E-mail confirmado', body: 'Você vai receber lembretes de prazo.' }); }
-    else say({ title: 'Link vencido', body: 'Peça um novo no Perfil.' });
+    if (r) { mail = { email: r.email, proof: r.proof, proofEmail: r.email }; say({ title: msg.mail_ok_title(), body: msg.mail_ok_body() }); }
+    else say({ title: msg.mail_old_title(), body: msg.mail_old_body() });
   });
 
   // Lembretes por e-mail: com e-mail salvo, o servidor agenda "vence em 1 h" e "venceu" pelo Resend.
@@ -232,7 +235,7 @@
       armed = false;
       navigator.vibrate?.([40, 60, 40]);
       pulse++;
-      say({ title: `Você chegou: ${goal.name}`, body: `Conclua “${active.title}” quando terminar.`, icon: goal.icon, color: goal.color });
+      say({ title: msg.n_arrived_title({ name: goal.name }), body: msg.n_arrived_body({ title: active.title }), icon: goal.icon, color: goal.color });
     } else if (!armed && goal.distance > 130) armed = true;
   });
   let wasAligned = false;
@@ -250,14 +253,14 @@
   function manual() { stop?.(); stop = undefined; if (sensor === 'on') sensor = 'off'; }
 
   async function ensureArea(f: GpsFix) {
-    if (f.acc > 120) { areaMsg = 'esperando o GPS ficar mais preciso'; return; }
+    if (f.acc > 120) { areaMsg = msg.area_wait_gps(); return; }
     const off = area ? distTo(toMeters(f, area.center), { x: 0, y: 0 }) : Infinity;
     if (off < 250) return;
     if (off > (area?.radius ?? 300) + 30) area = null;   // passou do dado que tinha: some em vez de mostrar o bairro errado
     if (areaBusy || Date.now() < areaRetry) return;
-    areaBusy = true; areaMsg = 'carregando o bairro';
+    areaBusy = true; areaMsg = msg.area_loading();
     try { area = await loadArea(f); areaMsg = ''; areaErr = false; }
-    catch { areaErr = true; areaMsg = 'mapa do bairro indisponível; tento de novo em 30 s'; areaRetry = Date.now() + 30000; }
+    catch { areaErr = true; areaMsg = msg.area_fail(); areaRetry = Date.now() + 30000; }
     finally { areaBusy = false; }
     if (fix) ensureArea(fix);
   }
@@ -312,7 +315,7 @@
       if (overdue.has(m.id)) continue;
       overdue.add(m.id);
       const p = def(m.placeId);
-      say({ title: 'Prazo vencido', body: `${m.title} · −${missedXp(m)} XP`, icon: p?.icon, color: p?.color });
+      say({ title: msg.n_overdue_title(), body: `${m.title} · −${missedXp(m)} XP`, icon: p?.icon, color: p?.color });
     }
   });
   let noteSeq = 0;
@@ -331,8 +334,8 @@
     if (i < 0) {
       if (m.placeId) pop_ = { id: m.placeId, n: (pop_?.n ?? 0) + 1 };
       navigator.vibrate?.(20);
-      say({ title: 'Missão criada', body: `${m.title}${p ? ` · ${p.name}` : ''} · vale ${PRIORITIES[m.priority - 1].xp} XP`, icon: p?.icon, color: p?.color });
-    } else say({ title: 'Missão salva', body: m.title, icon: p?.icon, color: p?.color });
+      say({ title: msg.n_created_title(), body: `${m.title}${p ? ` · ${p.name}` : ''} · ${msg.n_worth({ xp: PRIORITIES[m.priority - 1].xp })}`, icon: p?.icon, color: p?.color });
+    } else say({ title: msg.n_saved_title(), body: m.title, icon: p?.icon, color: p?.color });
   }
   function deleteMission(m: Mission) {
     const i = missions.findIndex(x => x.id === m.id);
@@ -340,7 +343,7 @@
     const [gone] = missions.splice(i, 1);
     missions.forEach(x => (x.conditions = x.conditions.filter(c => !(c.kind === 'after' && c.missionId === gone.id))));
     closeAll();
-    say({ title: 'Missão apagada', body: gone.title, undo: () => { missions.splice(Math.min(i, missions.length), 0, gone); } });
+    say({ title: msg.n_deleted_title(), body: gone.title, undo: () => { missions.splice(Math.min(i, missions.length), 0, gone); } });
   }
   // Mudança vinda de uma sub-folha: vai para o rascunho ou direto para o lugar salvo.
   function patch(target: string | null, p: Partial<Draft>) {
@@ -352,13 +355,13 @@
   function saveDraft(andMission = false) {
     if (!draft.at) return;
     const id = uid();
-    const fallback = draft.address?.split(',')[0].trim() || BASIC.find(b => b.icon === draft.iconName)?.label || 'Novo lugar';
+    const fallback = draft.address?.split(',')[0].trim() || BASIC.find(b => b.icon === draft.iconName)?.label || msg.place_new();
     defs.push({ id, name: draft.name.trim() || fallback, iconName: draft.iconName, icon: draft.icon, color: draft.color, ...(draft.address ? { address: draft.address } : {}) });
     stored = { ...stored, [id]: draft.at }; savePlaces(stored);
     pop_ = { id, n: (pop_?.n ?? 0) + 1 };
     // Com missão: o lugar fica na pilha embaixo (voltar da missão cai nele) e a missão já abre com ele escolhido.
     dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }, ...(andMission ? [{ k: 'edit' as const, mission: null, preset: id }] : [])];
-    say({ title: 'Lugar salvo', body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
+    say({ title: msg.n_place_saved(), body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
   }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
   function removePlace(id: string) {
@@ -366,7 +369,7 @@
     defs = defs.filter(d => d.id !== id);
     const next = { ...stored }; delete next[id]; stored = next; savePlaces(next);
     pop();
-    say({ title: 'Lugar removido', body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); } });
+    say({ title: msg.n_place_removed(), body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); } });
   }
   function start(m: Mission) {
     missions.forEach(x => { if (x.status === 'active') x.status = 'open'; });
@@ -388,10 +391,10 @@
     const wasActive = before === 'active', next = m.step && wasActive ? trailNext(missions, world, m) : undefined;
     if (next) { missions.forEach(x => { if (x.status === 'active') x.status = 'open'; }); next.status = 'active'; }
     const undone = () => { m.status = before; delete m.doneAt; delete m.xp; delete m.quit; if (next) next.status = 'open'; };
-    const tail = next ? ` · próxima: “${next.title}”` : freed ? ` · liberou “${freed.title}”` : '';
+    const tail = next ? msg.tail_next({ title: next.title }) : freed ? msg.tail_freed({ title: freed.title }) : '';
     say(quit
-      ? { title: 'Você desistiu', body: `${m.title}${gain ? ' · metade do XP: você chegou perto' : ''}${tail}`, xp: gain || undefined, icon: p?.icon, color: p?.color, undo: undone }
-      : { title: 'Missão concluída', body: `${m.title}${tail}`, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
+      ? { title: msg.n_quit_title(), body: `${m.title}${gain ? msg.n_quit_half() : ''}${tail}`, xp: gain || undefined, icon: p?.icon, color: p?.color, undo: undone }
+      : { title: msg.n_done_title(), body: `${m.title}${tail}`, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
     if (!gain) return;
     // O XP voa até o anel do perfil; quando chega, o anel pulsa e enche.
     await tick();
@@ -429,7 +432,7 @@
     const m: Mission = { id: uid(), title, notes: '', placeId: id, due: until, conditions: [], status: 'open', priority: 2 };
     missions.push(m); trailAdd(missions, missions.at(-1)!);
     quick = { title: '', where: null }; quickAt = null;
-    say({ title: 'Parada na trilha', body: title, icon: b.path, color: '#5ad1c8' });
+    say({ title: msg.n_trail_title(), body: title, icon: b.path, color: '#5ad1c8' });
   }
   const onTrail = (m: Mission, op: 'add' | 'drop' | 'up' | 'down') => (op === 'add' ? trailAdd(missions, m) : op === 'drop' ? trailDrop(m) : trailMove(missions, m, op === 'up' ? -1 : 1));
   function expand() {
@@ -459,16 +462,16 @@
   const head = $derived.by(() => {
     if (!top) return { title: '' };
     switch (top.k) {
-      case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? 'Missões', sub: here ? meters(here.distance) : `${shown.length}` };
-      case 'trail': { const n = trailOf(missions).length; return { title: 'Trilha de hoje', sub: n ? `${n}` : undefined }; }
-      case 'places': return { title: 'Lugares', sub: defs.length ? `${defs.length}` : undefined };
-      case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? 'Lugar', sub: p ? meters(p.distance) : undefined }; }
-      case 'placeNew': return { title: 'Novo lugar' };
-      case 'pName': return { title: 'Nome' };
-      case 'pIcon': return { title: 'Ícone' };
-      case 'pColor': return { title: 'Cor' };
-      case 'pWhere': return { title: 'Onde fica' };
-      case 'edit': return { title: top.mission ? 'Editar missão' : 'Nova missão' };
+      case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? msg.head_missions(), sub: here ? meters(here.distance) : `${shown.length}` };
+      case 'trail': { const n = trailOf(missions).length; return { title: msg.head_trail(), sub: n ? `${n}` : undefined }; }
+      case 'places': return { title: msg.head_places(), sub: defs.length ? `${defs.length}` : undefined };
+      case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? msg.head_place(), sub: p ? meters(p.distance) : undefined }; }
+      case 'placeNew': return { title: msg.place_new() };
+      case 'pName': return { title: msg.head_name() };
+      case 'pIcon': return { title: msg.head_icon() };
+      case 'pColor': return { title: msg.head_color() };
+      case 'pWhere': return { title: msg.head_where() };
+      case 'edit': return { title: top.mission ? msg.head_edit() : msg.head_new() };
     }
   });
 </script>
@@ -483,14 +486,14 @@
   {/if}
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
-  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label="Perfil: nível {lv.level}, {titleOf(lv.level)}">
+  <button class="me-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => go('perfil')} aria-label={msg.me_aria({ level: lv.level, title: titleOf(lv.level) })}>
     {#key ringBump}
       <svg class="ring" viewBox="0 0 48 48" aria-hidden="true" class:bump={ringBump > 0}><circle cx="24" cy="24" r="22" class="track" /><circle cx="24" cy="24" r="22" class="fill" style="stroke-dasharray:{RING};stroke-dashoffset:{RING * (1 - lv.progress)}" /></svg>
     {/key}
     {#if avatar}<img src={avatar} alt="" />{:else if initials}<span>{initials}</span>{:else}<span class="anon"><Icon name="footprints" /></span>{/if}
     <b>{lv.level}</b>
   </button>
-  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label="Lugares" aria-expanded={top?.k === 'places'}>
+  <button class="places-btn round" use:glass={{ tint: 0.2, optics: glassTone(pinMix), backdrop: 'main' }} onclick={() => { dir = 1; stack = top?.k === 'places' ? [] : [{ k: 'places' }]; }} aria-label={msg.head_places()} aria-expanded={top?.k === 'places'}>
     <Icon name="map-pin" />
     <i class={dot}></i>
   </button>
@@ -499,11 +502,11 @@
     onturn={d => (target = norm(d))} ondrag={manual} ontap={useSensor} onpick={s => pick(s.place.id)} onexpand={expand} />
 
   {#if gps === 'ask' || gps === 'denied'}
-    <div class="invite" role="dialog" aria-label="Permitir localização">
+    <div class="invite" role="dialog" aria-label={msg.invite_aria()}>
       <i><Icon name="navigation-arrow" /></i>
-      <h2>{gps === 'denied' ? 'A localização está bloqueada' : 'A bússola aponta para os seus lugares'}</h2>
-      <p>{gps === 'denied' ? 'Libere a localização deste site nos ajustes do navegador e tente de novo.' : 'Para isso ela precisa saber onde você está. A posição e os lugares ficam só neste aparelho.'}</p>
-      <button class="btn primary" style="--c:var(--home)" onclick={() => { stopGps = undefined; useGps(); }}>{gps === 'denied' ? 'Tentar de novo' : 'Permitir localização'}</button>
+      <h2>{gps === 'denied' ? msg.invite_blocked_h() : msg.invite_h()}</h2>
+      <p>{gps === 'denied' ? msg.invite_blocked_p() : msg.invite_p()}</p>
+      <button class="btn primary" style="--c:var(--home)" onclick={() => { stopGps = undefined; useGps(); }}>{gps === 'denied' ? msg.retry() : msg.allow_loc()}</button>
     </div>
   {:else}
     <!-- Pílula principal: maior e mais baixa, no espaço vazio entre a bússola e a borda. -->
@@ -517,13 +520,13 @@
 {/if}
 
 {#if top}
-  {#if !wide}<button class="scrim" onclick={closeAll} aria-label="Fechar" tabindex="-1" transition:fadeIn></button>{/if}
+  {#if !wide}<button class="scrim" onclick={closeAll} aria-label={msg.close()} tabindex="-1" transition:fadeIn></button>{/if}
   <Sheet {wide} title={head.title} sub={head.sub} depth={stack.length} tall={top.k === 'pIcon'} back={stack.length > 1 ? pop : undefined} onclose={closeAll}>
     {#snippet action()}
       {#if top?.k === 'missions'}
-        <button class="add" onclick={() => newMission(listPlace === 'all' ? '' : listPlace ?? '')} aria-label="Nova missão">Nova</button>
+        <button class="add" onclick={() => newMission(listPlace === 'all' ? '' : listPlace ?? '')} aria-label={msg.head_new()}>{msg.add_new_f()}</button>
       {:else if top?.k === 'places'}
-        <button class="add" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }} aria-label="Novo lugar">Novo</button>
+        <button class="add" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }} aria-label={msg.place_new()}>{msg.add_new_m()}</button>
       {/if}
     {/snippet}
 
@@ -535,7 +538,7 @@
     {:else if top.k === 'missions'}
       {#if listPlace === 'all'}
         {@const n = trailOf(missions).length}
-        <button class="row trail-link" onclick={openTrail}><i><Icon name="footprints" /></i><span><b>Trilha de hoje</b><small>{n ? `${n} ${n === 1 ? 'parada' : 'paradas'}` : 'Monte a ordem do dia'}</small></span><span class="end"><span class="chev"></span></span></button>
+        <button class="row trail-link" onclick={openTrail}><i><Icon name="footprints" /></i><span><b>{msg.head_trail()}</b><small>{n ? msg.trail_stops({ count: n }) : msg.trail_hint()}</small></span><span class="end"><span class="chev"></span></span></button>
       {/if}
       <div class="group">
         {#each shown as m (m.id)}
@@ -546,7 +549,7 @@
           <div class="mission" class:isOpen style="--c:{d?.color ?? 'var(--none)'}">
             <button class="row" onclick={() => (openId = isOpen ? null : m.id)} aria-expanded={isOpen}>
               <i class:off>{#if off}<Icon name="lock-simple" />{:else}<Icon d={d?.icon} />{/if}</i>
-              <span><b>{m.title}</b><small>{m.status === 'active' ? 'Seguindo · ' : ''}{listPlace === 'all' ? `${d?.name ?? 'Sem lugar'} · ` : ''}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em></small></span>
+              <span><b>{m.title}</b><small>{m.status === 'active' ? msg.following() : ''}{listPlace === 'all' ? `${d?.name ?? msg.no_place()} · ` : ''}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em></small></span>
               <span class="end" class:late>{timeLeft(m.due, now)}</span>
             </button>
             {#if isOpen}
@@ -555,21 +558,21 @@
                 {#each m.conditions as c}
                   <p class="cond" class:ok={met(c, world)}>{met(c, world) ? '✓' : '✕'} {describe(c, world)}</p>
                 {/each}
-                {#if off}<p class="cond">Falta: {missing(m, world)}</p>{/if}
+                {#if off}<p class="cond">{msg.missing({ what: missing(m, world) })}</p>{/if}
                 <div class="acts tiles">
                   {#if !off}
-                    <button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? 'Parar' : 'Seguir'}</button>
-                    <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />Concluir +{xpFor(m, now)}</button>
+                    <button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? msg.stop() : msg.follow()}</button>
+                    <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />{msg.finish({ xp: xpFor(m, now) })}</button>
                   {/if}
-                  <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label="Editar {m.title}"><Icon name="pencil-simple" />Editar</button>
+                  <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label={msg.edit_aria({ title: m.title })}><Icon name="pencil-simple" />{msg.edit()}</button>
                   {#if m.status === 'active'}
                     {@const q = quitXp(m, placeOf(m)?.distance, now)}
-                    <button class="tile-btn quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)} aria-label="Desistir de {m.title}"><Icon name="flag" />{quitting === m.id ? 'Cancelar' : 'Desistir'}</button>
+                    <button class="tile-btn quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)} aria-label={msg.quit_aria({ title: m.title })}><Icon name="flag" />{quitting === m.id ? msg.cancel() : msg.quit()}</button>
                   {/if}
                 </div>
                 {#if m.status === 'active' && quitting === m.id}
                   {@const q = quitXp(m, placeOf(m)?.distance, now)}
-                  <div class="slidewrap"><SlideConfirm label={q ? `Deslize para desistir · +${q} XP` : 'Deslize para desistir · sem XP'} onconfirm={() => { quitting = null; close(m, true); }} /></div>
+                  <div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; close(m, true); }} /></div>
                 {/if}
               </div>
             {/if}
@@ -586,7 +589,7 @@
             {@const n = open.filter(m => m.placeId === d.id).length}
             <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'place', id: d.id })}>
               <i><Icon d={d.icon} /></i>
-              <span><b>{d.name}</b><small>{n ? `${n} ${n > 1 ? 'missões' : 'missão'}` : 'Sem missões'}{p ? ` · ${meters(p.distance)}` : ''}</small></span>
+              <span><b>{d.name}</b><small>{n ? msg.missions_n({ count: n }) : msg.no_missions()}{p ? ` · ${meters(p.distance)}` : ''}</small></span>
               <span class="end"><span class="chev"></span></span>
             </button>
           {/each}
@@ -594,8 +597,8 @@
       {:else}
         <div class="empty">
           <i><Icon name="map-pin" /></i>
-          <p>Salve os lugares das suas missões: casa, trabalho, a padaria da esquina.</p>
-          <button class="btn primary" style="--c:var(--home)" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }}>Salvar primeiro lugar</button>
+          <p>{msg.places_empty()}</p>
+          <button class="btn primary" style="--c:var(--home)" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }}>{msg.save_first_place()}</button>
         </div>
       {/if}
 
@@ -605,43 +608,43 @@
       {#if d}
         <div class="hero" style="--c:{d.color}">
           <i><Icon d={d.icon} /></i>
-          <p>{d.address ?? (stored[d.id] ? 'Posição salva neste aparelho' : 'Ainda sem posição')}</p>
+          <p>{d.address ?? (stored[d.id] ? msg.pos_saved_here() : msg.pos_none())}</p>
         </div>
-        <button class="btn primary full" style="--c:{d.color}" onclick={() => newMission(d.id)}>Criar missão aqui</button>
+        <button class="btn primary full" style="--c:{d.color}" onclick={() => newMission(d.id)}>{msg.create_here()}</button>
         {#if count}
           <div class="group gap">
-            <button class="row" onclick={() => pick(d.id)}><i><Icon name="calendar-check" /></i><span><b>Missões aqui</b></span><span class="end">{count}<span class="chev"></span></span></button>
+            <button class="row" onclick={() => pick(d.id)}><i><Icon name="calendar-check" /></i><span><b>{msg.missions_here()}</b></span><span class="end">{count}<span class="chev"></span></span></button>
           </div>
         {/if}
-        <span class="glabel">Personalizar</span>
+        <span class="glabel">{msg.customize()}</span>
         <div class="group">
-          <button class="row" onclick={() => push({ k: 'pName', target: d.id })}><i><Icon name="text-aa" /></i><span><b>Nome</b></span><span class="end"><span class="val">{d.name}</span><span class="chev"></span></span></button>
-          <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'pIcon', target: d.id })}><i><Icon d={d.icon} /></i><span><b>Ícone</b></span><span class="end"><span class="chev"></span></span></button>
-          <button class="row" onclick={() => push({ k: 'pColor', target: d.id })}><i class="sw" style="--s:{d.color}"></i><span><b>Cor</b></span><span class="end"><span class="chev"></span></span></button>
-          <button class="row" onclick={() => push({ k: 'pWhere', target: d.id })}><i><Icon name="map-pin" /></i><span><b>Onde fica</b><small>{d.address ?? 'Posição salva'}</small></span><span class="end"><span class="chev"></span></span></button>
+          <button class="row" onclick={() => push({ k: 'pName', target: d.id })}><i><Icon name="text-aa" /></i><span><b>{msg.head_name()}</b></span><span class="end"><span class="val">{d.name}</span><span class="chev"></span></span></button>
+          <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'pIcon', target: d.id })}><i><Icon d={d.icon} /></i><span><b>{msg.head_icon()}</b></span><span class="end"><span class="chev"></span></span></button>
+          <button class="row" onclick={() => push({ k: 'pColor', target: d.id })}><i class="sw" style="--s:{d.color}"></i><span><b>{msg.head_color()}</b></span><span class="end"><span class="chev"></span></span></button>
+          <button class="row" onclick={() => push({ k: 'pWhere', target: d.id })}><i><Icon name="map-pin" /></i><span><b>{msg.head_where()}</b><small>{d.address ?? msg.pos_saved()}</small></span><span class="end"><span class="chev"></span></span></button>
         </div>
         <div class="group gap">
-          <button class="row danger" style="--c:#ff6b6b" onclick={() => removePlace(d.id)}><i><Icon name="trash" /></i><span><b>Remover lugar</b></span><span class="end"></span></button>
+          <button class="row danger" style="--c:#ff6b6b" onclick={() => removePlace(d.id)}><i><Icon name="trash" /></i><span><b>{msg.remove_place()}</b></span><span class="end"></span></button>
         </div>
       {/if}
 
     {:else if top.k === 'placeNew'}
       <div class="who" style="--c:{draft.color}">
-        <button class="tile" onclick={() => push({ k: 'pIcon', target: null })} aria-label="Trocar ícone"><Icon d={draft.icon} /></button>
-        <input class="field big" bind:value={draft.name} placeholder="Nome do lugar" maxlength="40" aria-label="Nome do lugar" />
+        <button class="tile" onclick={() => push({ k: 'pIcon', target: null })} aria-label={msg.swap_icon()}><Icon d={draft.icon} /></button>
+        <input class="field big" bind:value={draft.name} placeholder={msg.place_name_ph()} maxlength="40" aria-label={msg.place_name_ph()} />
       </div>
       <div class="group gap">
-        <button class="row" style="--c:{draft.color}" onclick={() => push({ k: 'pIcon', target: null })}><i><Icon d={draft.icon} /></i><span><b>Ícone</b></span><span class="end"><span class="chev"></span></span></button>
-        <button class="row" onclick={() => push({ k: 'pColor', target: null })}><i class="sw" style="--s:{draft.color}"></i><span><b>Cor</b></span><span class="end"><span class="chev"></span></span></button>
+        <button class="row" style="--c:{draft.color}" onclick={() => push({ k: 'pIcon', target: null })}><i><Icon d={draft.icon} /></i><span><b>{msg.head_icon()}</b></span><span class="end"><span class="chev"></span></span></button>
+        <button class="row" onclick={() => push({ k: 'pColor', target: null })}><i class="sw" style="--s:{draft.color}"></i><span><b>{msg.head_color()}</b></span><span class="end"><span class="chev"></span></span></button>
         <button class="row" class:need={!draft.at} onclick={() => push({ k: 'pWhere', target: null })}>
-          <i><Icon name="map-pin" /></i><span><b>Onde fica</b><small>{draft.address ?? (draft.at ? 'Onde você estava' : 'Obrigatório')}</small></span><span class="end"><span class="chev"></span></span>
+          <i><Icon name="map-pin" /></i><span><b>{msg.head_where()}</b><small>{draft.address ?? (draft.at ? msg.where_here() : msg.required())}</small></span><span class="end"><span class="chev"></span></span>
         </button>
       </div>
 
     {:else if top.k === 'pName' && editing}
       {@const t = top.target}
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="field big" value={editing.name} oninput={e => patch(t, { name: e.currentTarget.value })} onkeydown={e => e.key === 'Enter' && pop()} maxlength="40" aria-label="Nome" autofocus />
+      <input class="field big" value={editing.name} oninput={e => patch(t, { name: e.currentTarget.value })} onkeydown={e => e.key === 'Enter' && pop()} maxlength="40" aria-label={msg.head_name()} autofocus />
 
     {:else if top.k === 'pIcon' && editing}
       {@const t = top.target}
@@ -665,18 +668,18 @@
       {#if top?.k === 'placeNew'}
         {#if draft.at}
           <!-- Criar missão é opcional: salvar sozinho continua a ação principal. -->
-          <button class="btn primary full" style="--c:{draft.color}" onclick={() => saveDraft()}>Salvar lugar</button>
-          <button class="btn quiet full" onclick={() => saveDraft(true)}>Salvar e criar missão</button>
+          <button class="btn primary full" style="--c:{draft.color}" onclick={() => saveDraft()}>{msg.save_place()}</button>
+          <button class="btn quiet full" onclick={() => saveDraft(true)}>{msg.save_and_mission()}</button>
         {:else}
-          <button class="btn primary full" style="--c:{draft.color}" disabled>Escolha onde fica</button>
+          <button class="btn primary full" style="--c:{draft.color}" disabled>{msg.pick_where()}</button>
         {/if}
       {:else if top?.k === 'pName'}
-        <button class="btn full" onclick={pop}>Pronto</button>
+        <button class="btn full" onclick={pop}>{msg.ok()}</button>
       {:else if top?.k === 'edit'}
         {@const m = top.mission}
         <div class="btns">
-          {#if m}<button class="btn danger" onclick={() => deleteMission(m)}>Apagar</button>{/if}
-          <button type="submit" form="mf" class="btn primary" style="--c:var(--home)">{m ? 'Salvar' : 'Criar missão'}</button>
+          {#if m}<button class="btn danger" onclick={() => deleteMission(m)}>{msg.delete()}</button>{/if}
+          <button type="submit" form="mf" class="btn primary" style="--c:var(--home)">{m ? msg.save() : msg.create_mission()}</button>
         </div>
       {/if}
     {/snippet}

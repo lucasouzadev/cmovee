@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import Icon from './Icon.svelte';
   import { BASIC } from './iconsBasic';
 
@@ -32,18 +33,18 @@
   });
 </script>
 
-<input class="field" type="search" bind:value={q} onfocus={load} oninput={load} placeholder="Buscar entre 1.400 ícones" aria-label="Buscar ícone" />
+<input class="field" type="search" bind:value={q} onfocus={load} oninput={load} placeholder={msg.icon_search_ph()} aria-label={msg.icon_search_aria()} />
 
 {#if q.trim()}
   <div class="grid" style="--c:{color}">
-    {#if loading}<p class="note">Carregando…</p>{/if}
+    {#if loading}<p class="note">{msg.loading()}</p>{/if}
     {#each shown as [n, , d] (n)}
       <button class:on={current === n} onclick={() => onpick(n, d)} aria-label={n} title={n}><Icon {d} /></button>
     {/each}
-    {#if all && !shown.length}<p class="note">Nada com “{q}”. Tente outra palavra.</p>{/if}
+    {#if all && !shown.length}<p class="note">{msg.icon_none({ q })}</p>{/if}
   </div>
 {:else}
-  <span class="glabel">Sugestões</span>
+  <span class="glabel">{msg.suggestions()}</span>
   <div class="grid">
     {#each BASIC as b}
       <button class:on={current === b.icon} style="--c:{b.color}" onclick={() => onpick(b.icon, b.path, b.color)} aria-label={b.label}>

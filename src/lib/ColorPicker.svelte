@@ -1,16 +1,17 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   // Escolher cor (sub-folha): 12 cores que funcionam no escuro + qualquer outra pelo seletor do sistema.
   let { current, onpick }: { current: string; onpick: (c: string) => void } = $props();
   const SWATCHES = ['#ffd00d', '#ff9f2e', '#ff7a59', '#ff5a5a', '#ff3c82', '#d66bff', '#b98cff', '#7aa2ff', '#4aa8ff', '#2fd0c8', '#28e882', '#d0d0d0'];
 </script>
 
-<div class="colors" role="radiogroup" aria-label="Cor do lugar">
+<div class="colors" role="radiogroup" aria-label={msg.color_aria()}>
   {#each SWATCHES as c}
     <button role="radio" aria-checked={current === c} class:on={current === c} style="--s:{c}" onclick={() => onpick(c)} aria-label={c}></button>
   {/each}
 </div>
 <label class="row custom" style="--c:{current}">
-  <i class="dot"></i><span><b>Outra cor</b><small>{SWATCHES.includes(current) ? 'Escolha qualquer tom' : current}</small></span><span class="end"></span>
+  <i class="dot"></i><span><b>{msg.color_other()}</b><small>{SWATCHES.includes(current) ? msg.color_any() : current}</small></span><span class="end"></span>
   <input type="color" value={current} onchange={e => onpick(e.currentTarget.value)} />
 </label>
 

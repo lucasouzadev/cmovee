@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../../paraglide/messages.js';
   // Deslizar para confirmar (GlassSlideToConfirm, em Svelte): para ações que não dá para desfazer sem querer.
   // Arrastar o botão até o fim confirma; soltar antes volta com mola. Teclado: Enter ou espaço no botão confirma.
   let { label, onconfirm, color = '#ff6b5a' }: { label: string; onconfirm: () => void; color?: string } = $props();
@@ -20,7 +21,7 @@
 
 <div class="slide" bind:this={track} style="--c:{color};--k:{k}" class:dragging={drag !== null}>
   <span class="text" aria-hidden="true">{label}</span>
-  <button bind:this={knob} class="knob" style="transform:translateX({x}px)" aria-label="{label}: deslize até o fim ou aperte Enter"
+  <button bind:this={knob} class="knob" style="transform:translateX({x}px)" aria-label={msg.slide_aria({ label })}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
     onkeydown={e => { if ((e.key === 'Enter' || e.key === ' ') && !done) { e.preventDefault(); finish(); } }}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={done ? 'M5 12.5l4.5 4.5L19 7.5' : 'M9 6l6 6-6 6'} /></svg>

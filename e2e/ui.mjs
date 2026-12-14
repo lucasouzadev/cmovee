@@ -18,7 +18,7 @@ const defs = [
   { id: 'g', name: 'Academia', iconName: 'barbell', icon: 'M2 2h20v20H2z', color: '#ff3c82' }, { id: 'm', name: 'Mercado', iconName: 'basket', icon: 'M2 2h20v20H2z', color: '#ff9f2e' }];
 const pos = { w: { lat: me.latitude - 0.002, lon: me.longitude }, h: { lat: me.latitude + 0.0006, lon: me.longitude }, g: { lat: me.latitude + 0.002, lon: me.longitude + 0.001 }, m: { lat: me.latitude, lon: me.longitude + 0.004 } };
 async function ctxWith(seed = {}, opts = {}) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: me, permissions: ['geolocation'], colorScheme: 'dark', ...opts });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: me, permissions: ['geolocation'], colorScheme: 'dark', locale: 'pt-BR', ...opts });
   await ctx.addInitScript(([seed]) => { for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v)); }, [seed]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::|tiles|pmtiles|fetch/i.test(m.text())) errs.push(m.text()); });
   return { ctx, p, errs };
@@ -318,6 +318,21 @@ await t('UI 6a · aparência: Claro troca o tema, persiste; Automático segue o 
   await p.emulateMedia({ colorScheme: 'light' }); await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.getByRole('tab', { name: 'Automático' }).click(); await p.waitForTimeout(500);
   ok(await th() === 'light', 'auto com sistema claro'); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(500);
   ok(await th() === 'dark', 'auto não seguiu o sistema'); await ctx.close(); return 'claro → persiste → auto segue';
+});
+await t('UI 6b · idioma: English troca os textos, o <html lang> e persiste; Español idem', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  ok(await p.evaluate(() => document.documentElement.lang) === 'pt-BR', 'lang inicial');
+  await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.waitForTimeout(500);
+  await p.getByRole('tab', { name: 'English' }).click(); await p.waitForTimeout(3000);
+  ok(await p.evaluate(() => document.documentElement.lang) === 'en', 'lang não virou en');
+  await p.getByRole('tab', { name: 'Settings' }).click(); await p.waitForTimeout(400);
+  ok(await p.getByText('Email reminders').count() > 0, 'sem texto em inglês'); ok(await p.getByText('Lembretes por e-mail').count() === 0, 'sobrou português');
+  await p.screenshot({ path: OUT + '/e6b-en.png' });
+  await p.reload(); await p.waitForTimeout(2500); ok(await p.evaluate(() => document.documentElement.lang) === 'en', 'idioma não persistiu');
+  await p.getByRole('tab', { name: 'Settings' }).click(); await p.getByRole('tab', { name: 'Español' }).click(); await p.waitForTimeout(3000);
+  ok(await p.evaluate(() => document.documentElement.lang) === 'es', 'lang não virou es'); ok(await p.getByRole('tab', { name: 'Ajustes' }).count() > 0, 'sem aba Ajustes em es');
+  await ctx.close(); return 'pt-BR → en → es, persistente';
 });
 await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a imagem do aviso', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);

@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   export type Note = { id: number; title: string; body?: string; icon?: string; color?: string; xp?: number; undo?: () => void };
 </script>
 
@@ -37,7 +38,7 @@
       <p class="body">{#if note.xp}<em>+{note.xp} XP</em>{/if}{note.body ?? ''}</p>
     {/if}
   </div>
-  {#if note.undo}<button onclick={() => { note.undo?.(); onclose(); }}>Desfazer</button>{/if}
+  {#if note.undo}<button onclick={() => { note.undo?.(); onclose(); }}>{msg.undo()}</button>{/if}
 </div>
 
 <style>
