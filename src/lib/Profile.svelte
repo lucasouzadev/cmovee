@@ -1,4 +1,6 @@
 <script lang="ts">
+  import GlassTabs from './ui/GlassTabs.svelte';
+  import GlassMenu from './ui/GlassMenu.svelte';
   import { glass } from './glass/action';
     import { journal } from './profile';
   import { validEmail } from './reminders';
@@ -19,6 +21,7 @@
   let { missions, places, now, name, avatar, email, confirmed, onemail, onintro, onname, onavatar, oncompass, ontasks }: Props = $props();
 
   let more = $state(false);
+  let menuOpen = $state(false), file: HTMLInputElement;
   let tab = $state<'diario' | 'semana' | 'ajustes'>('diario');
   const todo = $derived(missions.filter(m => m.status !== 'done'));
   // Lugares das tarefas pendentes (sem repetir) viram os mini-stickers do cartão de nível.
@@ -83,13 +86,25 @@
 
   <main>
     <header>
-      <label class="avatar" aria-label="Trocar foto">
-        <span class="face">
-          {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} gain={1.15} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
-        </span>
-        <input type="file" accept="image/*" onchange={pick} />
-        <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
-      </label>
+      <!-- O avatar abre um menu que cresce dele: trocar ou tirar a foto, rever a introdução. -->
+      <GlassMenu label="Foto e perfil" bind:open={menuOpen} items={[
+        { label: avatar ? 'Trocar foto' : 'Escolher foto', icon: camIcon, run: () => file.click() },
+        ...(avatar ? [{ label: 'Tirar foto', icon: trashIcon, danger: true, run: () => onavatar('') }] : []),
+        { label: 'Rever a introdução', icon: compassIcon, run: onintro },
+      ]}>
+        {#snippet trigger({ toggle, open })}
+          <button class="avatar" aria-label="Foto e perfil" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
+            <span class="face">
+              {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} gain={1.15} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+            </span>
+            <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
+          </button>
+        {/snippet}
+      </GlassMenu>
+      <input class="file" type="file" accept="image/*" bind:this={file} onchange={pick} aria-label="Foto do perfil" tabindex="-1" />
+      {#snippet camIcon()}<Icon name="camera" />{/snippet}
+      {#snippet trashIcon()}<Icon name="trash" />{/snippet}
+      {#snippet compassIcon()}<Icon name="compass" />{/snippet}
       <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder="Seu nome" maxlength="40" aria-label="Seu nome" />
       <div class="tags"><span>{title}</span><span>{st.current > 0 ? `${st.current} ${st.current === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Começando'}</span></div>
     </header>
@@ -124,11 +139,7 @@
       {/each}
     </div>
 
-    <div class="chips tabs" role="tablist" aria-label="Seções do perfil">
-      {#each [['diario', 'Diário'], ['semana', 'Semana'], ['ajustes', 'Ajustes']] as [id, label]}
-        <button class="chip" role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
-      {/each}
-    </div>
+    <div class="tabwrap"><GlassTabs label="Seções do perfil" bind:value={tab} items={[{ id: 'diario', label: 'Diário' }, { id: 'semana', label: 'Semana' }, { id: 'ajustes', label: 'Ajustes' }]} /></div>
 
     {#if tab === 'diario'}
       {#each days as d, i (d.label)}
@@ -193,8 +204,10 @@
   .face { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--bg); }
   .face b { font-size: 36px; font-weight: 600; color: #e6e6e6; }
   .face .anon { width: 44px; height: 44px; color: #6a6a6a; }
-  .avatar input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .avatar:focus-within { outline: 2px solid #fff8; outline-offset: 4px; border-radius: 50%; }
+  .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .avatar:focus-visible { outline: 2px solid #fff8; outline-offset: 4px; border-radius: 50%; }
+  .avatar:active .face { transform: scale(.96); }
+  .face { transition: transform .15s; }
   .stk { position: absolute; right: -22px; top: -10px; pointer-events: none; }
   .name { margin-top: 12px; width: 100%; text-align: center; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -.035em; color: var(--ink); background: none; border: 0; padding: 0; border-radius: 0; text-overflow: ellipsis; }
   .name:focus { outline: 0; }
@@ -227,7 +240,7 @@
   .badge:not(.got) b { color: #7a7a7a; }
   .badge small { font-size: 10px; color: #5f5f5f; line-height: 1.25; max-width: 84px; }
 
-  .tabs { margin-top: 30px; }
+  .tabwrap { margin-top: 30px; }
 
   .mail { width: 100%; margin-top: 8px; }
   .mailbtn { width: 100%; margin-top: 8px; min-height: 44px; font-size: 15px; }

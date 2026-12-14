@@ -29,6 +29,8 @@
   import Sheet from './lib/Sheet.svelte';
   import Tasks from './lib/Tasks.svelte';
   import Trail from './lib/Trail.svelte';
+  import Morph from './lib/ui/Morph.svelte';
+  import SlideConfirm from './lib/ui/SlideConfirm.svelte';
   import { toFix } from './lib/islands';
   import Notice, { type Note } from './lib/Notice.svelte';
   import Onboarding from './lib/Onboarding.svelte';
@@ -85,7 +87,7 @@
   let draft = $state<Draft>(blank());
 
   // Avisos e celebrações.
-  let note = $state<Note | null>(null);
+  let notes = $state<Note[]>([]);   // pilha de avisos: o mais novo na frente, no máximo 3
   let levelUp = $state<number | null>(null);
   let pop_ = $state<{ id: string; n: number } | null>(null);   // ícone que acabou de ganhar missão: cai na borda da bússola
   let pulse = $state(0);                                       // onda saindo da seta ao chegar
@@ -296,7 +298,6 @@
     stopGps = startGps(onFix, e => { gps = e; if (e === 'denied') { stopGps?.(); stopGps = undefined; } });
   }
 
-  let noteTimer: ReturnType<typeof setTimeout>;
   // Prazo vencendo com o app aberto: avisa uma vez por missão (ao abrir o app, as já vencidas não viram aviso).
   const overdue = new Set<string>();
   let seeded = false;
@@ -310,10 +311,12 @@
       say({ title: 'Prazo vencido', body: `${m.title} · −${missedXp(m)} XP`, icon: p?.icon, color: p?.color });
     }
   });
+  let noteSeq = 0;
+  const hush = (id: number) => (notes = notes.filter(x => x.id !== id));
   function say(n: Omit<Note, 'id'>, ms = 4200) {
-    clearTimeout(noteTimer);
-    note = { ...n, id: Date.now() };
-    noteTimer = setTimeout(() => (note = null), n.undo ? 6000 : ms);
+    const id = ++noteSeq;
+    notes = [...notes, { ...n, id }].slice(-3);
+    setTimeout(() => hush(id), n.undo ? 6000 : ms);
   }
 
   function saveMission(m: Mission) {
@@ -333,7 +336,7 @@
     const [gone] = missions.splice(i, 1);
     missions.forEach(x => (x.conditions = x.conditions.filter(c => !(c.kind === 'after' && c.missionId === gone.id))));
     closeAll();
-    say({ title: 'Missão apagada', body: gone.title, undo: () => { missions.splice(Math.min(i, missions.length), 0, gone); note = null; } });
+    say({ title: 'Missão apagada', body: gone.title, undo: () => { missions.splice(Math.min(i, missions.length), 0, gone); } });
   }
   // Mudança vinda de uma sub-folha: vai para o rascunho ou direto para o lugar salvo.
   function patch(target: string | null, p: Partial<Draft>) {
@@ -359,7 +362,7 @@
     defs = defs.filter(d => d.id !== id);
     const next = { ...stored }; delete next[id]; stored = next; savePlaces(next);
     pop();
-    say({ title: 'Lugar removido', body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); note = null; } });
+    say({ title: 'Lugar removido', body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); } });
   }
   function start(m: Mission) {
     missions.forEach(x => { if (x.status === 'active') x.status = 'open'; });
@@ -380,7 +383,7 @@
     // Trilha: fechar a parada ativa puxa o próximo passo livre (e desfazer devolve).
     const wasActive = before === 'active', next = m.step && wasActive ? trailNext(missions, world, m) : undefined;
     if (next) { missions.forEach(x => { if (x.status === 'active') x.status = 'open'; }); next.status = 'active'; }
-    const undone = () => { m.status = before; delete m.doneAt; delete m.xp; delete m.quit; if (next) next.status = 'open'; note = null; };
+    const undone = () => { m.status = before; delete m.doneAt; delete m.xp; delete m.quit; if (next) next.status = 'open'; };
     const tail = next ? ` · próxima: “${next.title}”` : freed ? ` · liberou “${freed.title}”` : '';
     say(quit
       ? { title: 'Você desistiu', body: `${m.title}${gain ? ' · metade do XP: você chegou perto' : ''}${tail}`, xp: gain || undefined, icon: p?.icon, color: p?.color, undo: undone }
@@ -392,12 +395,9 @@
     setTimeout(() => { ringBump++; if (up > level) setTimeout(() => (levelUp = up), 350); }, 900);
   }
   const complete = (m: Mission) => close(m);
-  // Desistir pede um segundo toque (o botão vira "Confirmar") para um esbarrão não fechar a missão.
-  let quitting = $state<string | null>(null), quitTimer: ReturnType<typeof setTimeout> | undefined;
-  function quit(m: Mission) {
-    if (quitting !== m.id) { quitting = m.id; clearTimeout(quitTimer); quitTimer = setTimeout(() => (quitting = null), 3500); return; }
-    quitting = null; close(m, true);
-  }
+  // Desistir abre um "deslize para confirmar": um esbarrão não fecha a missão.
+  let quitting = $state<string | null>(null);
+  const quit = (m: Mission) => (quitting = quitting === m.id ? null : m.id);
   function pill() {
     if (open.length) { openId = active?.id ?? open[0]?.id ?? null; dir = 1; stack = [{ k: 'missions', place: 'all' }]; }
     else { dir = 1; stack = [{ k: 'edit', mission: null, preset: '' }]; }
@@ -505,7 +505,7 @@
     <!-- Pílula principal: maior e mais baixa, no espaço vazio entre a bússola e a borda. -->
     <button class="pill" class:goal={!!goal} class:arrived style="--c:{goal?.color ?? 'var(--ink)'}" use:glass={{ tint: 0.24, optics: glassTone(guideColor), backdrop: 'main' }} onclick={pill}>
       {#if goal}<i><Icon d={goal.icon} /></i>{:else if !open.length}<i class="plus"><Icon name="plus" /></i>{/if}
-      {#key label}<span>{label}</span>{/key}
+      <span><Morph text={label} /></span>
     </button>
   {/if}
   {#if area}<p class="osm">{creditOf(area)}</p>{/if}
@@ -560,9 +560,13 @@
                   <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label="Editar {m.title}"><Icon name="pencil-simple" />Editar</button>
                   {#if m.status === 'active'}
                     {@const q = quitXp(m, placeOf(m)?.distance, now)}
-                    <button class="tile-btn quit" class:arm={quitting === m.id} onclick={() => quit(m)} aria-label="Desistir de {m.title}"><Icon name="flag" />{quitting === m.id ? (q ? `Confirmar · +${q}` : 'Confirmar') : 'Desistir'}</button>
+                    <button class="tile-btn quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)} aria-label="Desistir de {m.title}"><Icon name="flag" />{quitting === m.id ? 'Cancelar' : 'Desistir'}</button>
                   {/if}
                 </div>
+                {#if m.status === 'active' && quitting === m.id}
+                  {@const q = quitXp(m, placeOf(m)?.distance, now)}
+                  <div class="slidewrap"><SlideConfirm label={q ? `Deslize para desistir · +${q} XP` : 'Deslize para desistir · sem XP'} onconfirm={() => { quitting = null; close(m, true); }} /></div>
+                {/if}
               </div>
             {/if}
           </div>
@@ -683,9 +687,9 @@
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
-{#if note}
-  {#key note.id}<Notice {note} onclose={() => (note = null)} />{/key}
-{/if}
+{#each notes as n, i (n.id)}
+  <Notice note={n} depth={notes.length - 1 - i} onclose={() => hush(n.id)} />
+{/each}
 {#if flyXp}
   {#key flyXp.n}<b class="xpfly" use:fly aria-hidden="true">+{flyXp.xp}</b>{/key}
 {/if}
@@ -723,11 +727,10 @@
   .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: #3a3a3a; pointer-events: none; }
 
   /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */
-  .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
+  .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; width: max-content; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
     background: #161616; color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
   .pill:active { transform: scale(.96); }
-  .pill span { overflow: hidden; text-overflow: ellipsis; animation: swap .35s cubic-bezier(.2,.8,.2,1); }
-  @keyframes swap { from { opacity: 0; transform: translateY(5px); } }
+  .pill > span { overflow: hidden; min-width: 0; }
   .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c); }
   .pill .plus { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--home); color: #111; }
   .pill.goal { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }

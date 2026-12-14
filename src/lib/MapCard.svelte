@@ -14,6 +14,7 @@
   import { glide, meters, type Pos } from './geo';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
+  import SlideConfirm from './ui/SlideConfirm.svelte';
   import { glass } from './glass/action';
   import { glassDirty, glassHold } from './glass/dirty';
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
@@ -48,7 +49,7 @@
   const sel = $derived(places.find(p => p.id === picked));
   // Desistir pede um segundo toque (vira "Confirmar") para um esbarrão não fechar a missão.
   let quitting = $state<string | null>(null);
-  const quit = (m: Mission) => { if (quitting === m.id) { quitting = null; onquit?.(m); } else { quitting = m.id; setTimeout(() => { if (quitting === m.id) quitting = null; }, 3500); } };
+  const quit = (m: Mission) => (quitting = quitting === m.id ? null : m.id);   // abre (ou fecha) o deslizar para confirmar
   // Seguindo uma missão: só o pino dela (e o que você tocou). Os outros somem para não competir com o caminho.
   const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === next?.id || p.id === picked) : places);
   const selMissions = $derived(sel ? missions.filter(m => m.status !== 'done' && m.placeId === sel.id) : []);
@@ -469,7 +470,8 @@
             <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>Concluir +{xpFor(m, now)}</button>
             {#if m.status === 'active' && onquit}
               {@const q = quitXp(m, sel.distance, now)}
-              <button class="chip quit" class:arm={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? (q ? `Confirmar +${q}` : 'Confirmar') : 'Desistir'}</button>
+              <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? 'Cancelar' : 'Desistir'}</button>
+              {#if quitting === m.id}<div class="slidewrap"><SlideConfirm label={q ? `Deslize para desistir · +${q} XP` : 'Deslize para desistir · sem XP'} onconfirm={() => { quitting = null; onquit(m); }} /></div>{/if}
             {/if}
           {/if}
         </div>
@@ -582,7 +584,7 @@
   .head small { font-size: 13px; color: var(--dim); }
   .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: #d0d0d0; }
   .x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .m { display: flex; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); }
+  .m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); }
   .mt { flex: 1; min-width: 0; }
   .mt b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt small { display: block; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -591,5 +593,6 @@
   .lock { width: 20px; height: 20px; color: #6a6a6a; }
   .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
-  .chip.quit.arm { background: #ff6b5a; color: #0c0c0c; }
+  .chip.quit.arm { background: #ff6b5a26; color: #ff8a7a; }
+  .slidewrap { flex-basis: 100%; margin-top: 4px; }
 </style>

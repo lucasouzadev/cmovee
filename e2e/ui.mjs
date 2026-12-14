@@ -180,10 +180,13 @@ await t('UI 5d · desistir perto do objetivo pede confirmação e dá metade do 
   ok(await p.locator('.card .here').count() === 1, 'sem "Você está aqui" a 67 m da Casa');
   ok(await p.locator('.card .pin[aria-label^="Casa"]').count() === 0, 'pino da Casa continua sobre você');
   await p.locator('.card .here .tag').click(); await p.waitForTimeout(700);
-  await p.getByRole('button', { name: 'Desistir' }).click(); await p.waitForTimeout(200);
-  const arm = await p.locator('.chip.quit.arm').innerText(); ok(/Confirmar \+\d+/.test(arm), 'botão armado: ' + arm);
+  await p.getByRole('button', { name: 'Desistir' }).click(); await p.waitForTimeout(300);
+  const arm = await p.locator('.slide .text').innerText(); ok(/desistir · \+\d+ XP/.test(arm), 'trilho: ' + arm);
   ok(await p.locator('.notice').count() === 0, 'fechou no primeiro toque');
-  await p.locator('.chip.quit.arm').click(); await p.waitForTimeout(800);
+  const k = await p.locator('.slide .knob').boundingBox(), tr = await p.locator('.slide').boundingBox();
+  await p.mouse.move(k.x + 24, k.y + 24); await p.mouse.down(); await p.mouse.move(k.x + 80, k.y + 24, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(600);
+  ok(await p.locator('.notice').count() === 0, 'meio caminho já confirmou');
+  await p.mouse.move(k.x + 24, k.y + 24); await p.mouse.down(); await p.mouse.move(tr.x + tr.width - 20, k.y + 24, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(900);
   const body = await p.locator('.notice').innerText(); ok(/desistiu/i.test(body) && /metade/i.test(body), 'aviso: ' + body.replace(/\n/g, ' '));
   await ctx.close(); return arm;
 });
@@ -217,6 +220,72 @@ await t('UI 5g · pino de lugar concluído hoje ganha ✓ e apaga', async () => 
   const d = await p.locator('.card .pin.done').evaluateAll(es => es.map(e => e.getAttribute('aria-label')));
   ok(d.length === 1 && /^Academia.*concluído/.test(d[0]), 'concluídos: ' + d);
   await ctx.close(); return d[0];
+});
+
+// ---------- 5h. componentes de vidro ----------
+await t('UI 5h · abas: a lente vai até a aba escolhida (clique e setas)', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  const lens = async () => p.locator('.lens').evaluate(e => e.getBoundingClientRect().x);
+  const tab = n => p.getByRole('tab', { name: n });
+  const x0 = await lens(); await tab('Ajustes').click(); await p.waitForTimeout(700); const x1 = await lens();
+  ok(x1 - x0 > 60, 'lente não andou: ' + x0 + '→' + x1); ok(await tab('Ajustes').getAttribute('aria-selected') === 'true', 'aba não selecionada');
+  await tab('Ajustes').focus(); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(700);
+  ok(await tab('Semana').getAttribute('aria-selected') === 'true', 'seta não trocou'); ok(await tab('Semana').evaluate(e => e === document.activeElement), 'foco não seguiu');
+  await ctx.close(); return `lente ${x0.toFixed(0)} → ${x1.toFixed(0)} px`;
+});
+await t('UI 5i · menu do avatar: cresce do botão, setas, Esc fecha e devolve o foco', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  await p.getByRole('button', { name: 'Foto e perfil' }).click(); await p.waitForTimeout(500);
+  const items = await p.getByRole('menuitem').allInnerTexts(); ok(items.join('|') === 'Escolher foto|Rever a introdução', 'itens: ' + items);
+  ok(await p.getByRole('menuitem').first().evaluate(e => e === document.activeElement), 'foco não foi ao 1º item');
+  await p.keyboard.press('ArrowDown'); ok(await p.getByRole('menuitem').nth(1).evaluate(e => e === document.activeElement), 'seta não desceu');
+  await p.screenshot({ path: OUT + '/e5i-menu.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  ok(await p.getByRole('menu').count() === 0, 'Esc não fechou'); ok(await p.getByRole('button', { name: 'Foto e perfil' }).evaluate(e => e === document.activeElement), 'foco não voltou');
+  await p.getByRole('button', { name: 'Foto e perfil' }).click(); await p.waitForTimeout(400); await p.getByRole('menuitem', { name: 'Rever a introdução' }).click(); await p.waitForTimeout(500);
+  ok(await p.locator('.skip').count() === 1, 'introdução não abriu'); await ctx.close(); return items.join(', ');
+});
+await t('UI 5j · formulário: lugar pela lista, prazo em rolo, switch e caixa de marcar', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').first().click(); await p.waitForTimeout(400);
+  await p.locator('.tasks .add').click(); await p.waitForTimeout(600);
+  await p.getByLabel('Título').fill('Levar o carro');
+  await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  ok(await p.locator('.list [role=option]').count() === 5, 'opções: ' + await p.locator('.list [role=option]').count());
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  const lugar = await p.getByRole('button', { name: /^Lugar:/ }).innerText(); ok(lugar === 'Casa', 'lugar: ' + lugar);
+  const due0 = await p.getByRole('button', { name: /^Prazo:/ }).innerText();
+  await p.getByRole('button', { name: /^Prazo:/ }).click(); await p.waitForTimeout(500);
+  await p.getByRole('spinbutton', { name: 'Hora' }).focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(700);
+  const due1 = await p.getByRole('button', { name: /^Prazo:/ }).innerText(); ok(due1 !== due0 && /\d\d:\d\d/.test(due1), 'prazo: ' + due0 + ' → ' + due1);
+  await p.screenshot({ path: OUT + '/e5j-reel.png' });
+  await p.locator('details summary').click(); await p.waitForTimeout(200);
+  const sw = p.getByRole('switch', { name: /Só estando no lugar/ }); ok(!(await sw.isDisabled()), 'switch desligado com lugar escolhido');
+  await sw.check(); await p.locator('input.cb').check(); await p.waitForTimeout(150);
+  const r = await p.locator('summary em').innerText(); ok(/8h–18h/.test(r) && /em Casa/.test(r), 'resumo: ' + r);
+  await p.screenshot({ path: OUT + '/e5j-form.png' });
+  await p.getByRole('button', { name: /Salvar|Criar/ }).first().click(); await p.waitForTimeout(600);
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('bussola.missoes.v1')).find(m => m.title === 'Levar o carro'));
+  ok(saved && saved.placeId === 'h' && saved.conditions.length === 2, 'salvo: ' + JSON.stringify(saved?.conditions));
+  await ctx.close(); return `${lugar}; ${due0} → ${due1}; ${r}`;
+});
+await t('UI 5k · avisos empilham (o novo na frente) e a pílula rola os números', async () => {
+  const seed = [mk('a', 'Reunião', 'w', 3, 2, 'active'), mk('b', 'Treino', 'g', 5, 2, 'open'), mk('c', 'Pão', 'm', 5, 1, 'open')];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.pill', { timeout: 30000 }); await p.waitForTimeout(2000);
+  ok(await p.locator('.pill .odo').count() >= 2, 'pílula sem odômetro: ' + await p.locator('.pill').innerText());
+  await p.locator('.pill').click(); await p.waitForTimeout(600);
+  for (const n of ['Treino', 'Pão']) {
+    await p.locator('.mission .row', { hasText: n }).click(); await p.waitForTimeout(400);
+    await p.screenshot({ path: OUT + '/e5k-' + n + '.png' });
+    await p.locator('.mission.isOpen .btn-done').click(); await p.waitForTimeout(500);
+    if (n === 'Treino' && !(await p.locator('.mission .row', { hasText: 'Pão' }).isVisible())) { await p.locator('.pill').click(); await p.waitForTimeout(600); }
+  }
+  const n = await p.locator('.notice').count(), back = await p.locator('.notice.back').count();
+  ok(n === 2 && back === 1, `avisos ${n}, atrás ${back}`);
+  await p.screenshot({ path: OUT + '/e5k-stack.png' }); await ctx.close(); return `${n} avisos, ${back} atrás`;
 });
 
 // ---------- 6. vidro x aviso ----------

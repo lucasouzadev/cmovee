@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Mission, PlaceDef, Priority } from './missions';
   import { PRIORITIES, uid } from './missions';
+  import GlassSelect from './ui/GlassSelect.svelte';
+  import DateReel from './ui/DateReel.svelte';
 
   // Só o conteúdo: a folha (título, fechar, botões de baixo) vem de fora. Os botões de baixo enviam este form pelo id "mf".
   type Props = { mission: Mission | null; preset?: string; missions: Mission[]; places: PlaceDef[]; onsave: (m: Mission) => void };
@@ -79,19 +81,14 @@
   </div>
   <!-- Lugar e prazo como linhas (rótulo à esquerda, valor à direita): mais calmo que dois campos empilhados. -->
   <div class="rows">
-    <label class="line">Lugar
-      <select bind:value={placeId}>
-        <option value="">Sem lugar</option>
-        {#each places as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-      </select>
-    </label>
-    <label class="line">Prazo<input type="datetime-local" bind:value={due} /></label>
+    <GlassSelect label="Lugar" bind:value={placeId} options={[{ value: '', label: 'Sem lugar' }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address }))]} />
+    <DateReel bind:value={due} />
   </div>
 
   <details bind:open={more}>
     <summary><span>Condições<em>{rule ? `Libera ${rule}` : 'Sempre liberada'}</em></span></summary>
     <div class="conds">
-      <label class="check"><input type="checkbox" bind:checked={useHours} />Só entre
+      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />Só entre
         <select bind:value={from} disabled={!useHours} aria-label="Hora inicial">{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select> e
         <select bind:value={to} disabled={!useHours} aria-label="Hora final">{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select>
       </label>
@@ -102,16 +99,11 @@
       </div>
       <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, explica em vez de mostrar um seletor vazio. -->
       {#if others.length}
-        <label>Só depois de concluir
-          <select bind:value={after}>
-            <option value="">Qualquer momento</option>
-            {#each others as o (o.id)}<option value={o.id}>{o.title}{placeName(o.placeId) ? ` · ${placeName(o.placeId)}` : ''}</option>{/each}
-          </select>
-        </label>
+        <GlassSelect label="Só depois de concluir" bind:value={after} options={[{ value: '', label: 'Qualquer momento' }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
       {:else}
         <p class="hint">Para encadear (“só depois de…”), crie outra missão primeiro.</p>
       {/if}
-      <label class="check"><input type="checkbox" bind:checked={mustBeThere} disabled={!placeId} />Só estando no lugar{#if !placeId}<small class="hint">escolha um lugar acima</small>{/if}</label>
+      <label class="check sw"><span>Só estando no lugar{#if !placeId}<small class="hint">escolha um lugar acima</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
     </div>
   </details>
 
@@ -129,17 +121,14 @@
   .chip small { font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
   .chip.on small { opacity: .7; }
   .rows { display: flex; flex-direction: column; margin-top: 10px; border-top: 1px solid var(--line); }
-  .line { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 12px !important; min-height: 54px; border-bottom: 1px solid var(--line); font-size: 16px !important; color: var(--ink) !important; }
-  .line select, .line input { width: auto !important; max-width: 62%; flex: 0 1 auto; min-height: 36px !important; padding: 6px 12px !important; border-radius: 18px !important; background: var(--fill) !important; text-align: right; font-size: 15px !important; }
-  input[type='datetime-local'] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
-  input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; }
   .prio [data-p='1'] { --c: #d0d0d0; } .prio [data-p='2'] { --c: #ffd00d; } .prio [data-p='3'] { --c: #ff6b5a; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dim); }
   label.check { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); font-size: 15px; min-height: 44px; }
   input, textarea, select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--field); border: 0; border-radius: 14px; padding: 10px 12px; min-height: 46px; -webkit-user-select: text; user-select: text; }
   input:focus, textarea:focus, select:focus { outline: 0; }
   textarea { resize: none; }
-  label.check input { min-height: 0; width: 20px; height: 20px; flex: none; accent-color: var(--home); }
+  label.check.sw { justify-content: space-between; flex-wrap: nowrap; }
+  label.check.sw small { display: block; }
   label.check select { width: auto; min-height: 36px; padding: 4px 8px; }
   details { margin-top: 2px; }
   summary { min-height: 54px; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 16px; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
