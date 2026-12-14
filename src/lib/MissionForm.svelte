@@ -4,6 +4,7 @@
   import { PRIORITIES, uid } from './missions';
   import GlassSelect from './ui/GlassSelect.svelte';
   import GlassAccordion from './ui/GlassAccordion.svelte';
+  import GlassSlider from './ui/GlassSlider.svelte';
   import DateReel from './ui/DateReel.svelte';
 
   // Só o conteúdo: a folha (título, fechar, botões de baixo) vem de fora. Os botões de baixo enviam este form pelo id "mf".
@@ -16,7 +17,6 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
   const DAYS = [msg.wd0(), msg.wd1(), msg.wd2(), msg.wd3(), msg.wd4(), msg.wd5(), msg.wd6()];
-  const HOUR_OPTS = Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: `${i}h` }));
 
   // Estado inicial vem da missão (editar) ou de valores padrão (nova). O formulário é recriado a cada abertura,
   // então ler a prop uma vez é o que queremos; editar nunca muda o original até salvar.
@@ -33,9 +33,8 @@
   let placeId = $state(m?.placeId ?? preset);
   let due = $state(toInput(m?.due ?? Math.ceil((Date.now() + 3 * 3.6e6) / 9e5) * 9e5));
   let useHours = $state(!!hoursC);
-  // GlassSelect fala texto; o resto do formulário fala número.
-  let fromS = $state(String(hoursC?.kind === 'hours' ? hoursC.from : 8)), toS = $state(String(hoursC?.kind === 'hours' ? hoursC.to : 18));
-  const from = $derived(Number(fromS)), to = $derived(Number(toS));
+  let fromN = $state(hoursC?.kind === 'hours' ? hoursC.from : 8), toN = $state(hoursC?.kind === 'hours' ? hoursC.to : 18);
+  const from = $derived(fromN), to = $derived(toN);
   let days = $state<number[]>(daysC?.kind === 'weekdays' ? [...daysC.days] : []);
   let after = $state(afterC?.kind === 'after' ? afterC.missionId : '');
   let mustBeThere = $state(!!atC);
@@ -91,8 +90,8 @@
   <GlassAccordion title={msg.conditions()} hint={rule ? msg.rules_lead({ rules: rule }) : msg.always_open()} bind:open={more}>
     <div class="conds">
       <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}</label>
-      <GlassSelect label={msg.from_aria()} bind:value={fromS} options={HOUR_OPTS} disabled={!useHours} />
-      <GlassSelect label={msg.to_aria()} bind:value={toS} options={HOUR_OPTS} disabled={!useHours} />
+      <GlassSlider bind:lo={fromN} bind:hi={toN} min={0} max={24} label={msg.from_aria()} labelHi={msg.to_aria()} format={h => `${h}h`} disabled={!useHours} />
+      <p class="span" aria-hidden="true">{fromN}h – {toN}h</p>
       <div class="days" role="group" aria-label={msg.weekdays_aria()}>
         {#each DAYS as d, i}
           <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
@@ -133,6 +132,7 @@
   textarea { resize: none; }
   label.check.sw { justify-content: space-between; flex-wrap: nowrap; }
   label.check.sw small { display: block; }
+  .span { margin: 0; text-align: center; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
   .conds { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }

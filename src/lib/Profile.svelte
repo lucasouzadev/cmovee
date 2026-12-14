@@ -13,6 +13,8 @@
   import Sticker from './Sticker.svelte';
   import Halftone from './Halftone.svelte';
   import ActionButton from './ui/ActionButton.svelte';
+  import Badge from './ui/Badge.svelte';
+  import Counter from './ui/Counter.svelte';
   import { mixHex } from './tint';
   import type { Mission, PlaceDef } from './missions';
 
@@ -116,13 +118,13 @@
       {#snippet trashIcon()}<Icon name="trash" />{/snippet}
       {#snippet compassIcon()}<Icon name="compass" />{/snippet}
       <input class="name" value={name} oninput={e => onname(e.currentTarget.value)} placeholder={msg.name_ph()} maxlength="40" aria-label={msg.name_ph()} />
-      <div class="tags"><span>{title}</span><span>{st.current > 0 ? msg.streak_days({ count: st.current }) : msg.starting()}</span></div>
+      <div class="tags"><Badge text={title} /><Badge text={st.current > 0 ? msg.streak_days({ count: st.current }) : msg.starting()} /></div>
     </header>
 
     <section class="nums" aria-label={msg.numbers()}>
-      <div><b>{count}</b><small>{msg.n_missions()}</small></div>
-      <div><b>{xp}</b><small>{msg.xp_total()}</small></div>
-      <div><b>{st.best}</b><small>{msg.best_days()}</small></div>
+      <div><b><Counter value={count} /></b><small>{msg.n_missions()}</small></div>
+      <div><b><Counter value={xp} /></b><small>{msg.xp_total()}</small></div>
+      <div><b><Counter value={st.best} /></b><small>{msg.best_days()}</small></div>
     </section>
 
     <!-- Nível: barra tramada e a porta para as tarefas. -->
@@ -228,7 +230,6 @@
   .name:focus { outline: 0; }
   .name::placeholder { color: var(--faint); }
   .tags { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-  .tags span { padding: 5px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; color: var(--ink2); box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.19); }
 
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin-top: 22px; }
   .nums > div + div { border-left: 1px dotted rgb(var(--w) / 0.19); }

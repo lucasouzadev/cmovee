@@ -406,5 +406,6 @@
  "del_place_body": "“{name}” disappears from the map and compass. You can undo it right after.",
  "send_failed_btn": "Failed, try again",
  "color_wheel": "Colour wheel: hue and intensity",
- "color_hex": "Current colour {hex}"
+ "color_hex": "Current colour {hex}",
+ "trail_move_aria": "Move stop"
 }

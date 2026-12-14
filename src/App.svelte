@@ -38,7 +38,8 @@
   import GlassDialog from './lib/ui/GlassDialog.svelte';
   import GlassDropdownMenu from './lib/ui/GlassDropdownMenu.svelte';
   import { toFix } from './lib/islands';
-  import Notice, { type Note } from './lib/Notice.svelte';
+  import { type Note } from './lib/Notice.svelte';
+  import Toaster from './lib/ui/Toaster.svelte';
   import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
   import { CHROME, setChrome } from './lib/chrome';
@@ -720,9 +721,7 @@
     oncancel={() => (sure = null)} onconfirm={() => { const s = sure; sure = null; if (s?.k === 'mission') deleteMission(s.m); else if (s) removePlace(s.id); }} />
 {/if}
 
-{#each notes as n, i (n.id)}
-  <Notice note={n} depth={notes.length - 1 - i} onclose={() => hush(n.id)} />
-{/each}
+<Toaster {notes} onclose={hush} />
 {#if flyXp}
   {#key flyXp.n}<b class="xpfly" use:fly aria-hidden="true">+{flyXp.xp}</b>{/key}
 {/if}

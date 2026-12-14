@@ -406,5 +406,6 @@
  "del_place_body": "“{name}” desaparece del mapa y de la brújula. Puedes deshacerlo justo después.",
  "send_failed_btn": "Falló, reintentar",
  "color_wheel": "Rueda de color: tono e intensidad",
- "color_hex": "Color actual {hex}"
+ "color_hex": "Color actual {hex}",
+ "trail_move_aria": "Mover parada"
 }

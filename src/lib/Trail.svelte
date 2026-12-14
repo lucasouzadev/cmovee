@@ -2,6 +2,7 @@
   import { m as msg } from '../paraglide/messages.js';
   import { locked, missing, trailOf, timeLeft, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
+  import GlassButtonGroup from './ui/GlassButtonGroup.svelte';
 
   // Trilha de hoje (folha própria): as paradas em ordem, o que dá para pôr nela, e uma parada rápida "só de hoje"
   // num lugar que não vale salvar (aqui agora ou um toque no mapa).
@@ -30,11 +31,11 @@
           <i class:off><b class="n">{i + 1}</b></i>
           <span><b>{m.title}</b><small>{on ? msg.following() : off ? `${msg.trail_missing({ what: missing(m, world).toLowerCase() })} · ` : ''}{d?.until ? msg.only_today() : d?.name ?? msg.no_place()} · {timeLeft(m.due, now)}</small></span>
         </button>
-        <span class="mv">
+        <span class="mv"><GlassButtonGroup label={msg.trail_move_aria()}>
           <button onclick={() => ontrail(m, 'up')} disabled={i === 0} aria-label={msg.trail_up()}><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
           <button onclick={() => ontrail(m, 'down')} disabled={i === trail.length - 1} aria-label={msg.trail_down()}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
           <button onclick={() => ontrail(m, 'drop')} aria-label={msg.trail_drop()}><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
-        </span>
+        </GlassButtonGroup></span>
         {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </li>
     {/each}
@@ -77,6 +78,7 @@
   .stop i.off { opacity: .45; }
   .n { font-size: 15px; font-weight: 700; color: var(--c); }
   .mv { position: absolute; right: 52px; top: 50%; margin-top: -15px; display: flex; }
+  .mv :global(.bg) { height: 30px; }
   .mv button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--dim); }
   .mv button:disabled { opacity: .25; }
   .mv svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
