@@ -254,7 +254,7 @@
   .badge:not(.got) b { color: #7a7a7a; }
   .badge small { font-size: 10px; color: var(--faint); line-height: 1.25; max-width: 84px; }
 
-  .tabwrap { margin-top: 30px; }
+  .tabwrap { margin-top: 30px; display: flex; justify-content: center; }
   .tabwrap.look { margin-top: 4px; }
 
   .mail { width: 100%; margin-top: 8px; }

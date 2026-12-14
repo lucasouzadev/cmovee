@@ -531,12 +531,11 @@
   .drop { position: absolute; left: 6px; top: 2px; width: 36px; height: 47px; overflow: visible; filter: drop-shadow(0 3px 5px #0009); }
   .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 1px #0006); }
   .pin i svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .pin.quiet { opacity: .7; }
-  .pin.quiet .drop { filter: saturate(.55) brightness(.8) drop-shadow(0 3px 5px #0009); }
-  .pin.done { opacity: .45; }
-  .pin.done .drop { filter: saturate(.2) drop-shadow(0 3px 5px #0009); }
+  /* Pinos sempre opacos: o estado vem da cor, não de transparência. */
+  .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
+  .pin.done .drop { filter: saturate(.4) drop-shadow(0 3px 5px #0009); }
   .pin.on { transform: scale(1.25); z-index: 2; }
-  .pin.edge { transform: scale(.8); opacity: .8; }
+  .pin.edge { transform: scale(.8); }
   /* "Você está aqui": dois anéis na cor do lugar saindo de você, rótulo acima. */
   .here { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
   .ring { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--c); animation: ring 2s cubic-bezier(.2,.6,.4,1) infinite; }
@@ -579,7 +578,7 @@
   .far i { width: 22px; height: 22px; color: var(--c); }
   .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .far small { display: block; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;
+  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 36px; /* 44 do cartão − 8 de folga: curvas concêntricas */
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
   .head { display: grid; grid-template-columns: 40px 1fr 40px; gap: 12px; align-items: center; padding: 0 0 8px 4px; }
   .late { color: #ff7a6b; }

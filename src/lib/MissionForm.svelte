@@ -15,7 +15,7 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
   const DAYS = [msg.wd0(), msg.wd1(), msg.wd2(), msg.wd3(), msg.wd4(), msg.wd5(), msg.wd6()];
-  const HOURS = Array.from({ length: 24 }, (_, i) => i);
+  const HOUR_OPTS = Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: `${i}h` }));
 
   // Estado inicial vem da missão (editar) ou de valores padrão (nova). O formulário é recriado a cada abertura,
   // então ler a prop uma vez é o que queremos; editar nunca muda o original até salvar.
@@ -32,8 +32,9 @@
   let placeId = $state(m?.placeId ?? preset);
   let due = $state(toInput(m?.due ?? Math.ceil((Date.now() + 3 * 3.6e6) / 9e5) * 9e5));
   let useHours = $state(!!hoursC);
-  let from = $state(hoursC?.kind === 'hours' ? hoursC.from : 8);
-  let to = $state(hoursC?.kind === 'hours' ? hoursC.to : 18);
+  // GlassSelect fala texto; o resto do formulário fala número.
+  let fromS = $state(String(hoursC?.kind === 'hours' ? hoursC.from : 8)), toS = $state(String(hoursC?.kind === 'hours' ? hoursC.to : 18));
+  const from = $derived(Number(fromS)), to = $derived(Number(toS));
   let days = $state<number[]>(daysC?.kind === 'weekdays' ? [...daysC.days] : []);
   let after = $state(afterC?.kind === 'after' ? afterC.missionId : '');
   let mustBeThere = $state(!!atC);
@@ -89,10 +90,9 @@
   <details bind:open={more}>
     <summary><span>{msg.conditions()}<em>{rule ? msg.rules_lead({ rules: rule }) : msg.always_open()}</em></span></summary>
     <div class="conds">
-      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}
-        <select bind:value={from} disabled={!useHours} aria-label={msg.from_aria()}>{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select> {msg.and()}
-        <select bind:value={to} disabled={!useHours} aria-label={msg.to_aria()}>{#each HOURS as h}<option value={h}>{h}h</option>{/each}</select>
-      </label>
+      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}</label>
+      <GlassSelect label={msg.from_aria()} bind:value={fromS} options={HOUR_OPTS} disabled={!useHours} />
+      <GlassSelect label={msg.to_aria()} bind:value={toS} options={HOUR_OPTS} disabled={!useHours} />
       <div class="days" role="group" aria-label={msg.weekdays_aria()}>
         {#each DAYS as d, i}
           <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
@@ -128,12 +128,11 @@
   .prio [data-p='1'] { --c: #7cc7b0; } .prio [data-p='2'] { --c: #ffd00d; } .prio [data-p='3'] { --c: #ff6b5a; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dim); }
   label.check { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); font-size: 15px; min-height: 44px; }
-  input, textarea, select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--field); border: 0; border-radius: 14px; padding: 10px 12px; min-height: 46px; -webkit-user-select: text; user-select: text; }
-  input:focus, textarea:focus, select:focus { outline: 0; }
+  input, textarea { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--field); border: 0; border-radius: 14px; padding: 10px 12px; min-height: 46px; -webkit-user-select: text; user-select: text; }
+  input:focus, textarea:focus { outline: 0; }
   textarea { resize: none; }
   label.check.sw { justify-content: space-between; flex-wrap: nowrap; }
   label.check.sw small { display: block; }
-  label.check select { width: auto; min-height: 36px; padding: 4px 8px; }
   details { margin-top: 2px; }
   summary { min-height: 54px; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 16px; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }
