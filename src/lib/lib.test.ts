@@ -8,6 +8,7 @@ import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
+import { atkinson, curve, levels, sharpen } from './dither';
 import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, endOfDay, purgeToday, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
 import { done as gameDone, totalXp as totalXpOf } from './game';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
@@ -510,5 +511,40 @@ suite('lugar só de hoje', () => {
     const ontem = now - 864e5;
     const kept = purgeToday([d('salvo'), d('hoje', endOfDay(now)), d('velho', ontem), d('usado', ontem), d('feito', ontem)], [m('usado', 'open'), m('feito', 'done')], now).map(x => x.id);
     expect(kept).toEqual(['salvo', 'hoje', 'usado']);
+  });
+});
+
+suite('tramado Atkinson', () => {
+  const grid = (w: number, h: number, f: (x: number, y: number) => number) => Float32Array.from({ length: w * h }, (_, i) => f(i % w, Math.floor(i / w)));
+  test('preto e branco puros ficam como estão', () => {
+    expect(atkinson(grid(8, 8, () => 0), 8, 8).every(b => b === 0)).toBe(true);
+    expect(atkinson(grid(8, 8, () => 1), 8, 8).every(b => b === 1)).toBe(true);
+  });
+  test('cinza médio dá cerca de metade de tinta, sem grade fixa (diferente de Bayer)', () => {
+    const o = atkinson(grid(64, 64, () => 0.5), 64, 64), n = o.reduce((a, b) => a + b, 0) / o.length;
+    expect(n).toBeGreaterThan(0.35); expect(n).toBeLessThan(0.65);
+  });
+  test('o erro perdido (2/8) deixa as luzes limpas: 90% de cinza quase não tem pontos escuros', () => {
+    const o = atkinson(grid(64, 64, () => 0.9), 64, 64), dark = o.filter(b => !b).length / o.length;
+    expect(dark).toBeLessThan(0.12);
+  });
+  test('a densidade acompanha o brilho (rampa)', () => {
+    const o = atkinson(grid(64, 64, x => x / 63), 64, 64), left = o.filter((_, i) => i % 64 < 16).reduce((a, b) => a + b, 0), right = o.filter((_, i) => i % 64 >= 48).reduce((a, b) => a + b, 0);
+    expect(right).toBeGreaterThan(left * 4);
+  });
+  test('níveis: um pixel estourado não achata a foto; extremos viram 0 e 1', () => {
+    const l = grid(100, 10, x => 0.3 + (x / 99) * 0.2); l[0] = 0; l[1] = 1;
+    levels(l);
+    const mid = l[500 + 50]; expect(mid).toBeGreaterThan(0.3); expect(mid).toBeLessThan(0.7);
+    expect(Math.max(...l)).toBe(1); expect(Math.min(...l)).toBe(0);
+  });
+  test('curva em S: preserva 0, 0,5 e 1 e afasta o meio-tom', () => {
+    expect(curve(0)).toBe(0); expect(curve(1)).toBeCloseTo(1); expect(curve(0.5)).toBeCloseTo(0.5);
+    expect(curve(0.25)).toBeLessThan(0.25); expect(curve(0.75)).toBeGreaterThan(0.75);
+  });
+  test('nitidez: acentua a borda e não mexe em área lisa', () => {
+    const l = grid(16, 4, x => (x < 8 ? 0.3 : 0.7)); sharpen(l, 16, 4);
+    expect(l[1 * 16 + 7]).toBeLessThan(0.3); expect(l[1 * 16 + 8]).toBeGreaterThan(0.7);
+    expect(l[1 * 16 + 2]).toBeCloseTo(0.3, 2);
   });
 });

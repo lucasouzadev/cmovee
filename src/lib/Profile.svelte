@@ -79,9 +79,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
 
-  <!-- Cover: sem foto, relevo de mapa tramado na cor do seu lugar favorito; com foto, a própria foto tramada. -->
+  <!-- Cover: sempre o globo tramado na cor do seu lugar favorito; a foto aparece só no avatar, onde o rosto cabe e lê. -->
   <div class="cover" aria-hidden="true">
-    <Dither ink={inkOf} src={avatar} fade gain={0.85} />
+    <Dither ink={inkOf} />
   </div>
 
   <main>
@@ -95,7 +95,7 @@
         {#snippet trigger({ toggle, open })}
           <button class="avatar" aria-label="Foto e perfil" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
             <span class="face">
-              {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={2} gain={1.15} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+              {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={1} gain={1.05} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
             </span>
             <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
           </button>

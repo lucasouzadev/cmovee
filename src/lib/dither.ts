@@ -78,29 +78,73 @@ export function paintField(cv: HTMLCanvasElement, w: number, h: number, ink: str
   flush(k);
 }
 
+/** Estica os níveis: o 2º e o 98º percentil viram preto e branco (um pixel estourado não achata a foto). */
+export function levels(lum: Float32Array, lo = 0.02, hi = 0.98) {
+  const hist = new Uint32Array(256);
+  for (const l of lum) hist[Math.min(255, Math.max(0, Math.round(l * 255)))]++;
+  const at = (q: number) => { let n = 0; const goal = q * lum.length; for (let i = 0; i < 256; i++) { n += hist[i]; if (n >= goal) return i / 255; } return 1; };
+  const a = at(lo), b = Math.max(a + 0.2, at(hi));
+  for (let i = 0; i < lum.length; i++) lum[i] = Math.min(1, Math.max(0, (lum[i] - a) / (b - a)));
+}
+
+/** Curva em S suave (meio-tom mais aberto, extremos preservados): o rosto separa de sombras e luzes. */
+export const curve = (v: number, k = 0.55) => { const s = v * v * (3 - 2 * v); return v + (s - v) * k; };
+
+/** Nitidez (máscara de desfoque): realça os contornos antes do tramado, que sem isso os engole. */
+export function sharpen(lum: Float32Array, w: number, h: number, amount = 0.9) {
+  const src = Float32Array.from(lum);
+  const at = (x: number, y: number) => src[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) sum += at(x + i, y + j);
+    const blur = sum / 9;
+    lum[y * w + x] = Math.min(1, Math.max(0, src[y * w + x] + (src[y * w + x] - blur) * amount));
+  }
+}
+
 /**
- * Foto tramada em duas tintas: contraste esticado, luminância contra Bayer. `crop` = que parte (y) da foto fica no centro.
- * `fade` apaga a base (cover); `dark`/`light` são as duas tintas (`dark` = null deixa transparente).
+ * Difusão de erro de Atkinson (a do Mac clássico): cada pixel vira preto ou branco e espalha 6/8 do erro para 6 vizinhos
+ * (os outros 2/8 se perdem de propósito: o contraste fica mais forte e as luzes limpas ficam limpas). Devolve 1 = tinta clara.
+ * Ao contrário do Bayer, não deixa grade visível e desenha os traços finos (olhos, boca) onde eles estão.
+ */
+export function atkinson(lum: Float32Array, w: number, h: number): Uint8Array {
+  const buf = Float32Array.from(lum), out = new Uint8Array(w * h);
+  const give = (x: number, y: number, e: number) => { if (x >= 0 && x < w && y < h) buf[y * w + x] += e; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const old = buf[y * w + x], on = old > 0.5 ? 1 : 0, e = (old - on) / 8;
+    out[y * w + x] = on;
+    give(x + 1, y, e); give(x + 2, y, e); give(x - 1, y + 1, e); give(x, y + 1, e); give(x + 1, y + 1, e); give(x, y + 2, e);
+  }
+  return out;
+}
+
+/** Luminância da foto, na área w×h, já com níveis, curva e nitidez (tudo antes do tramado). */
+export function prepare(lum: Float32Array, w: number, h: number, gain = 1) {
+  levels(lum);
+  for (let i = 0; i < lum.length; i++) lum[i] = Math.min(1, curve(lum[i]) * gain);
+  sharpen(lum, w, h);
+}
+
+/**
+ * Foto tramada em duas tintas (Atkinson) na resolução da tela. `light`/`dark` são as tintas (`dark` = null deixa transparente).
  */
 export function paintPhoto(cv: HTMLCanvasElement, w: number, h: number, img: CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number },
-  o: { light: string; dark?: string | null; fade?: boolean; gain?: number }) {
+  o: { light: string; dark?: string | null; gain?: number }) {
   const k = open(cv, w, h); if (!k) return;
   const iw = img.naturalWidth ?? img.width ?? w, ih = img.naturalHeight ?? img.height ?? h;
   const t = document.createElement('canvas'); t.width = w; t.height = h;
   const g = t.getContext('2d', { willReadFrequently: true })!;
+  g.imageSmoothingQuality = 'high';
   const s = Math.max(w / iw, h / ih), dw = iw * s, dh = ih * s;   // cobre a área, centrada (um pouco acima, onde fica o rosto)
   g.drawImage(img, (w - dw) / 2, (h - dh) * 0.3, dw, dh);
   const px = g.getImageData(0, 0, w, h).data;
   const lum = new Float32Array(w * h);
-  let lo = 1, hi = 0;
-  for (let i = 0; i < w * h; i++) { const l = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255; lum[i] = l; if (l < lo) lo = l; if (l > hi) hi = l; }
-  const span = Math.max(0.2, hi - lo), light = rgb(o.light), dark = o.dark ? rgb(o.dark) : null, gain = o.gain ?? 1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = ((lum[y * w + x] - lo) / span);
-    v = Math.min(1, Math.max(0, (v - 0.5) * 1.35 + 0.5)) * gain;   // curva em S: sombras e luzes se separam, o rosto lê
-    if (o.fade) v *= Math.pow(1 - y / h, 0.8);
-    if (v > bayer(x, y)) put(k, x, y, light, 255);
-    else if (dark) put(k, x, y, dark, 255);
+  for (let i = 0; i < w * h; i++) lum[i] = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
+  prepare(lum, w, h, o.gain ?? 1);
+  const bits = atkinson(lum, w, h), light = rgb(o.light), dark = o.dark ? rgb(o.dark) : null;
+  for (let i = 0; i < w * h; i++) {
+    const x = i % w, y = (i - x) / w;
+    if (bits[i]) put(k, x, y, light, 255); else if (dark) put(k, x, y, dark, 255);
   }
   flush(k);
 }
