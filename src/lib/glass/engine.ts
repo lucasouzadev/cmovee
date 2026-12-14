@@ -412,6 +412,8 @@ export const GLOW = {
  * mirrors: glass in its own colour (tinted, or a lens frosted over at rest) shows nothing.
  * These values are the look.
  */
+/** Quanto sobra da luz que o vidro "inventa" sozinho (brilho no topo, cáustica): o reflexo de verdade vem dos vizinhos. */
+const LIGHT_OWN = 0.3
 export const MIRROR = {
   /**
    * How much of a neighbour shows on the rim's line (1 at most: the line is the rim light's own,
@@ -432,6 +434,9 @@ export const MIRROR = {
   soft: 1,
   /** How much more than its plain difference from the surface a neighbour counts. */
   gain: 1.8,
+  /** Diferença (já com o ganho) abaixo da qual o vizinho não reflete nada, e a partir da qual reflete por inteiro. */
+  floor: 0.14,
+  full: 0.5,
   /** How much a darker neighbour dims the rim (× the above; 0 = not at all). */
   dim: 0.65,
   /**
@@ -983,6 +988,7 @@ uniform sampler2D uAround;
 uniform vec4 uAroundBox;
 uniform float uAroundScale, uReach;
 uniform vec4 uMirror, uSeen;
+uniform vec2 uSeenFloor;
 uniform vec2 uBounce;
 uniform float uFall, uSoft;
 uniform vec2 uUnder;
@@ -1614,7 +1620,8 @@ void main() {
   vec3 differs = (seen - under) * uSeen.w;
   float much = max(max(abs(differs.r), abs(differs.g)), abs(differs.b));
   vec3 hue = differs / max(much, 1e-4);
-  much = min(much, 1.0);
+  // Só conta vizinho de cor bem diferente (ou aceso): diferença pequena é ruído de página, não reflexo.
+  much = smoothstep(uSeenFloor.x, uSeenFloor.y, min(much, 1.0));
   // On the rim it is the rim light's own line, no thicker; the band begins inside that line.
   float band = pow(1.0 - into, uFall) * uMirror.y * smoothstep(0.0, rimW * 1.8, -dist);
   float mirror = min(lit * max(rimLine * uMirror.x, band), 1.0) * much * mirrorShare;
@@ -2879,10 +2886,11 @@ function createEngine(): GlassEngine | null {
     set('uBevel', Math.max(m.bevel, 2))
     const k = m.tune ?? {}
     set('uRim', 0.55 * m.strength * (k.rim ?? 1))
-    set('uCaustic', 0.08 * m.strength * (k.caustic ?? 1))
+    // Luz própria do vidro (brilho no topo, cáustica): só um traço. O que aparece forte vem dos vizinhos (MIRROR).
+    set('uCaustic', 0.08 * m.strength * (k.caustic ?? 1) * LIGHT_OWN)
     set('uInner', 0.1 * m.strength * (k.inner ?? 1))
-    set('uTopRefl', 0.3 * m.strength * (k.reflection ?? 1))
-    set('uTopBase', 0.02 * m.strength * (k.reflection ?? 1))
+    set('uTopRefl', 0.3 * m.strength * (k.reflection ?? 1) * LIGHT_OWN)
+    set('uTopBase', 0.02 * m.strength * (k.reflection ?? 1) * LIGHT_OWN)
     set('uRimWidth', Math.max(0.05, k.rimWidth ?? 1))
     set('uFresnel', 0.02 * (k.fresnel ?? 1))
     // The band is as deep as a share of the glass's shorter half, and of its reach on glass taller than that.
@@ -2891,6 +2899,7 @@ function createEngine(): GlassEngine | null {
     set('uMirror', clamp(MIRROR.line) * mirror, MIRROR.band * mirror, deep, clamp(MIRROR.dim))
     set('uSoft', (Math.max(0, MIRROR.soft) * reached) / unit)
     const shares = Math.max(MIRROR.near + MIRROR.mid + MIRROR.far, 1e-3)
+    set('uSeenFloor', MIRROR.floor, MIRROR.full)
     set('uSeen', MIRROR.near / shares, MIRROR.mid / shares, MIRROR.far / shares, Math.max(0, MIRROR.gain))
     // The far side of the rim light takes the surroundings' colour on clear glass only.
     set('uBounce', Math.max(0, MIRROR.bounce), clamp(MIRROR.tint) * clear)

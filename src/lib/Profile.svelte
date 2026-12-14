@@ -11,12 +11,12 @@
   import { badges, ledger, levelOf, streak, titleOf, week, done } from './game';
   import Icon from './Icon.svelte';
   import Sticker from './Sticker.svelte';
-  import Dither from './Dither.svelte';
+  import Halftone from './Halftone.svelte';
   import { mixHex } from './tint';
   import type { Mission, PlaceDef } from './missions';
 
   // Perfil, como a referência (cover + avatar sobreposto, selos, números, nível com as tarefas, prateleira e abas), mas na linguagem do app:
-  // dithering (tramado de pontos, como a bússola e o mapa), ícones Phosphor, linhas planas. Sticker só como recompensa.
+  // meio-tom (halftone, como a bússola e o mapa), ícones Phosphor, linhas planas. Sticker só como recompensa.
   type Props = {
     missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; onemail: (v: string) => void; onintro: () => void;
     onname: (v: string) => void; onavatar: (v: string) => void; theme: Pref; ontheme: (p: Pref) => void; oncompass: () => void; ontasks: () => void;
@@ -88,9 +88,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
 
-  <!-- Cover: sempre o globo tramado na cor do seu lugar favorito; a foto aparece só no avatar, onde o rosto cabe e lê. -->
+  <!-- Cover: o globo em meio-tom na cor do seu lugar favorito; com foto, o avatar vira o banner, no mesmo meio-tom. -->
   <div class="cover" aria-hidden="true">
-    <Dither ink={inkOf} />
+    <Halftone ink={inkOf} src={avatar} cell={2} pitch={3} gain={1.05} />
   </div>
 
   <main>
@@ -104,7 +104,7 @@
         {#snippet trigger({ toggle, open })}
           <button class="avatar" aria-label={msg.menu_label()} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
             <span class="face">
-              {#if avatar}<Dither ink="#f1f1f1" paper="#141414" src={avatar} cell={1} gain={1.05} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+              {#if avatar}<Halftone ink="#f1f1f1" paper="#141414" src={avatar} cell={1} pitch={3} gain={1.05} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
             </span>
             <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
           </button>

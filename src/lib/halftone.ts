@@ -1,9 +1,6 @@
-// Dithering (tramado de pontos): duas tintas, sem meio-tom. É a mesma linguagem dos pontos da bússola e do mapa.
-// A matriz de Bayer 4×4 decide, pixel a pixel, se ele é tinta ou fundo; pontos de 2–3 px (a tela é ampliada sem suavizar).
-// Tudo é desenhado uma vez por mudança (cor, imagem, tamanho), não por quadro.
-
-const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-export const bayer = (x: number, y: number) => (B4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+// Meio-tom (halftone): a imagem vira pontos de uma tinta só, numa grade girada a 45°, e o brilho decide o tamanho do ponto
+// (como jornal impresso). É a mesma linguagem de pontos da bússola e do mapa. Tudo é desenhado uma vez por mudança
+// (cor, imagem, tamanho), não por quadro.
 
 export type Rgb = [number, number, number];
 export const rgb = (hex: string): Rgb => {
@@ -36,9 +33,27 @@ const put = (k: Ctx, x: number, y: number, c: Rgb, a: number) => { const i = (y 
 const flush = (k: Ctx) => k.cv.getContext('2d')!.putImageData(k.img, 0, 0);
 
 /**
- * Globo-bússola tramado: esfera sombreada (Lambert contra Bayer), continentes em ruído, meridianos e paralelos como linhas finas,
- * marcas de rosa-dos-ventos em volta e uma grade de pontos esparsa ao fundo. Centro em (cx, cy), fração da área.
- * Células de 2 px: o ponto é fino e a forma lê de longe.
+ * Tela de meio-tom: `lum` (0 = sem ponto, 1 = ponto cheio) vira cobertura 0–255 numa grade girada em `angle`.
+ * O ponto de cada célula é um círculo cujo raio cresce com a raiz do brilho (a área do ponto acompanha o brilho);
+ * raio 0,707·passo cobre a célula inteira. A borda tem 1 px de suavização para o ponto não serrilhar.
+ */
+export function halftone(lum: Float32Array, w: number, h: number, pitch = 4, angle = Math.PI / 4): Uint8Array {
+  const out = new Uint8Array(w * h), ca = Math.cos(angle), sa = Math.sin(angle);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x * ca + y * sa, v = -x * sa + y * ca;
+    const cu = (Math.floor(u / pitch) + 0.5) * pitch, cv = (Math.floor(v / pitch) + 0.5) * pitch;
+    const sx = Math.min(w - 1, Math.max(0, Math.round(cu * ca - cv * sa))), sy = Math.min(h - 1, Math.max(0, Math.round(cu * sa + cv * ca)));
+    const l = Math.min(1, Math.max(0, lum[sy * w + sx]));
+    // raio que dá a área certa: círculo inscrito até 78,5% de brilho; daí até 100% o ponto cresce até os cantos da célula
+    const r = (l < Math.PI / 4 ? pitch * Math.sqrt(l / Math.PI) : pitch * (0.5 + (l - Math.PI / 4) / (1 - Math.PI / 4) * 0.2071) + (l >= 1 ? 0.5 : 0)), d = Math.hypot(u - cu, v - cv);
+    out[y * w + x] = Math.round(Math.min(1, Math.max(0, r - d + 0.5)) * (l > 0 ? 255 : 0));
+  }
+  return out;
+}
+
+/**
+ * Globo-bússola em meio-tom: esfera sombreada (Lambert → tamanho do ponto), continentes em ruído, meridianos e paralelos como
+ * linhas finas, marcas de rosa-dos-ventos em volta e uma grade de pontos esparsa ao fundo. Centro em (cx, cy), fração da área.
  */
 export function paintField(cv: HTMLCanvasElement, w: number, h: number, ink: string, o: { seed?: number; cx?: number; cy?: number } = {}) {
   const k = open(cv, w, h); if (!k) return;
@@ -47,33 +62,36 @@ export function paintField(cv: HTMLCanvasElement, w: number, h: number, ink: str
   const L = (() => { const v = [-0.5, -0.6, 0.62], n = Math.hypot(v[0], v[1], v[2]); return v.map(t => t / n); })();
   const tilt = 0.4;                                       // eixo inclinado, como o disco do app
   const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const lum = new Float32Array(w * h), solid = new Uint8Array(w * h);   // solid: traço fino (alfa); lum: pontos do meio-tom
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (x - gx) / R, dy = (y - gy) / R, r2 = dx * dx + dy * dy;
+    const i = y * w + x, dx = (x - gx) / R, dy = (y - gy) / R, r2 = dx * dx + dy * dy;
     const down = 1 - y / h;
     if (r2 <= 1) {
       const dz = Math.sqrt(1 - r2);
       const lam = Math.max(0, dx * L[0] + dy * L[1] + dz * L[2]);
-      // coordenadas na esfera (inclinada) para continente e grade
       const rx = dx * ct - dy * st, ry = dx * st + dy * ct;
       const lon = Math.atan2(rx, dz), lat = Math.asin(Math.max(-1, Math.min(1, ry)));
       const land = fbm(lon * 1.6 + 3, lat * 2.2 + 2, seed) > 0.5;
       const mer = Math.abs(((lon * 6 / Math.PI) + 1000.5) % 1 - 0.5) < 0.5 * (1.4 / (R * Math.max(dz, 0.25)) * 3);
       const par = Math.abs(((lat * 6 / Math.PI) + 1000.5) % 1 - 0.5) < 0.5 * (1.4 / R * 3);
-      const rim = r2 > 0.955;
-      let v = 0.08 + lam * (land ? 0.95 : 0.42);
-      if (rim) { put(k, x, y, c, 255); continue; }   // contorno do globo
-      if (mer || par) { if (lam > 0.04) { put(k, x, y, c, 255); continue; } }
-      if (v > bayer(x, y)) put(k, x, y, c, 255);
+      if (r2 > 0.955) { solid[i] = 255; continue; }                 // contorno do globo
+      if ((mer || par) && lam > 0.04) { solid[i] = 255; continue; }
+      lum[i] = 0.08 + lam * (land ? 0.95 : 0.42);
       continue;
     }
     // fora do globo: marcas de bússola em anel (a cada 15°, mais longas a cada 90°) e grade de pontos que some embaixo
     const d = Math.sqrt(r2), ang = Math.atan2(dy, dx);
     if (d > 1.14 && d < 1.34) {
-      const step = ((ang * 180 / Math.PI + 360) % 15);
-      const major = Math.abs(((ang * 180 / Math.PI + 360) % 90)) < 1.6 || Math.abs(((ang * 180 / Math.PI + 360) % 90) - 90) < 1.6;
-      if (step < 1.1 && (major || d < 1.22)) { put(k, x, y, c, major ? 255 : 190); continue; }
+      const deg = (ang * 180 / Math.PI + 360) % 15, m90 = (ang * 180 / Math.PI + 360) % 90;
+      const major = m90 < 1.6 || m90 > 88.4;
+      if (deg < 1.1 && (major || d < 1.22)) { solid[i] = major ? 255 : 190; continue; }
     }
-    if (x % 6 === 0 && y % 6 === 0 && down > 0.12 && (1 - Math.min(1, (d - 1.4) / 2)) > bayer(x >> 1, y >> 1) * 1.1) put(k, x, y, c, 120);
+    if (x % 6 === 0 && y % 6 === 0 && down > 0.12 && (1 - Math.min(1, (d - 1.4) / 2)) > hash(x >> 1, y >> 1, seed) * 1.1) solid[i] = 120;
+  }
+  const cov = halftone(lum, w, h, 3);
+  for (let i = 0; i < w * h; i++) {
+    const a = Math.max(cov[i], solid[i]);
+    if (a) put(k, i % w, (i / w) | 0, c, a);
   }
   flush(k);
 }
@@ -102,22 +120,6 @@ export function sharpen(lum: Float32Array, w: number, h: number, amount = 0.9) {
   }
 }
 
-/**
- * Difusão de erro de Atkinson (a do Mac clássico): cada pixel vira preto ou branco e espalha 6/8 do erro para 6 vizinhos
- * (os outros 2/8 se perdem de propósito: o contraste fica mais forte e as luzes limpas ficam limpas). Devolve 1 = tinta clara.
- * Ao contrário do Bayer, não deixa grade visível e desenha os traços finos (olhos, boca) onde eles estão.
- */
-export function atkinson(lum: Float32Array, w: number, h: number): Uint8Array {
-  const buf = Float32Array.from(lum), out = new Uint8Array(w * h);
-  const give = (x: number, y: number, e: number) => { if (x >= 0 && x < w && y < h) buf[y * w + x] += e; };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const old = buf[y * w + x], on = old > 0.5 ? 1 : 0, e = (old - on) / 8;
-    out[y * w + x] = on;
-    give(x + 1, y, e); give(x + 2, y, e); give(x - 1, y + 1, e); give(x, y + 1, e); give(x + 1, y + 1, e); give(x, y + 2, e);
-  }
-  return out;
-}
-
 /** Luminância da foto, na área w×h, já com níveis, curva e nitidez (tudo antes do tramado). */
 export function prepare(lum: Float32Array, w: number, h: number, gain = 1) {
   levels(lum);
@@ -126,10 +128,11 @@ export function prepare(lum: Float32Array, w: number, h: number, gain = 1) {
 }
 
 /**
- * Foto tramada em duas tintas (Atkinson) na resolução da tela. `light`/`dark` são as tintas (`dark` = null deixa transparente).
+ * Foto em meio-tom. `light` é a tinta dos pontos; `dark` (opcional) é o papel por baixo (null deixa transparente).
+ * `invert` troca claro por escuro: em papel claro a tinta é escura, então as sombras é que ganham ponto grande.
  */
 export function paintPhoto(cv: HTMLCanvasElement, w: number, h: number, img: CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number },
-  o: { light: string; dark?: string | null; gain?: number }) {
+  o: { light: string; dark?: string | null; gain?: number; pitch?: number; invert?: boolean }) {
   const k = open(cv, w, h); if (!k) return;
   const iw = img.naturalWidth ?? img.width ?? w, ih = img.naturalHeight ?? img.height ?? h;
   const t = document.createElement('canvas'); t.width = w; t.height = h;
@@ -141,10 +144,14 @@ export function paintPhoto(cv: HTMLCanvasElement, w: number, h: number, img: Can
   const lum = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) lum[i] = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
   prepare(lum, w, h, o.gain ?? 1);
-  const bits = atkinson(lum, w, h), light = rgb(o.light), dark = o.dark ? rgb(o.dark) : null;
+  if (o.invert) for (let i = 0; i < lum.length; i++) lum[i] = 1 - lum[i];
+  const cov = halftone(lum, w, h, o.pitch ?? 3), light = rgb(o.light), dark = o.dark ? rgb(o.dark) : null;
   for (let i = 0; i < w * h; i++) {
     const x = i % w, y = (i - x) / w;
-    if (bits[i]) put(k, x, y, light, 255); else if (dark) put(k, x, y, dark, 255);
+    if (dark) put(k, x, y, dark, 255);
+    if (cov[i]) put(k, x, y, light, dark ? 255 : cov[i]);
+    // com papel, a borda do ponto mistura as duas tintas
+    if (dark && cov[i] && cov[i] < 255) { const f = cov[i] / 255; put(k, x, y, [0, 1, 2].map(j => Math.round(light[j] * f + dark[j] * (1 - f))) as Rgb, 255); }
   }
   flush(k);
 }

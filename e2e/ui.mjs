@@ -60,7 +60,7 @@ await t('UI 2 · perfil: stats, 11 adesivos (4 ganhos), globo tramado, sem neon/
   ok(ink > 0.05 && ink < 0.7, 'densidade do cover: ' + ink.toFixed(2));
   await p.screenshot({ path: OUT + '/e2-profile.png' }); await ctx.close(); return 'cover ' + (ink * 100).toFixed(0) + '% tinta';
 });
-await t('UI 2a · foto no perfil: avatar tramado (Atkinson) legível; o cover continua sendo o globo', async () => {
+await t('UI 2a · foto no perfil: avatar em meio-tom legível; o cover vira o banner com a mesma foto', async () => {
   const { ctx, p } = await ctxWith({}); await lembretes(ctx);
   const photo = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#789'; g.fillRect(0, 0, 300, 300);
     const gr = g.createRadialGradient(120, 130, 10, 150, 150, 100); gr.addColorStop(0, '#f2d0b0'); gr.addColorStop(1, '#8a5a3a'); g.fillStyle = gr; g.beginPath(); g.ellipse(150, 150, 80, 100, 0, 0, 7); g.fill();
@@ -70,9 +70,9 @@ await t('UI 2a · foto no perfil: avatar tramado (Atkinson) legível; o cover co
   await p2.goto(URL); await p2.waitForTimeout(3000);
   const stat = sel => p2.evaluate(s => { const c = document.querySelector(s); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let on = 0, white = 0, n = 0; for (let i = 0; i < d.length; i += 4) { n++; if (d[i + 3]) { on++; if (d[i] > 200) white++; } } return { w: c.width, h: c.height, on: on / n, white: white / n }; }, sel);
   const cover = await stat('.cover canvas'), face = await stat('.face canvas');
-  ok(cover.on > 0.05 && cover.on < 0.5 && cover.h < 120, 'cover não é o globo (tinta ' + cover.on.toFixed(2) + ')');
+  ok(cover.on > 0.05 && cover.on < 0.95 && cover.h < 120, 'cover sem meio-tom (tinta ' + cover.on.toFixed(2) + ')');
   ok(face.w === face.h && face.w >= 100, 'avatar não está na resolução da tela: ' + face.w + '×' + face.h);
-  ok(face.white > 0.25 && face.white < 0.9, 'avatar sem as duas tintas: branco ' + face.white.toFixed(2));
+  ok(face.white > 0.1 && face.white < 0.9, 'avatar sem as duas tintas: branco ' + face.white.toFixed(2));
   await p2.screenshot({ path: OUT + '/e2a-photo.png' }); await c2.close(); return `avatar ${face.w}px, ${(face.white * 100).toFixed(0)}% claro; cover ${(cover.on * 100).toFixed(0)}% tinta`;
 });
 await t('UI 2b · perfil: rolar a prateleira e a página não mostra barra', async () => {

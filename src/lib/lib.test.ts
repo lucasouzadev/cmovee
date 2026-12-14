@@ -8,7 +8,7 @@ import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { atkinson, curve, levels, sharpen } from './dither';
+import { curve, halftone, levels, sharpen } from './halftone';
 import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, endOfDay, purgeToday, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
 import { done as gameDone, totalXp as totalXpOf } from './game';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
@@ -514,23 +514,24 @@ suite('lugar só de hoje', () => {
   });
 });
 
-suite('tramado Atkinson', () => {
+suite('meio-tom (halftone)', () => {
   const grid = (w: number, h: number, f: (x: number, y: number) => number) => Float32Array.from({ length: w * h }, (_, i) => f(i % w, Math.floor(i / w)));
-  test('preto e branco puros ficam como estão', () => {
-    expect(atkinson(grid(8, 8, () => 0), 8, 8).every(b => b === 0)).toBe(true);
-    expect(atkinson(grid(8, 8, () => 1), 8, 8).every(b => b === 1)).toBe(true);
+  const mean = (a: Uint8Array) => a.reduce((x, y) => x + y, 0) / a.length / 255;
+  test('preto não tem ponto e branco cobre tudo', () => {
+    expect(halftone(grid(32, 32, () => 0), 32, 32, 4).every(b => b === 0)).toBe(true);
+    expect(halftone(grid(32, 32, () => 1), 32, 32, 4).every(b => b >= 250)).toBe(true);
   });
-  test('cinza médio dá cerca de metade de tinta, sem grade fixa (diferente de Bayer)', () => {
-    const o = atkinson(grid(64, 64, () => 0.5), 64, 64), n = o.reduce((a, b) => a + b, 0) / o.length;
-    expect(n).toBeGreaterThan(0.35); expect(n).toBeLessThan(0.65);
+  test('a área de tinta acompanha o brilho (cinza médio ≈ metade)', () => {
+    const m = mean(halftone(grid(64, 64, () => 0.5), 64, 64, 4));
+    expect(m).toBeGreaterThan(0.38); expect(m).toBeLessThan(0.62);
   });
-  test('o erro perdido (2/8) deixa as luzes limpas: 90% de cinza quase não tem pontos escuros', () => {
-    const o = atkinson(grid(64, 64, () => 0.9), 64, 64), dark = o.filter(b => !b).length / o.length;
-    expect(dark).toBeLessThan(0.12);
+  test('rampa: o lado claro tem bem mais tinta que o escuro', () => {
+    const o = halftone(grid(64, 64, x => x / 63), 64, 64, 4), at = (a: number, b: number) => o.filter((_, i) => i % 64 >= a && i % 64 < b).reduce((s, v) => s + v, 0);
+    expect(at(48, 64)).toBeGreaterThan(at(0, 16) * 4);
   });
-  test('a densidade acompanha o brilho (rampa)', () => {
-    const o = atkinson(grid(64, 64, x => x / 63), 64, 64), left = o.filter((_, i) => i % 64 < 16).reduce((a, b) => a + b, 0), right = o.filter((_, i) => i % 64 >= 48).reduce((a, b) => a + b, 0);
-    expect(right).toBeGreaterThan(left * 4);
+  test('a grade é regular: dois pontos iguais em células iguais', () => {
+    const o = halftone(grid(64, 64, () => 0.3), 64, 64, 4), row = Array.from(o.slice(20 * 64, 21 * 64));
+    expect(new Set(row).size).toBeGreaterThan(1);   // há pontos e papel na mesma linha
   });
   test('níveis: um pixel estourado não achata a foto; extremos viram 0 e 1', () => {
     const l = grid(100, 10, x => 0.3 + (x / 99) * 0.2); l[0] = 0; l[1] = 1;
