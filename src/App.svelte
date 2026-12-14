@@ -28,6 +28,8 @@
   const loadDebug = debug ? import('./lib/Debug.svelte') : null;
   import Sheet from './lib/Sheet.svelte';
   import Tasks from './lib/Tasks.svelte';
+  import Trail from './lib/Trail.svelte';
+  import { toFix } from './lib/islands';
   import Notice, { type Note } from './lib/Notice.svelte';
   import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
@@ -37,11 +39,12 @@
   import { pending, validEmail, type Item } from './lib/reminders';
   import { confirmToken, syncReminders } from './lib/remindersSync';
   import { BASIC } from './lib/iconsBasic';
-  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, trailOf, endOfDay, purgeToday, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
 
   let missions = $state(loadMissions() ?? []);
-  let defs = $state<PlaceDef[]>(loadDefs() ?? []);
+  // Lugares "só de hoje" de dias anteriores (sem missão aberta) saem ao abrir o app.
+  let defs = $state<PlaceDef[]>(purgeToday(loadDefs() ?? [], loadMissions() ?? [], Date.now()));
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
   let tasksOpen = $state(false);
   let name = $state(loadName());
@@ -63,7 +66,7 @@
   // Folhas empilhadas. Cada lugar se edita em sub-folhas curtas (nome, ícone, cor, onde fica), em vez de um formulário gigante.
   // target null = o rascunho do lugar novo; senão, o id do lugar salvo.
   type Panel =
-    | { k: 'missions'; place: string } | { k: 'places' } | { k: 'place'; id: string } | { k: 'placeNew' }
+    | { k: 'missions'; place: string } | { k: 'places' } | { k: 'trail' } | { k: 'place'; id: string } | { k: 'placeNew' }
     | { k: 'pName' | 'pIcon' | 'pColor' | 'pWhere'; target: string | null }
     | { k: 'edit'; mission: Mission | null; preset: string };
   let stack = $state<Panel[]>([]);
@@ -92,7 +95,7 @@
   let gps = $state<'ask' | 'wait' | 'on' | 'denied' | 'unavailable'>('ask');
   let fix = $state<GpsFix | null>(null);
   let anchor = $state<Fix | null>(null);
-  let stored = $state<Record<string, Fix>>(loadPlaces());
+  let stored = $state<Record<string, Fix>>(Object.fromEntries(Object.entries(loadPlaces()).filter(([id]) => defs.some(d => d.id === id))));
   let area = $state<Area | null>(null);
   let areaMsg = $state('');
   let areaBusy = false, areaRetry = 0;
@@ -155,7 +158,8 @@
   });
 
   $effect(() => saveMissions($state.snapshot(missions)));
-  $effect(() => { document.body.classList.toggle('over-map', mapOpen); });
+  // Folhas abertas por cima do mapa; ao marcar um ponto (parada só de hoje) é o contrário: o mapa fica por cima da folha.
+  $effect(() => { document.body.classList.toggle('over-map', mapOpen && !picking); });
   $effect(() => saveDefs($state.snapshot(defs)));
   $effect(() => saveName(name));
   $effect(() => saveMail($state.snapshot(mail)));
@@ -405,6 +409,25 @@
     openId = (list.find(m => m.status === 'active') ?? list.find(m => !locked(m, world)) ?? list[0])?.id ?? null;
     stack = [{ k: 'missions', place: id }];
   }
+  // Parada "só de hoje": título + aqui agora ou um ponto marcado no mapa. Vira um lugar que some amanhã e uma missão na trilha.
+  let quick = $state<{ title: string; where: 'here' | 'map' | null }>({ title: '', where: null });
+  let quickAt: Fix | null = null, picking = $state(false);
+  const openTrail = () => { dir = 1; stack = [...stack.filter(p => p.k !== 'trail'), { k: 'trail' }]; };
+  function quickHere() { if (!fix) return; quickAt = { lat: fix.lat, lon: fix.lon }; quick.where = 'here'; }
+  function quickMap() { mapFrom = null; picking = true; mapOpen = true; }
+  function quickPicked(a: Pos) { if (!area) return; quickAt = toFix(a, area.center); quick.where = 'map'; }
+  function quickAdd() {
+    const title = quick.title.trim();
+    if (!title || !quickAt) return;
+    const id = uid(), b = BASIC[BASIC.length - 1], until = endOfDay(now);
+    defs.push({ id, name: title, iconName: b.icon, icon: b.path, color: '#5ad1c8', until });
+    stored = { ...stored, [id]: quickAt }; savePlaces(stored);
+    const m: Mission = { id: uid(), title, notes: '', placeId: id, due: until, conditions: [], status: 'open', priority: 2 };
+    missions.push(m); trailAdd(missions, missions.at(-1)!);
+    quick = { title: '', where: null }; quickAt = null;
+    say({ title: 'Parada na trilha', body: title, icon: b.path, color: '#5ad1c8' });
+  }
+  const onTrail = (m: Mission, op: 'add' | 'drop' | 'up' | 'down') => (op === 'add' ? trailAdd(missions, m) : op === 'drop' ? trailDrop(m) : trailMove(missions, m, op === 'up' ? -1 : 1));
   function expand() {
     mapFrom = document.querySelector('.disc')?.getBoundingClientRect() ?? null;
     closeAll(); mapOpen = true;
@@ -433,6 +456,7 @@
     if (!top) return { title: '' };
     switch (top.k) {
       case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? 'Missões', sub: here ? meters(here.distance) : `${shown.length}` };
+      case 'trail': { const n = trailOf(missions).length; return { title: 'Trilha de hoje', sub: n ? `${n}` : undefined }; }
       case 'places': return { title: 'Lugares', sub: defs.length ? `${defs.length}` : undefined };
       case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? 'Lugar', sub: p ? meters(p.distance) : undefined }; }
       case 'placeNew': return { title: 'Novo lugar' };
@@ -451,7 +475,7 @@
   <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
   {#if tasksOpen}
     <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
-      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} ontrail={(m, op) => (op === 'add' ? trailAdd(missions, m) : op === 'drop' ? trailDrop(m) : trailMove(missions, m, op === 'up' ? -1 : 1))} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
+      onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} ontrail={openTrail} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />
   {/if}
 {:else}
 <main class:aside={wide && !!top} class:under={mapOpen}>
@@ -501,7 +525,14 @@
 
     {#key stack.length + (top?.k ?? '')}
     <div class="pane" in:shift={{ d: dir }}>
-    {#if top.k === 'missions'}
+    {#if top.k === 'trail'}
+      <Trail {missions} places={defs} {world} {now} bind:quick canHere={!!fix} ontrail={onTrail} onstart={start} onstop={m => (m.status = 'open')}
+        onopen={m => push({ k: 'edit', mission: m, preset: '' })} onhere={quickHere} onmap={quickMap} onadd={quickAdd} />
+    {:else if top.k === 'missions'}
+      {#if listPlace === 'all'}
+        {@const n = trailOf(missions).length}
+        <button class="row trail-link" onclick={openTrail}><i><Icon name="footprints" /></i><span><b>Trilha de hoje</b><small>{n ? `${n} ${n === 1 ? 'parada' : 'paradas'}` : 'Monte a ordem do dia'}</small></span><span class="end"><span class="chev"></span></span></button>
+      {/if}
       <div class="group">
         {#each shown as m (m.id)}
           {@const off = locked(m, world)}
@@ -542,7 +573,7 @@
       <p class="status"><i class="d {dot}"></i>{status}</p>
       {#if defs.length}
         <div class="group">
-          {#each defs as d (d.id)}
+          {#each defs.filter(d => !d.until) as d (d.id)}
             {@const p = located(d.id)}
             {@const n = open.filter(m => m.placeId === d.id).length}
             <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'place', id: d.id })}>
@@ -649,7 +680,7 @@
 
 {#if mapOpen}
   <MapCard {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
-    onclose={() => (mapOpen = false)} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
+    pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
 {#if note}

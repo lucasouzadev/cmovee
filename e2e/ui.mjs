@@ -8,7 +8,8 @@ const { chromium } = load();
 const URL = process.argv[2], OUT = process.argv[3]; mkdirSync(OUT, { recursive: true });
 const me = { latitude: -23.5614, longitude: -46.6559 };
 const results = [];
-const t = async (name, fn) => { try { const extra = await fn(); results.push(['PASS', name, extra ?? '']); } catch (e) { results.push(['FAIL', name, String(e.message).split('\n')[0]]); } };
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;   // ONLY='UI 5c' roda só os testes cujo nome casa
+const t = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { const extra = await fn(); results.push(['PASS', name, extra ?? '']); } catch (e) { results.push(['FAIL', name, String(e.message).split('\n')[0]]); } };
 const ok = (c, m) => { if (!c) throw new Error(m); };
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const D = 864e5;
@@ -94,28 +95,42 @@ await t('UI 3b · e-mail novo: pedir confirmação chama a API e mostra "Link en
 });
 
 // ---------- 4. tarefas e trilha ----------
-const ids = async p => p.locator('.trail .item .row b:not(.n)').allInnerTexts();
-await t('UI 4 · tarefas: trilha ordenada, mover ↓, tirar, adicionar com "+"', async () => {
+const ids = async p => p.locator('.stop .row b:not(.n)').allInnerTexts();
+const openTrail = async p => { await p.locator('.tasks .row').first().click(); await p.waitForTimeout(500); await p.locator('.tasks .trail-link').click(); await p.waitForTimeout(600); };
+await t('UI 4 · trilha: folha própria; ordenar, pôr da lista, tirar; formulário sem chip de trilha', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
-  await p.goto(URL); await p.waitForTimeout(2500); await p.locator('.tasks .row').click(); await p.waitForTimeout(500);
+  await p.goto(URL); await p.waitForTimeout(2500); await openTrail(p);
   let t0 = await ids(p); ok(t0.join('|') === 'Reunião com o time|Treino de pernas', 'trilha inicial: ' + t0);
-  ok(await p.locator('.add').evaluate(e => getComputedStyle(e).boxShadow === 'none'), 'botão Nova ainda tem sombra/neon');
   await p.getByRole('button', { name: 'Descer na trilha' }).first().click(); await p.waitForTimeout(250);
   t0 = await ids(p); ok(t0.join('|') === 'Treino de pernas|Reunião com o time', 'após descer: ' + t0);
-  await p.getByRole('button', { name: 'Adicionar à trilha de hoje' }).first().click(); await p.waitForTimeout(250);
-  ok((await ids(p)).length === 3, 'adicionar: ' + (await ids(p)).length);
+  await p.getByRole('button', { name: /^Pôr .* na trilha$/ }).first().click(); await p.waitForTimeout(250);
+  ok((await ids(p)).length === 3, 'pôr da lista: ' + (await ids(p)).length);
   await p.getByRole('button', { name: 'Tirar da trilha' }).last().click(); await p.waitForTimeout(250);
-  ok((await ids(p)).length === 2, 'tirar'); await p.screenshot({ path: OUT + '/e4-tasks.png' }); await ctx.close();
+  ok((await ids(p)).length === 2, 'tirar'); await p.screenshot({ path: OUT + '/e4-trail.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  ok(await p.locator('.tasks .add').evaluate(e => getComputedStyle(e).boxShadow === 'none'), 'botão Nova ainda tem sombra/neon');
+  await p.locator('.tasks .add').click(); await p.waitForTimeout(600);
+  ok(await p.locator('form .chip.trail').count() === 0, 'chip de trilha no formulário'); await ctx.close();
 });
-await t('UI 4b · tarefas: formulário "Nova" tem a opção de trilha e salva missão na trilha', async () => {
+await t('UI 4b · trilha: parada só de hoje "aqui agora" e "marcar no mapa"; não vira lugar salvo', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
-  await p.goto(URL); await p.waitForTimeout(2500); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
-  await p.locator('.add').click(); await p.waitForTimeout(700);
-  await p.getByLabel('Título').fill('Ir ao banco'); await p.getByRole('switch').click();
-  await p.screenshot({ path: OUT + '/e4b-form.png' });
-  await p.locator('button[form="mf"]').first().click().catch(async () => { await p.getByRole('button', { name: /Salvar|Criar/ }).first().click(); }); await p.waitForTimeout(700);
-  ok(await p.getByText('Ir ao banco').count() >= 1, 'missão não aparece');
-  const trailNames = await ids(p).catch(() => []); await ctx.close(); return 'trilha: ' + trailNames.join(', ');
+  await p.goto(URL); await p.waitForTimeout(3000); await openTrail(p);
+  await p.getByLabel('Parada só de hoje').fill('Buscar encomenda');
+  await p.getByRole('radio', { name: 'Aqui agora' }).click(); await p.getByRole('button', { name: 'Pôr na trilha' }).click(); await p.waitForTimeout(500);
+  let t0 = await ids(p); ok(t0.at(-1) === 'Buscar encomenda', 'aqui agora: ' + t0);
+  ok(await p.locator('.stop small', { hasText: 'Só hoje' }).count() === 1, 'sem marca "só hoje"');
+  await p.getByLabel('Parada só de hoje').fill('Deixar a chave');
+  await p.getByRole('radio', { name: 'Marcar no mapa' }).click(); await p.waitForSelector('.card .marking', { timeout: 30000 }); await p.waitForTimeout(3000);
+  ok(await p.getByRole('button', { name: 'Usar este ponto' }).isDisabled(), 'confirmar sem ponto');
+  await p.mouse.click(250, 330); await p.waitForTimeout(500);
+  ok(await p.locator('.card svg.spot').count() === 1, 'sem marcador no toque'); ok(await p.locator('.card polyline.road').count() === 0, 'rota aparece ao marcar'); await p.screenshot({ path: OUT + '/e4b-mark.png' });
+  await p.getByRole('button', { name: 'Usar este ponto' }).click(); await p.waitForTimeout(900);
+  ok(await p.locator('.card').count() === 0, 'mapa não fechou');
+  ok(await p.getByRole('radio', { name: 'Ponto marcado' }).getAttribute('aria-checked') === 'true', 'ponto não ficou marcado');
+  await p.getByRole('button', { name: 'Pôr na trilha' }).click(); await p.waitForTimeout(500);
+  t0 = await ids(p); ok(t0.at(-1) === 'Deixar a chave' && t0.length === 4, 'marcar no mapa: ' + t0);
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('bussola.lugares-defs.v1')).filter(d => d.until).length); ok(saved === 2, 'lugares só de hoje: ' + saved);
+  await p.screenshot({ path: OUT + '/e4b-trail.png' }); await ctx.close(); return t0.join(' → ');
 });
 
 // ---------- 5. mapa ----------
@@ -146,8 +161,9 @@ await t('UI 5b · mapa: seguindo uma missão só mostra o pino dela e o da próx
 await t('UI 5c · concluir a parada ativa puxa a próxima da trilha; "Desfazer" devolve', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
-  await p.locator('.card .pin[aria-label^="Trabalho"]').click(); await p.waitForTimeout(700);
-  await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(900);
+  await p.locator('.card .pin[aria-label^="Trabalho"]').click({ timeout: 5000 }).catch(async e => { await p.screenshot({ path: OUT + '/e5c-fail.png' }); throw e; }); await p.waitForTimeout(700);
+  await p.screenshot({ path: OUT + '/e5c-panel.png' });
+  await p.getByRole('button', { name: /^Concluir/ }).first().click({ timeout: 5000 }); await p.waitForTimeout(900);
   const notice = p.locator('.notice'); ok(await notice.count() === 1, 'sem aviso'); ok(await notice.getAttribute('data-glass-skip') !== null, 'aviso sem data-glass-skip');
   const body = await notice.innerText(); ok(/próxima/i.test(body), 'aviso não cita a próxima: ' + body.replace(/\n/g, ' '));
   const pins = (await p.locator('.card .pin').evaluateAll(es => es.map(e => e.getAttribute('aria-label').split(',')[0]))).sort(); ok(pins.includes('Academia'), 'pinos após concluir: ' + pins);

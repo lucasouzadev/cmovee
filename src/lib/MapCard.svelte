@@ -24,8 +24,10 @@
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; path?: Pos[] | null; next?: Located | null; doneIds?: string[];
     from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
+    /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
+    pick?: ((at: Pos) => void) | null;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -34,6 +36,7 @@
   const turned = $derived(heading + spin);
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
+  let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
@@ -143,7 +146,7 @@
       shown = glide(shown, areaPos, dt);
       const view = { x: shown.x + pan.x, y: shown.y + pan.y };
       // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
-      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${path?.length ?? 0}|${path?.[0]?.x.toFixed(1) ?? ''}`;
+      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${path?.length ?? 0}|${path?.[0]?.x.toFixed(1) ?? ''}|${spot?.x ?? ''},${spot?.y ?? ''}`;
       if (sig === was && t - drawn < 100) return;
       const changed = sig !== was;
       was = sig; drawn = t;
@@ -163,6 +166,7 @@
         return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
       });
       mine = city.project(shown.x, shown.y);
+      spotAt = spot ? city.project(spot.x, spot.y) : null;
       // Rota pelas ruas, projetada a cada quadro; pontos atrás da câmera cortam a linha.
       roadPts = path ? path.map(p => city!.project(p.x, p.y)).filter(q => q.front).map(q => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ') : '';
     };
@@ -240,6 +244,7 @@
     if (pts.size < 2) pinch = null;
     if (!pts.size && moved < 6) {
       picked = null;   // toque no vazio fecha o painel do pino
+      if (pick && city && canvas) { const r = canvas.getBoundingClientRect(); spot = city.unproject(e.clientX - r.left, e.clientY - r.top) ?? spot; }
       // Toque duplo (dois toques perto no tempo e no espaço): aproxima; já bem perto, volta ao zoom inicial.
       const n = performance.now();
       if (city && n - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
@@ -378,7 +383,9 @@
       {#each rims as r (r.id)}
         <line class="rim" class:off={r.off} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} style="stroke:{r.color}" />
       {/each}
-      {#if roadPts && route}
+      {#if pick}
+        <!-- marcando um ponto: sem rota nem guia, só o mapa e os pinos de referência -->
+      {:else if roadPts && route}
         <polyline class="road" points={roadPts} style="stroke:{route.color}" />
         <polyline class="road-core" points={roadPts} />
       {:else if guideLine && guide}
@@ -404,6 +411,14 @@
         {/if}
       {/if}
     {/each}
+    {#if pick && spot && spotAt?.front}
+      <svg class="spot" style="left:{spotAt.x}px;top:{spotAt.y}px" viewBox="0 0 40 52" aria-hidden="true">
+        <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
+        <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="#f4f4f4" />
+        <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="url(#pin-shade)" />
+        <circle cx="20" cy="19" r="6" fill="var(--home)" stroke="#0c0c0c" stroke-width="2" />
+      </svg>
+    {/if}
     {#if here && mine.front}
       <div class="here" style="left:{mine.x}px;top:{mine.y}px;--c:{here.color}" role="status">
         <span class="ring"></span><span class="ring late"></span>
@@ -463,6 +478,11 @@
       {/each}
       <!-- Criar direto do mapa: a folha de missão abre por cima do cartão, já com este lugar escolhido. -->
       <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>Nova missão aqui</button>
+    </div>
+  {:else if pick}
+    <div class="marking">
+      <p>{spot ? 'Toque de novo para ajustar' : 'Toque no mapa para marcar a parada'}</p>
+      <button class="btn primary full" style="--c:var(--home)" disabled={!spot} onclick={() => { if (spot) { pick?.(spot); close(); } }}>Usar este ponto</button>
     </div>
   {:else if far.length}
     <nav class="far" aria-label="Destinos longe">
@@ -540,6 +560,10 @@
   .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: #6a6a6a;
     pointer-events: none; animation: fade .3s; }
 
+  .spot { position: absolute; width: 36px; height: 47px; margin: -47px 0 0 -18px; pointer-events: none; z-index: 2; overflow: visible; filter: drop-shadow(0 3px 5px #0009); animation: drop .25s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
+  .marking { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: 20px; display: grid; gap: 10px; text-align: center; }
+  .marking p { margin: 0; font-size: 13px; color: #bdbdbd; text-shadow: 0 1px 6px #000; }
   .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
   .far { position: absolute; z-index: 3; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
   .far::-webkit-scrollbar { display: none; }

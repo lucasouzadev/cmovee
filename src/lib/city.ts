@@ -286,6 +286,14 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
       v.project(camera);
       return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight, front: v.z < 1 };
     },
+    /** Inverso de project: px no canvas → ponto do bairro no chão (null se o toque cai acima do horizonte). */
+    unproject(px: number, py: number) {
+      const ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+      ray.setFromCamera(new THREE.Vector2(px / canvas.clientWidth * 2 - 1, 1 - py / canvas.clientHeight * 2), camera);
+      if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return null;
+      osm.worldToLocal(hit);
+      return { x: hit.x / S, y: -hit.z / S };
+    },
     /** Quantos metros 1 px vale no centro (para arrastar o mapa na velocidade do dedo). */
     metersPerPx() { return (2 * camera.position.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / canvas.clientHeight / S; },
     /** Troca a cidade de exemplo pelo bairro real (ou volta ao exemplo com null). */

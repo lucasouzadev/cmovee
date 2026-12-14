@@ -36,7 +36,8 @@ export function xpFor(m: Pick<Mission, 'priority' | 'due'>, doneAt: number) {
 }
 
 /** Lugar sem posição: nome, ícone (nome Phosphor + desenho) e cor. A posição vem do GPS ou do endereço. */
-export type PlaceDef = { id: string; name: string; iconName: string; icon: string; color: string; address?: string };
+/** until: lugar "só de hoje" (parada rápida da trilha); some depois desse instante, se nenhuma missão aberta ainda o usa. */
+export type PlaceDef = { id: string; name: string; iconName: string; icon: string; color: string; address?: string; until?: number };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export type World = { missions: Mission[]; places: Located[]; now: Date };
@@ -104,6 +105,12 @@ export function trailMove(ms: Mission[], m: Mission, dir: -1 | 1) {
 }
 /** Próximo passo da trilha que dá para fazer agora (pula o que está esperando condição). */
 export const trailNext = (ms: Mission[], w: World, not?: Mission) => trailOf(ms).find(m => m !== not && !locked(m, w));
+
+/** Fim do dia de `t` (23:59:59.999 local). */
+export const endOfDay = (t: number) => new Date(t).setHours(23, 59, 59, 999);
+/** Lugares "só de hoje" vencidos e sem missão aberta saem da lista. */
+export const purgeToday = (defs: PlaceDef[], ms: Mission[], now: number) =>
+  defs.filter(d => !d.until || d.until >= now || ms.some(m => m.placeId === d.id && m.status !== 'done'));
 
 /** Tempo restante → abertura do arco em graus. Raiz: a última hora ainda fica visível. */
 export function arcSpan(due: number, now: number) {

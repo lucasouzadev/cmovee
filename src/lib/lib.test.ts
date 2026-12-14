@@ -8,7 +8,7 @@ import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
+import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, endOfDay, purgeToday, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
 import { done as gameDone, totalXp as totalXpOf } from './game';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
@@ -498,5 +498,17 @@ suite('rotas pelas ruas', () => {
     const left = remaining(r, { x: 0, y: 120 });
     expect(left.left).toBeCloseTo(180, 0); expect(left.off).toBeCloseTo(0, 5);
     expect(remaining(r, { x: 50, y: 120 }).off).toBeCloseTo(50, 0);
+  });
+});
+
+suite('lugar só de hoje', () => {
+  const now = new Date(2026, 11, 14, 15).getTime();
+  const d = (id: string, until?: number) => ({ id, name: id, iconName: 'map-pin', icon: '', color: '#fff', ...(until ? { until } : {}) });
+  const m = (placeId: string, status: Mission['status']): Mission => ({ id: 'm' + placeId, title: 't', notes: '', placeId, due: now, conditions: [], status, priority: 2 });
+  test('fim do dia é 23:59 local', () => { const e = new Date(endOfDay(now)); expect([e.getDate(), e.getHours(), e.getMinutes()]).toEqual([14, 23, 59]); });
+  test('vencido e sem missão aberta sai; salvo, de hoje ou ainda em uso fica', () => {
+    const ontem = now - 864e5;
+    const kept = purgeToday([d('salvo'), d('hoje', endOfDay(now)), d('velho', ontem), d('usado', ontem), d('feito', ontem)], [m('usado', 'open'), m('feito', 'done')], now).map(x => x.id);
+    expect(kept).toEqual(['salvo', 'hoje', 'usado']);
   });
 });
