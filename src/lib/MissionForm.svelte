@@ -122,7 +122,10 @@
   .chip small { font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
   .chip.on small { opacity: .7; }
   .rows { display: flex; flex-direction: column; margin-top: 10px; border-top: 1px solid var(--line); }
-  .prio [data-p='1'] { --c: #d0d0d0; } .prio [data-p='2'] { --c: #ffd00d; } .prio [data-p='3'] { --c: #ff6b5a; }
+  .prio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .prio .chip { flex-direction: column; gap: 0; justify-content: center; min-height: 54px; padding: 6px 8px; border-radius: 18px; }
+  .prio .chip.on { box-shadow: 0 0 0 2px rgb(var(--w) / .16); }
+  .prio [data-p='1'] { --c: #7cc7b0; } .prio [data-p='2'] { --c: #ffd00d; } .prio [data-p='3'] { --c: #ff6b5a; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dim); }
   label.check { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); font-size: 15px; min-height: 44px; }
   input, textarea, select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--field); border: 0; border-radius: 14px; padding: 10px 12px; min-height: 46px; -webkit-user-select: text; user-select: text; }

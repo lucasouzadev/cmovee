@@ -207,7 +207,7 @@
   .back { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Cover de ponta a ponta; o avatar sobe sobre a borda de baixo dele. */
-  .cover { position: relative; height: calc(210px + env(safe-area-inset-top)); overflow: hidden; background: #0f0f0f; }
+  .cover { position: relative; height: calc(210px + env(safe-area-inset-top)); overflow: hidden; background: var(--cover); }
   .cover::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
   main { --side: clamp(20px, 5vw, 32px); position: relative; max-width: 34rem; margin: -62px auto 0;
     padding: 0 max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }

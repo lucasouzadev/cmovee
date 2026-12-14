@@ -17,7 +17,7 @@
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
   import { buildGraph, findRoute, remaining, OFF_ROUTE, type Route } from './lib/route';
   import { sunPosition } from './lib/sun';
-  import { glass, refreshGlass } from './lib/glass/action';
+  import { glass, refreshGlass, remeasureGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
   import Icon from './lib/Icon.svelte';
   import MissionForm from './lib/MissionForm.svelte';
@@ -56,6 +56,14 @@
   let themePref = $state<Pref>(loadPref());
   let light = $state(false);   // tema resolvido (claro?): o mapa 3D e a bússola trocam de paleta
   $effect(() => { const p = themePref; savePref(p); return applyTheme(p, v => (light = v)); });
+  let seenLight: boolean | undefined;
+  $effect(() => { const l = light; if (seenLight !== undefined && seenLight !== l) remeasureGlass(); seenLight = l; });
+  // iOS rola a página por baixo (teclado, foco): o <main> é fixo e a rolagem do documento volta a zero, senão a bússola sai do centro.
+  $effect(() => {
+    const back = () => { if (scrollY || scrollX) scrollTo(0, 0); };
+    addEventListener('scroll', back, { passive: true }); visualViewport?.addEventListener('resize', back); addEventListener('focusout', () => setTimeout(back, 60));
+    return () => { removeEventListener('scroll', back); visualViewport?.removeEventListener('resize', back); };
+  });
   let name = $state(loadName());
   let avatar = $state(loadAvatar());
   let mail = $state(loadMail());
@@ -141,7 +149,7 @@
   const urgent = (s: Spot) => Math.min(...s.missions.map(m => m.due));
   const guideColor = $derived(goal?.color ?? spots.filter(s => s.missions.length && !s.locked && s.place.distance > HERE).sort((a, b) => urgent(a) - urgent(b))[0]?.place.color ?? null);
   const pinMix = $derived(blendHex(spots.filter(s => s.missions.length).map(s => s.place.color)));
-  const glassTone = (c: string | null) => (c ? { tintColor: mixHex(c, '#000000', 0.58) } : undefined);
+  const glassTone = (c: string | null) => (c ? { tintColor: light ? mixHex(c, '#ffffff', 0.55) : mixHex(c, '#000000', 0.58) } : undefined);
   const turn = $derived(goal ? delta(heading, goal.bearing) : 0);
   const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
   const arrived = $derived(!!goal && goal.distance <= ARRIVED);
@@ -706,7 +714,7 @@
 
 
 <style>
-  main { height: 100svh; display: grid; place-items: center; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: padding-right .3s cubic-bezier(.2,.8,.2,1); }
+  main { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: padding-right .3s cubic-bezier(.2,.8,.2,1); }
   main.aside { padding-right: 416px; }
   main.under .me-btn, main.under .places-btn { visibility: hidden; }
   .me-btn, .places-btn { position: fixed; z-index: 1; top: calc(12px + env(safe-area-inset-top)); width: 52px; height: 52px; }

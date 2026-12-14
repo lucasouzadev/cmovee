@@ -43,6 +43,13 @@ export function glass(host: HTMLElement, props: GlassLayerProps = {}) {
   };
 }
 
+/** Tema trocou: cada vidro lê de novo a cor da superfície (o fundo do app) e refaz a foto. Duas vezes, porque o fundo faz transição de cor. */
+export function remeasureGlass() {
+  if (typeof document === 'undefined') return;
+  const run = () => { document.querySelectorAll('[data-glass-host]').forEach(h => h.dispatchEvent(new Event('glass-measure'))); refreshGlass(); };
+  run(); setTimeout(run, 320);
+}
+
 /** Refaz a foto do fundo de todo vidro: chamar quando uma folha, o mapa ou outra tela abre ou fecha. */
 export function refreshGlass() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('glass-refresh'));

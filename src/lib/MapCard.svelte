@@ -364,7 +364,7 @@
   });
 
   // O vidro dos botões toma o tom dos pins com missão, como na bússola.
-  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return c ? { tintColor: mixHex(c, '#000000', 0.58) } : undefined; });
+  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return c ? { tintColor: bright ? mixHex(c, '#ffffff', 0.55) : mixHex(c, '#000000', 0.58) } : undefined; });
 
   // Chegou ao lugar seguido: o pino dele vira um anel pulsando em volta de você.
   const here = $derived(route && route.distance <= ARRIVED ? route : null);
