@@ -394,5 +394,10 @@
     "pl=other": "{count} missões"
    }
   }
- ]
+ ],
+ "kind_daily": "Diária",
+ "kind_daily_sub": "Missão num lugar, com prazo",
+ "kind_trail": "Trilha",
+ "kind_trail_sub": "Parada só de hoje, na ordem do dia",
+ "kind_aria": "Tipo de missão"
 }

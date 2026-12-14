@@ -350,6 +350,24 @@ await t('UI 6 · vidro: depois do aviso sumir, o botão voltar não guarda a ima
   const diff = Math.max(...after.map((v, i) => Math.abs(v - before[i])));
   await ctx.close(); ok(diff < 25, 'cor média do botão mudou ' + diff.toFixed(0)); return `aviso visto: ${sawNotice}; Δcor ${diff.toFixed(1)}`;
 });
+await t('UI 7 · "Criar missão" abre um painel com Diária e Trilha; Diária abre o formulário, Trilha abre a folha', async () => {
+  const { ctx, p } = await ctxWith(base({})); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.pill', { timeout: 30000 }); await p.waitForTimeout(1500);
+  ok(await p.locator('.kinds').count() === 0, 'painel já aberto');
+  await p.locator('.pill').click(); await p.waitForTimeout(600);
+  ok(await p.locator('.kinds [role=menuitem]').count() === 2, 'esperava 2 opções');
+  await p.screenshot({ path: OUT + '/e7-kinds.png' });
+  await p.locator('.scrim').click({ position: { x: 10, y: 10 } }); await p.waitForTimeout(500);
+  ok(await p.locator('.kinds').count() === 0, 'toque fora não fechou');
+  await p.locator('.pill').click(); await p.waitForTimeout(500);
+  await p.getByRole('menuitem', { name: /Diária/ }).click(); await p.waitForTimeout(700);
+  ok(await p.getByLabel('Título').count() > 0, 'Diária não abriu o formulário');
+  await p.goto(URL); await p.waitForSelector('.pill', { timeout: 30000 }); await p.waitForTimeout(1500);
+  await p.locator('.pill').click(); await p.waitForTimeout(500);
+  await p.getByRole('menuitem', { name: /Trilha/ }).click(); await p.waitForTimeout(700);
+  ok(await p.locator('.quick').count() > 0, 'Trilha não abriu a folha');
+  await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);

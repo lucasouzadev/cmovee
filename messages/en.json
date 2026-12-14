@@ -394,5 +394,10 @@
     "pl=other": "{count} missions"
    }
   }
- ]
+ ],
+ "kind_daily": "Daily",
+ "kind_daily_sub": "A mission at a place, with a deadline",
+ "kind_trail": "Trail",
+ "kind_trail_sub": "A stop just for today, in order",
+ "kind_aria": "Mission type"
 }
