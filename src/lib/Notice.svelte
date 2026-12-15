@@ -42,13 +42,16 @@
 </div>
 
 <style>
+  /* Aviso acompanha o tema: escuro no escuro, claro no claro (texto e fundo sempre contrastam). */
+  .notice { --nb: #2a2a2ac4; --nb2: #3a3a3ad8; --em: var(--home); }
+  :global(:root[data-theme='light']) .notice { --nb: #fbfbfaec; --nb2: #ececeaf0; --em: #8a6a00; }
   .notice { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; max-width: 440px; margin: 0 auto;
     display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 24px;
-    background: #2a2a2ac4; -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
-    box-shadow: 0 10px 30px #0006; touch-action: none; cursor: grab; transition: transform .3s cubic-bezier(.2,.8,.2,1), translate .4s cubic-bezier(.3,1.3,.4,1), scale .4s cubic-bezier(.3,1.3,.4,1), opacity .3s;
+    background: var(--nb); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+    box-shadow: 0 10px 30px #0006, 0 0 0 1px rgb(var(--w) / .08); touch-action: none; cursor: grab; transition: transform .3s cubic-bezier(.2,.8,.2,1), translate .4s cubic-bezier(.3,1.3,.4,1), scale .4s cubic-bezier(.3,1.3,.4,1), opacity .3s;
     z-index: calc(9 - var(--d, 0)); translate: 0 calc(var(--d, 0) * 14px); scale: calc(1 - var(--d, 0) * .06); }
   /* Os de trás: só a borda de baixo aparece, sem texto competindo com o da frente. */
-  .notice.back { opacity: calc(1 - var(--d) * .25); pointer-events: none; background: #3a3a3ad8; }
+  .notice.back { opacity: calc(1 - var(--d) * .25); pointer-events: none; background: var(--nb2); }
   .notice.back > * { opacity: 0; transition: opacity .2s; }
   .notice.moving { transition: none; }
   /* Ícone como app do iOS: quadrado na cor do lugar, desenho escuro. */
@@ -58,6 +61,6 @@
   .top b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   time { flex: none; font-size: 12px; font-weight: 400; color: var(--dim); }
   .body { margin-top: 1px; font-size: 14px; font-weight: 400; color: var(--ink2); line-height: 1.3; }
-  em { font-style: normal; font-weight: 600; color: var(--home); margin-right: 6px; font-variant-numeric: tabular-nums; }
+  em { font-style: normal; font-weight: 600; color: var(--em); margin-right: 6px; font-variant-numeric: tabular-nums; }
   button { min-height: 34px; padding: 0 14px; border-radius: 17px; background: rgb(var(--w) / 0.12); font-size: 14px; font-weight: 600; }
 </style>

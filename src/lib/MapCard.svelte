@@ -364,7 +364,8 @@
   });
 
   // O vidro dos botões toma o tom dos pins com missão, como na bússola.
-  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return c ? { tintColor: bright ? mixHex(c, '#ffffff', 0.55) : mixHex(c, '#000000', 0.58) } : undefined; });
+  // Sempre vidro escuro com ícone claro, também no tema claro: o mapa fica cinza no claro e ícone escuro sumia nele.
+  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return { tintColor: c ? mixHex(c, '#000000', 0.58) : '#1a1a1a' }; });
 
   // Chegou ao lugar seguido: o pino dele vira um anel pulsando em volta de você.
   const here = $derived(route && route.distance <= ARRIVED ? route : null);
@@ -466,17 +467,24 @@
       {#each selMissions as m (m.id)}
         {@const off = locked(m, world)}
         <div class="m">
-          <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
-          {#if off}
-            <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
-          {:else}
-            <button class="chip" onclick={() => onstart(m)}>{m.status === 'active' ? msg.following_chip() : msg.follow()}</button>
-            <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
-            {#if m.status === 'active' && onquit}
-              {@const q = quitXp(m, sel.distance, now)}
-              <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? msg.cancel() : msg.quit()}</button>
-              {#if quitting === m.id}<div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>{/if}
+          <!-- O título só aparece na trilha (onde a ordem importa) ou quando a missão está travada; fora disso repetiria o lugar. -->
+          {#if m.step || off}
+            <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
+          {/if}
+          <div class="acts">
+            {#if off}
+              <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
+            {:else}
+              {#if m.status !== 'active'}<button class="chip" onclick={() => onstart(m)}>{msg.follow()}</button>{/if}
+              <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
+              {#if m.status === 'active' && onquit}
+                <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? msg.cancel() : msg.quit()}</button>
+              {/if}
             {/if}
+          </div>
+          {#if !off && m.status === 'active' && onquit && quitting === m.id}
+            {@const q = quitXp(m, sel.distance, now)}
+            <div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>
           {/if}
         </div>
       {:else}
@@ -517,7 +525,7 @@
   .closing .top, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
+  .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: #d4d4d4; font-size: 14px; pointer-events: none; }
 
   .over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .road { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
@@ -553,14 +561,14 @@
     border-radius: inherit; }
   /* Longe da curva do canto (raio 44): os botões não são cortados. */
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
-  .g { pointer-events: auto; transition: opacity .2s; }
+  .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
   .north { position: relative; pointer-events: auto; padding: 0; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-    background: #0a0a0acc; box-shadow: 0 0 0 1px rgb(var(--w) / 0.12); }
+    background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; }
   .needle { position: absolute; inset: 0; will-change: transform; }
-  .north b { font-size: 11px; font-weight: 600; color: var(--ink2); letter-spacing: .02em; }
+  .north b { font-size: 11px; font-weight: 600; color: #f1f1f1; letter-spacing: .02em; }
   .north i { position: absolute; top: -3px; left: 50%; margin-left: -4px; border: 4px solid transparent; border-bottom: 7px solid #ff5a4f; border-top: 0; }
   .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: var(--faint);
     pointer-events: none; animation: fade .3s; }
@@ -568,17 +576,17 @@
   .spot { position: absolute; width: 36px; height: 47px; margin: -47px 0 0 -18px; pointer-events: none; z-index: 2; overflow: visible; filter: drop-shadow(0 3px 5px #0009); animation: drop .25s cubic-bezier(.2,1.4,.4,1); }
   @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
   .marking { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: 20px; display: grid; gap: 10px; text-align: center; }
-  .marking p { margin: 0; font-size: 13px; color: var(--ink2); text-shadow: 0 1px 6px #000; }
-  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: var(--dim); pointer-events: none; text-shadow: 0 1px 6px #000; }
+  .marking p { margin: 0; font-size: 13px; color: #ececec; text-shadow: 0 1px 6px #000; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #e2e2e2; pointer-events: none; text-shadow: 0 1px 6px #000; }
   .far { position: absolute; z-index: 3; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
   .far::-webkit-scrollbar { display: none; }
-  .far button { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
+  .far button { color: #f4f4f4; flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
     background: #0d0d0dd9; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); text-align: left; }
-  .far button.quiet { box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.12); }
+  .far button.quiet { box-shadow: inset 0 0 0 1px #ffffff1f; }
   .far i { width: 22px; height: 22px; color: var(--c); }
   .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .far small { display: block; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 36px; /* 44 do cartão − 8 de folga: curvas concêntricas */
+  .far small { display: block; font-size: 11px; color: #b4b4b4; font-variant-numeric: tabular-nums; }
+  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 36px; color: var(--ink); /* 44 do cartão − 8 de folga: curvas concêntricas */
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
   .head { display: grid; grid-template-columns: 40px 1fr 40px; gap: 12px; align-items: center; padding: 0 0 8px 4px; }
   .late { color: #ff7a6b; }
@@ -587,15 +595,17 @@
   .head small { font-size: 13px; color: var(--dim); }
   .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--ink2); }
   .x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); }
-  .mt { flex: 1; min-width: 0; }
+  .m { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 4px; border-top: 1px solid var(--line); }
+  .mt { width: 100%; min-width: 0; text-align: center; }
+  .acts { width: 100%; display: flex; justify-content: center; gap: 8px; }
+  .acts .chip { flex: 1 1 0; max-width: 190px; justify-content: center; }
   .mt b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt small { display: block; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt [data-p='3'] { color: #ff7a7a; } .mt [data-p='2'] { color: #e8c24a; }
-  .m .chip { min-height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
+  .m .chip { min-height: 40px; padding: 0 14px; font-size: 14px; }
   .lock { width: 20px; height: 20px; color: var(--faint); }
   .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
   .chip.quit.arm { background: #ff6b5a26; color: #ff8a7a; }
-  .slidewrap { flex-basis: 100%; margin-top: 4px; }
+  .slidewrap { width: 100%; }
 </style>

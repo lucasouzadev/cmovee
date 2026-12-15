@@ -210,7 +210,7 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
   await p.locator('.add').click(); await p.waitForTimeout(600);
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
-  ok(await p.getByText('crie outra missão primeiro').count() === 1, 'sem a explicação do encadeamento');
+  ok(await p.getByText('crie outra missão primeiro').count() === 0, 'explicação do encadeamento ainda aparece');
   ok((await p.locator('.acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
   await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
   const r = await p.locator('.acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
@@ -439,6 +439,47 @@ await t('UI 8c · slider de horas (teclado e arraste), contador chega ao valor, 
   await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await p.mouse.move(tr.x + tr.width * 0.5, bx.y + bx.height / 2, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
   const v = Number(await hi.getAttribute('aria-valuenow')); ok(v >= 23 && v <= 24, 'arrasto: ' + v);
   await p.screenshot({ path: OUT + '/e8c-slider.png' }); await ctx.close();
+});
+
+// ---------- 9. QA tema claro e cartão do mapa ----------
+const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, c) => { const [x, y] = [lum(a), lum(c)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+await t('UI 9a · tema claro: cartão do mapa só com Concluir/Desistir centralizados; controles e aviso legíveis', async () => {
+  const seed = [mk('k', 'Regar as plantas', 'h', 4, 2, 'active'), ...done];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed }), { colorScheme: 'light' }); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const ic = await p.evaluate(() => ({ g: getComputedStyle(document.querySelector('.card .top .g')).color, n: getComputedStyle(document.querySelector('.card .north b')).color }));
+  ok(lum(ic.g) > .7 && lum(ic.n) > .7, 'controles escuros sobre o mapa: ' + JSON.stringify(ic));
+  await p.locator('.card .here .tag').click(); await p.waitForTimeout(700);
+  ok(await p.getByRole('button', { name: 'Seguindo' }).count() === 0, 'botão "Seguindo" continua');
+  ok(await p.locator('.panel .mt').count() === 0, 'título da missão repetido fora da trilha');
+  const bs = await p.locator('.panel .acts .chip').evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim(), x: r.x, w: r.width }; }));
+  ok(bs.length === 2 && /^Concluir/.test(bs[0].t) && bs[1].t === 'Desistir', 'botões: ' + bs.map(x => x.t));
+  const pr = await p.locator('.panel').boundingBox(), mid = (bs[0].x + bs[1].x + bs[1].w) / 2;
+  ok(Math.abs(mid - (pr.x + pr.width / 2)) < 6, 'botões fora do centro: ' + mid + ' vs ' + (pr.x + pr.width / 2));
+  await p.screenshot({ path: OUT + '/e9a-panel.png' });
+  await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(900);
+  const nc = await p.evaluate(() => { const n = document.querySelector('.notice'); const s = getComputedStyle(n); return { bg: s.backgroundColor, ink: getComputedStyle(n.querySelector('.top b')).color, body: getComputedStyle(n.querySelector('.body')).color }; });
+  const bg = nc.bg.replace(/rgba?\(([^)]+)\)/, (_, v) => 'rgb(' + v.split(',').slice(0, 3).join(',') + ')');
+  ok(lum(bg) > .6, 'aviso escuro no tema claro: ' + nc.bg);
+  ok(contrast(bg, nc.ink) > 7 && contrast(bg, nc.body) > 5, 'texto do aviso sem contraste: ' + JSON.stringify(nc));
+  await p.screenshot({ path: OUT + '/e9a-notice.png' }); await ctx.close();
+});
+await t('UI 9b · tema claro: dia da semana marcado tem texto legível; trilha mostra o título no cartão', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] }), { colorScheme: 'light' }); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600);
+  await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'ter', exact: true }).click(); await p.waitForTimeout(200);
+  const d = await p.getByRole('button', { name: 'ter', exact: true }).evaluate(e => { const s = getComputedStyle(e); return { c: s.color, bg: s.backgroundColor }; });
+  ok(contrast(d.bg, d.c) > 7, 'dia marcado sem contraste: ' + JSON.stringify(d));
+  await p.screenshot({ path: OUT + '/e9b-days.png' }); await ctx.close();
+  const t2 = await ctxWith(base({ 'bussola.missoes.v1': trailSeed }), { colorScheme: 'light' }); await lembretes(t2.ctx);
+  await t2.p.goto(URL); await t2.p.waitForSelector('.mapbtn', { timeout: 30000 }); await t2.p.waitForTimeout(1500); await t2.p.locator('.mapbtn').click(); await t2.p.waitForTimeout(3500);
+  await t2.p.locator('.card .pin[aria-label^="Trabalho"]').click(); await t2.p.waitForTimeout(700);
+  ok(await t2.p.locator('.panel .mt b').innerText() === 'Reunião com o time', 'título da trilha ausente');
+  ok(await t2.p.getByRole('button', { name: 'Seguindo' }).count() === 0, '"Seguindo" na trilha');
+  await t2.ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

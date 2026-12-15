@@ -97,11 +97,9 @@
           <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
         {/each}
       </div>
-      <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, explica em vez de mostrar um seletor vazio. -->
+      <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, o seletor nem aparece. -->
       {#if others.length}
         <GlassSelect label={msg.after_label()} bind:value={after} options={[{ value: '', label: msg.any_time() }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
-      {:else}
-        <p class="hint">{msg.chain_hint()}</p>
       {/if}
       <label class="check sw"><span>{msg.there_only()}{#if !placeId}<small class="hint">{msg.pick_place_above()}</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
     </div>
@@ -136,6 +134,6 @@
   .conds { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }
-  .days button.on { background: var(--ink); color: #0f0f0f; }
+  .days button.on { background: var(--ink); color: var(--surf); }
   .bad { color: #ff7a7a; font-size: 14px; }
 </style>
