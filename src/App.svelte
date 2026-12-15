@@ -13,7 +13,7 @@
   import { advise, type Advice } from './lib/advisories';
   import { fetchRain } from './lib/weather';
   import { creditOf, loadArea, type Area } from './lib/osm';
-  import { warmAhead } from './lib/tiles';
+  import { visionAhead, warmAhead } from './lib/tiles';
   import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadOwed, saveOwed, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
@@ -339,7 +339,7 @@
     if (distTo(me, trail[trail.length - 1]) >= 8) {
       const last = trail[trail.length - 1];
       // Rumo do movimento (GPS, não a bússola): adianta o bloco para onde a pessoa está indo.
-      if (last && trail.length > 1) warmAhead(f, bearingTo(last, me));
+      if (last && trail.length > 1) warmAhead(f, bearingTo(last, me), visionAhead(f.speed));
       trail = [...trail.slice(-199), me];
     }
   }

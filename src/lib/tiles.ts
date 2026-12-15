@@ -246,6 +246,9 @@ export async function areaFromTiles(center: Fix, signal?: AbortSignal, radius = 
   return area;
 }
 
+/** Quão à frente o mapa já carrega: ~45 s de caminho na velocidade atual (m/s), de 400 m (a pé, parado) a 2,5 km (carro, moto). */
+export const visionAhead = (speed: number | null | undefined) => Math.round(Math.min(2500, Math.max(400, (speed ?? 0) * 45)));
+
 /**
  * Adianta o bloco da frente: quem anda para `bearing` (graus) vai precisar do bloco que está ~`ahead` metros
  * adiante. Baixa em silêncio, uma vez; se falhar, nada acontece (o bloco é pedido de novo quando for preciso).
