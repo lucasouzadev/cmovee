@@ -13,7 +13,11 @@ const MIN = 60e3;
 
 export type Kind = 'soon' | 'late';
 export type Slot = { kind: Kind; at: number };
-export type Item = { missionId: string; title: string; due: number; place?: string; priority: 1 | 2 | 3 };
+/** `gen` sobe a cada cancelamento da missão: entra na chave de idempotência, então remarcar cria e-mails novos
+ *  em vez de o Resend devolver os ids dos que acabaram de ser cancelados. */
+export type Item = { missionId: string; title: string; due: number; place?: string; priority: 1 | 2 | 3; gen?: number };
+/** Formato dos ids do Resend: o que não casa nem vai ao servidor nem é aceito por ele. */
+export const RESEND_ID = /^[\w-]{20,64}$/;
 
 /** Quando mandar para um prazo: só o que ainda está no futuro (≥ 1 min) e dentro do horizonte do Resend. */
 export function slots(due: number, now: number): Slot[] {

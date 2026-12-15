@@ -441,7 +441,8 @@
     if ((!toggle && !auto) || !mailOn || !validEmail(email)) return;   // os fatos da missão só avisam com a opção ligada; ligar/desligar avisa sempre
     void notifyEvent(email, mail.proof, kind, info, ref);
   }
-  const setAuto = (v: boolean) => { auto = v; notify(v ? 'auto_on' : 'auto_off'); };
+  // O instante do toque é a identidade do aviso: ligar, desligar e ligar de novo na mesma hora manda os três.
+  const setAuto = (v: boolean) => { auto = v; notify(v ? 'auto_on' : 'auto_off', {}, String(Date.now())); };
   const inside = new Map<string, number>();   // desde quando cada missão está dentro do raio
   $effect(() => {
     void now;
