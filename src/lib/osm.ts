@@ -101,11 +101,12 @@ function writeCache(list: Area[]) {
   }
 }
 
-export async function loadArea(center: Fix, signal?: AbortSignal): Promise<Area> {
+/** `radius`: raio do anel de blocos (ring.ts); a Overpass, reserva, traz sempre os 300 m de sempre. */
+export async function loadArea(center: Fix, signal?: AbortSignal, radius?: number): Promise<Area> {
   // 1º: os blocos do arquivo de mapa (rápido, cabem no aparelho, sem limite de uso). Sem bloco ali ou sem
   // rede para ele, cai na Overpass como antes: o mapa só some se as duas fontes falharem.
   if (tilesOn()) {
-    try { const a = await areaFromTiles(center, signal); if (a) return a; }
+    try { const a = await areaFromTiles(center, signal, radius); if (a) return a; }
     catch (e) { if (signal?.aborted) throw e; }
   }
   const now = Date.now();

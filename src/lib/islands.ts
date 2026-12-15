@@ -9,8 +9,7 @@ import { areaFromTiles, tilesOn } from './tiles';
 
 /** Raio de cada ilha, em metros. */
 export const ISLE = 250;
-/** Ilhas só até esta distância do bairro (mais longe, arrastar até lá não faz sentido). */
-export const ISLE_MAX = 4000;
+export { ISLE_MAX } from './ring';
 /** No máximo tantas ilhas ao mesmo tempo, as mais perto primeiro. */
 export const ISLE_COUNT = 6;
 

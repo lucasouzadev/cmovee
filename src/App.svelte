@@ -12,8 +12,9 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { advise, type Advice } from './lib/advisories';
   import { fetchRain } from './lib/weather';
-  import { creditOf, loadArea, type Area } from './lib/osm';
-  import { visionAhead, warmAhead } from './lib/tiles';
+  import { creditOf, loadArea, RADIUS, type Area } from './lib/osm';
+  import { warmAhead } from './lib/tiles';
+  import { dropAt, mapReach, recenterAt, RING_MIN, ringRadius, visionAhead } from './lib/ring';
   import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadOwed, saveOwed, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
@@ -238,7 +239,7 @@
     void run(); const t = setInterval(run, 600000);
     return () => { live = false; clearInterval(t); };
   });
-  const advice = $derived(advise({ now, gps, acc: fix?.acc ?? null, lastFixAt, goalDistance: goal?.distance ?? null, online, netType: net.type, rtt: net.rtt, rain, following: !!active }));
+  const advice = $derived(advise({ now, gps, acc: fix?.acc ?? null, lastFixAt, goalDistance: goal?.distance ?? null, online, netType: net.type, rtt: net.rtt, rain, following: !!active, reach: mapReach(area?.radius ?? RADIUS) }));
   const adviceText = (a: Advice) => ({
     gps_lost: () => msg.advice_gps_lost({ n: a.n ?? 0 }), gps_weak: () => msg.advice_gps_weak({ n: a.n ?? 0 }), offline: () => msg.advice_offline(), slow: () => msg.advice_slow(),
     far: () => msg.advice_far({ km: meters(a.n ?? 0) }), rain: () => msg.advice_rain(),
@@ -299,12 +300,15 @@
 
   async function ensureArea(f: GpsFix) {
     if (f.acc > 120) { areaMsg = msg.area_wait_gps(); return; }
-    const off = area ? distTo(toMeters(f, area.center), { x: 0, y: 0 }) : Infinity;
-    if (off < 250) return;
-    if (off > (area?.radius ?? 300) + 30) area = null;   // passou do dado que tinha: some em vez de mostrar o bairro errado
+    // Anel de blocos (ring.ts): andou o bastante do centro, monta o próximo com o raio da velocidade de agora.
+    // O anel atual fica na tela até o novo chegar; só some se você já saiu dele (senão mostraria o bairro errado).
+    // Bairro da Overpass (reserva) não diz o raio: troca no mesmo passo de sempre e some ao passar dos 300 m dele.
+    const off = area ? distTo(toMeters(f, area.center), { x: 0, y: 0 }) : Infinity, r = area?.radius;
+    if (off < recenterAt(r ?? RING_MIN)) return;
+    if (off > dropAt(r ?? RADIUS)) area = null;
     if (areaBusy || Date.now() < areaRetry) return;
-    areaBusy = true; areaMsg = msg.area_loading();
-    try { area = await loadArea(f); areaMsg = ''; areaErr = false; }
+    areaBusy = true; if (!area) areaMsg = msg.area_loading();
+    try { area = await loadArea(f, undefined, ringRadius(f.speed)); areaMsg = ''; areaErr = false; }
     catch { areaErr = true; areaMsg = msg.area_fail(); areaRetry = Date.now() + 30000; }
     finally { areaBusy = false; }
     if (fix) ensureArea(fix);
@@ -836,7 +840,7 @@
   i.bad { background: #ff5a5a; }
   @keyframes blink { 50% { opacity: .35; } }
   .advice { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 86px); width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 9px 14px; border-radius: 16px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0004; pointer-events: none; backdrop-filter: blur(10px); }
-  .advice.warn { box-shadow: inset 0 0 0 1px #ffb02e88, 0 6px 20px #0004; }
+  .advice.warn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 53%, transparent), 0 6px 20px #0004; }
   .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: #3a3a3a; pointer-events: none; }
 
   /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */

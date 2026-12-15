@@ -78,6 +78,19 @@ async function jornada(scheme) {
     await p.screenshot({ path: `${OUT}/j-${tag}-mapa.png` });
     ok(await p.getByRole('button', { name: 'Fechar mapa' }).count() > 0, 'mapa não abriu');
   });
+  await step('mapa: o chip "onde estou" diz o bairro, e os nomes de água e verde usam a cor do tema', async () => {
+    await wait(2500);
+    const chip = (await p.locator('.where b').first().textContent().catch(() => '')) ?? '';
+    ok(chip.trim().length > 1, 'chip de bairro vazio (blocos do RJ não chegaram?)');
+    const cores = await p.evaluate(() => {
+      const css = getComputedStyle(document.documentElement), rgb = h => { const n = parseInt(h.trim().slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+      const where = document.querySelector('.where'), stage = where.parentElement, scope = [...where.classList].find(c => c.startsWith('svelte-')) ?? '';   // CSS do Svelte é escopado
+      const probe = k => { const s = document.createElement('span'); s.className = `nm ${k} ${scope}`; s.style.visibility = 'hidden'; stage.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
+      return { agua: [probe('agua'), rgb(css.getPropertyValue('--map-water'))], verde: [probe('verde'), rgb(css.getPropertyValue('--map-green'))] };
+    });
+    ok(cores.agua[0] === cores.agua[1] && cores.verde[0] === cores.verde[1], JSON.stringify(cores));
+    return `bairro: ${chip.trim()}; água ${cores.agua[0]}`;
+  });
   await step('seguir a missão, chegar ao lugar: o app avisa e dá para concluir com XP', async () => {
     await p.getByRole('button', { name: 'Fechar mapa' }).click(); await wait(2000);
     await p.locator('.pill').click(); await wait(900);

@@ -3,6 +3,7 @@ import { VectorTile, classifyRings, type VectorTileFeature } from '@mapbox/vecto
 import { PbfReader } from 'pbf';
 import { toMeters, type Fix } from './geo';
 import type { Area, Label, Ring } from './osm';
+import { RING_MIN } from './ring';
 
 // Motor de mapa por blocos. O mundo vem num arquivo PMTiles (um arquivo só, na VPS) e o app lê pedaços dele
 // por HTTP Range: só os blocos ao redor de você, nunca a cidade inteira. Cada bloco de zoom 14 tem ~2,3 km
@@ -12,7 +13,7 @@ import type { Area, Label, Ring } from './osm';
 
 export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_URL ?? 'https://mapa.ponto.club/sudeste.pmtiles');
 export const Z = 14;
-export const TILE_RADIUS = 550;   // metros ao redor de você; a bússola mostra ~215 m, então sobra margem para andar
+export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
 const MAX = 1800;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
 const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
@@ -246,8 +247,7 @@ export async function areaFromTiles(center: Fix, signal?: AbortSignal, radius = 
   return area;
 }
 
-/** Quão à frente o mapa já carrega: ~45 s de caminho na velocidade atual (m/s), de 400 m (a pé, parado) a 2,5 km (carro, moto). */
-export const visionAhead = (speed: number | null | undefined) => Math.round(Math.min(2500, Math.max(400, (speed ?? 0) * 45)));
+export { visionAhead } from './ring';
 
 /**
  * Adianta o bloco da frente: quem anda para `bearing` (graus) vai precisar do bloco que está ~`ahead` metros
