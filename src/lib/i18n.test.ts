@@ -24,3 +24,26 @@ suite('i18n · catálogo', () => {
     expect(turnHint(0)).toBe('Em frente'); expect(meters(1250)).toBe('1,3 km'); expect(timeLeft(Date.now() + 90 * 6e4, Date.now())).toMatch(/^1 h 3\d min$|^1 h 30 min$/);
   });
 });
+
+import { dayLabel } from './dayLabel';
+// Lote 6, M5: o rolo de prazo (DateReel) e o resumo do formulário (MissionForm) escreviam o dia cada um do seu
+// jeito ("seg, 15 dez" num, "15 de dez." no outro; "Ontem" só num). Uma função só, nos dois lugares.
+suite('rótulo de dia (lote 6, M5)', () => {
+  const now = new Date(2026, 11, 15, 10, 0).getTime();
+  const at = (dd: number) => new Date(2026, 11, dd, 18, 30).getTime();
+  it('hoje, amanhã e ontem por nome, no idioma pedido', () => {
+    expect(dayLabel(at(15), now, 'pt-BR')).toBe('Hoje');
+    expect(dayLabel(at(16), now, 'pt-BR')).toBe('Amanhã');
+    expect(dayLabel(at(14), now, 'en')).toBe('Yesterday');
+  });
+  it('outros dias: dia da semana, dia e mês, sem pontos de abreviação', () => {
+    const s = dayLabel(at(20), now, 'pt-BR');
+    expect(s).toMatch(/dom/); expect(s).toMatch(/20/); expect(s).not.toMatch(/\./);
+  });
+  it('o rolo e o formulário usam a mesma função', () => {
+    for (const f of ['./ui/DateReel.svelte', './MissionForm.svelte']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      expect(src, f).toMatch(/dayLabel\(/); expect(src, f).not.toMatch(/msg\.tomorrow\(\)/);
+    }
+  });
+});

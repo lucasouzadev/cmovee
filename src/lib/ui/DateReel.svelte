@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { getLocale } from '../../paraglide/runtime.js';
   import { m as msg } from '../../paraglide/messages.js';
   import Wheel from './Wheel.svelte';
+  import { dayLabel } from '../dayLabel';
 
   // Prazo em rolo (GlassDateReel da biblioteca, em Svelte): a linha mostra "Hoje, 18:00"; tocar abre três rodas
   // (dia, hora, minuto) logo abaixo, com uma faixa de vidro marcando a escolha. O valor é o mesmo do
@@ -10,16 +10,13 @@
   let open = $state(false);
 
   const pad = (n: number) => String(n).padStart(2, '0');
-  const DAY = 864e5;
   const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
   const parse = (v: string) => { const t = new Date(v).getTime(); return Number.isFinite(t) ? t : Date.now(); };
   const t = $derived(parse(value));
   const day = $derived(midnight(t)), hour = $derived(new Date(t).getHours()), minute = $derived(new Date(t).getMinutes());
 
-  const wd = new Intl.DateTimeFormat(getLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
-  const dayName = (d: number) => { const n = Math.round((d - midnight(Date.now())) / DAY); return n === 0 ? msg.today() : n === 1 ? msg.tomorrow() : n === -1 ? msg.yesterday() : wd.format(d).replace(/\./g, ''); };
   // 60 dias a partir de hoje (ou do prazo, se ele já ficou para trás ao editar).
-  const days = $derived.by(() => { const s = Math.min(midnight(Date.now()), day); return Array.from({ length: 61 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + i); return { value: d.getTime(), label: dayName(d.getTime()) }; }); });
+  const days = $derived.by(() => { const s = Math.min(midnight(Date.now()), day); return Array.from({ length: 61 }, (_, i) => { const d = new Date(s); d.setDate(d.getDate() + i); return { value: d.getTime(), label: dayLabel(d.getTime()) }; }); });
   const hours = Array.from({ length: 24 }, (_, h) => ({ value: h, label: pad(h) }));
   // De 5 em 5; um minuto "torto" vindo de uma missão antiga também aparece, para não mudar sozinho.
   const mins = $derived([...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), minute])].sort((a, b) => a - b).map(m => ({ value: m, label: pad(m) })));
@@ -38,8 +35,8 @@
 <div class="field-row">
   <div class="drow">
     <span>{label}</span>
-    <button type="button" class="val" aria-expanded={open} aria-label="{label}: {dayName(day)}, {pad(hour)}:{pad(minute)}" onclick={() => (open = !open)}>
-      {dayName(day)}, {pad(hour)}:{pad(minute)}
+    <button type="button" class="val" aria-expanded={open} aria-label="{label}: {dayLabel(day)}, {pad(hour)}:{pad(minute)}" onclick={() => (open = !open)}>
+      {dayLabel(day)}, {pad(hour)}:{pad(minute)}
     </button>
   </div>
   {#if open}

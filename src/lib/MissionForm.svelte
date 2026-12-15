@@ -11,6 +11,7 @@
   import GlassAccordion from './ui/GlassAccordion.svelte';
   import GlassSlider from './ui/GlassSlider.svelte';
   import DateReel from './ui/DateReel.svelte';
+  import { dayLabel } from './dayLabel';
 
   // Só o conteúdo: a folha (título, fechar, botões de baixo) vem de fora. Os botões de baixo enviam este form pelo id "mf".
   type Props = { mission: Mission | null; preset?: string; keep?: Keep; missions: Mission[]; places: PlaceDef[]; onsave: (m: Mission) => void; onaddplace?: (k: Keep) => void };
@@ -56,8 +57,7 @@
   let extra = $state(!!m || !!k);
   const dueText = $derived.by(() => {
     const d = new Date(due); if (!Number.isFinite(d.getTime())) return '';
-    const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-    return `${days === 0 ? msg.today() : days === 1 ? msg.tomorrow() : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${dayLabel(d.getTime())}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
   const extraHint = $derived([PRIORITIES.find(x => x.p === priority)?.label, dueText, notes.trim() ? '✎' : ''].filter(Boolean).join(' · '));
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));
