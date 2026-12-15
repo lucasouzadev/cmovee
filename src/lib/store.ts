@@ -87,10 +87,16 @@ export const loadMail = (): Mail => {
 export const saveMail = (m: Mail) => write('bussola.email.v2', m);
 /** Lembretes só valem com a prova daquele mesmo endereço. */
 export const mailActive = (m: Mail) => !!m.proof && !!m.email && m.proofEmail.toLowerCase() === m.email.toLowerCase();
+/** "Concluir ao chegar" (desligado por padrão): a missão com lugar fecha sozinha quando você chega. */
+export const loadAuto = (): boolean => read<boolean>('bussola.autoconcluir.v1') === true;
+export const saveAuto = (v: boolean) => write('bussola.autoconcluir.v1', v);
 export const loadBooked = (): Record<string, { due: number; ids: string[] }> => {
   const v = read<Record<string, { due: number; ids: string[] }>>('bussola.lembretes.v1');
   return v && typeof v === 'object' ? v : {};
 };
+/** Cancelamentos que o Resend recusou: tentamos de novo na próxima sincronização. */
+export const loadOwed = (): string[] => { const v = read<string[]>('bussola.lembretes.devidos.v1'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; };
+export const saveOwed = (v: string[]) => write('bussola.lembretes.devidos.v1', v);
 export const saveBooked = (v: Record<string, { due: number; ids: string[] }>) => write('bussola.lembretes.v1', v);
 
 /** Já viu as boas-vindas? */

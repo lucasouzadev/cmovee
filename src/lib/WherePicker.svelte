@@ -1,32 +1,33 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { searchAddress, type Hit } from './geocode';
   import type { GpsFix } from './gps';
 
   // Onde fica (sub-folha): endereço pela busca do OpenStreetMap, ou o ponto em que você está agora.
   let { fix, onpick }: { fix: GpsFix | null; onpick: (h: Hit, here: boolean) => void } = $props();
-  let addr = $state(''), hits = $state<Hit[]>([]), searching = $state(false), msg = $state('');
+  let addr = $state(''), hits = $state<Hit[]>([]), searching = $state(false), note = $state('');
 
   async function search() {
     const text = addr.trim();
     if (text.length < 3 || searching) return;
-    searching = true; msg = ''; hits = [];
+    searching = true; note = ''; hits = [];
     try {
       hits = await searchAddress(text, fix ?? undefined);
-      if (!hits.length) msg = 'Nenhum endereço encontrado. Tente com rua, número e cidade.';
-    } catch { msg = 'Não consegui falar com o serviço de endereços. Tente de novo.'; }
+      if (!hits.length) note = msg.addr_none();
+    } catch { note = msg.addr_fail(); }
     finally { searching = false; }
   }
 </script>
 
 <form class="search" onsubmit={e => { e.preventDefault(); search(); }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input class="field" type="search" enterkeyhint="search" bind:value={addr} placeholder="Rua, número, cidade" maxlength="120" aria-label="Endereço" autofocus />
-  <button class="btn" disabled={searching || addr.trim().length < 3}>{searching ? '…' : 'Buscar'}</button>
+  <input class="field" type="search" enterkeyhint="search" bind:value={addr} placeholder={msg.addr_ph()} maxlength="120" aria-label={msg.addr_aria()} autofocus />
+  <button class="btn" disabled={searching || addr.trim().length < 3}>{searching ? '…' : msg.search()}</button>
 </form>
-{#if msg}<p class="note msg" role="status">{msg}</p>{/if}
+{#if note}<p class="note msg" role="status">{note}</p>{/if}
 
 {#if hits.length}
-  <span class="glabel">Resultados</span>
+  <span class="glabel">{msg.results()}</span>
   <div class="group">
     {#each hits as h}
       <button class="row" onclick={() => onpick(h, false)}>
@@ -38,15 +39,15 @@
 {/if}
 
 {#if fix}
-  <span class="glabel">Ou</span>
+  <span class="glabel">{msg.or()}</span>
   <div class="group">
-    <button class="row" disabled={fix.acc > 30} onclick={() => onpick({ label: 'Onde estou agora', lat: fix.lat, lon: fix.lon }, true)}>
+    <button class="row" disabled={fix.acc > 30} onclick={() => onpick({ label: msg.where_now(), lat: fix.lat, lon: fix.lon }, true)}>
       <i class="here"></i>
-      <span><b>Onde estou agora</b><small>{fix.acc > 30 ? `Espere a precisão melhorar (agora ${Math.round(fix.acc)} m)` : `Precisão de ${Math.round(fix.acc)} m`}</small></span><span class="end"></span>
+      <span><b>{msg.where_now()}</b><small>{fix.acc > 30 ? msg.wait_prec({ m: Math.round(fix.acc) }) : msg.gps_acc({ m: Math.round(fix.acc) })}</small></span><span class="end"></span>
     </button>
   </div>
 {/if}
-<p class="note fine">O endereço vai para a busca do OpenStreetMap. Os lugares ficam só neste aparelho.</p>
+<p class="note fine">{msg.addr_fine()}</p>
 
 <style>
   .search { display: flex; gap: 8px; }

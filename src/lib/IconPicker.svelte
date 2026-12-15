@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import Icon from './Icon.svelte';
   import { BASIC } from './iconsBasic';
 
@@ -32,18 +33,18 @@
   });
 </script>
 
-<input class="field" type="search" bind:value={q} onfocus={load} oninput={load} placeholder="Buscar entre 1.400 ícones" aria-label="Buscar ícone" />
+<input class="field" type="search" bind:value={q} onfocus={load} oninput={load} placeholder={msg.icon_search_ph()} aria-label={msg.icon_search_aria()} />
 
 {#if q.trim()}
   <div class="grid" style="--c:{color}">
-    {#if loading}<p class="note">Carregando…</p>{/if}
+    {#if loading}<p class="note">{msg.loading()}</p>{/if}
     {#each shown as [n, , d] (n)}
       <button class:on={current === n} onclick={() => onpick(n, d)} aria-label={n} title={n}><Icon {d} /></button>
     {/each}
-    {#if all && !shown.length}<p class="note">Nada com “{q}”. Tente outra palavra.</p>{/if}
+    {#if all && !shown.length}<p class="note">{msg.icon_none({ q })}</p>{/if}
   </div>
 {:else}
-  <span class="glabel">Sugestões</span>
+  <span class="glabel">{msg.suggestions()}</span>
   <div class="grid">
     {#each BASIC as b}
       <button class:on={current === b.icon} style="--c:{b.color}" onclick={() => onpick(b.icon, b.path, b.color)} aria-label={b.label}>
@@ -55,7 +56,7 @@
 
 <style>
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-  .grid button { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 4px 8px; border-radius: 18px; background: #ffffff0a; color: var(--c, var(--ink)); box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s, background .15s, transform .12s; }
+  .grid button { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 4px 8px; border-radius: 18px; background: rgb(var(--w) / 0.04); color: var(--c, var(--ink)); box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s, background .15s, transform .12s; }
   .grid button :global(svg) { width: 26px; height: 26px; flex: none; }
   .grid button:active { transform: scale(.94); }
   .grid button small { font-size: 11px; color: var(--dim); }

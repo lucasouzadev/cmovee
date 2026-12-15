@@ -4,7 +4,7 @@
 // O Resend agenda o envio por conta própria (scheduled_at, até 30 dias à frente), então não precisamos de
 // servidor ligado nem de banco: o app só pede o agendamento e guarda os ids para poder cancelar.
 import type { Mission } from './missions.js';
-import { missedXp } from './game.js';
+import { missedXp } from './xp.js';
 
 export const LEAD = 3600e3;
 /** O Resend só agenda até 30 dias; ficamos 1 dia abaixo. O resto entra quando o app abrir de novo. */
@@ -40,6 +40,33 @@ export function emailFor(kind: Kind, it: Pick<Item, 'title' | 'place' | 'priorit
   const body = kind === 'soon'
     ? `Sua missão vence às ${hour}${place ? `, em ${place}` : ''}. Concluir a tempo dá +20% de XP.`
     : `O prazo era ${hour}${place ? `, em ${place}` : ''}. Você perde ${xp} XP, mas ainda pode concluir a missão.`;
+  const text = `${headline}\n\n${body}\n\nCmovee · https://cmovee.ponto.club\nPara parar de receber, apague o e-mail no seu Perfil.`;
+  const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#111">`
+    + `<h2 style="margin:0 0 12px;font-size:20px">${esc(headline)}</h2><p style="margin:0 0 20px;font-size:16px;line-height:1.5">${esc(body)}</p>`
+    + `<p style="margin:0;font-size:14px"><a href="https://cmovee.ponto.club">Abrir o Cmovee</a></p>`
+    + `<p style="margin:24px 0 0;font-size:12px;color:#777">Para parar de receber, apague o e-mail no seu Perfil.</p></div>`;
+  return { subject: headline, text, html };
+}
+
+/** Avisos de acontecimento (na hora, sem agendar): a opção de conclusão automática ligada/desligada e o que aconteceu com a missão.
+ *  Atraso já tem o seu aviso agendado (`late`); pendência é a trilha ainda com paradas faltando. */
+export type EventKind = 'auto_on' | 'auto_off' | 'done' | 'quit' | 'pending';
+export const EVENT_KINDS: EventKind[] = ['auto_on', 'auto_off', 'done', 'quit', 'pending'];
+export type EventInfo = { title?: string; place?: string; xp?: number; left?: number; next?: string; auto?: boolean };
+
+export function eventEmail(kind: EventKind, info: EventInfo = {}) {
+  const title = clip((info.title ?? '').replace(/\s+/g, ' ').trim(), 80), place = info.place ? clip(info.place.trim(), 40) : '';
+  const xp = Number.isFinite(info.xp) ? Math.max(0, Math.round(info.xp!)) : 0;
+  const left = Number.isFinite(info.left) ? Math.max(0, Math.round(info.left!)) : 0;
+  const next = info.next ? clip(info.next.replace(/\s+/g, ' ').trim(), 80) : '';
+  let headline: string, body: string;
+  switch (kind) {
+    case 'auto_on': headline = 'Conclusão automática ligada'; body = 'Agora a missão com lugar é concluída quando você chega e fica alguns segundos. Isso vale com o app aberto. Você pode desligar no Perfil, e os avisos desta opção seguem o mesmo e-mail.'; break;
+    case 'auto_off': headline = 'Conclusão automática desligada'; body = 'Voltou a valer o botão Concluir. Você pode ligar de novo no Perfil quando quiser.'; break;
+    case 'done': headline = `Missão concluída: ${title}`; body = `${info.auto ? 'Concluída ao chegar' : 'Concluída'}${place ? ` em ${place}` : ''}${xp ? `, +${xp} XP` : ''}.`; break;
+    case 'quit': headline = `Você desistiu: ${title}`; body = `A missão foi encerrada${place ? ` em ${place}` : ''}${xp ? `, +${xp} XP (metade, por estar perto)` : ', sem XP'}.`; break;
+    case 'pending': headline = `Trilha pendente: ${left === 1 ? 'falta 1 parada' : `faltam ${left} paradas`}`; body = `${next ? `A próxima é ${next}. ` : ''}A trilha só fecha quando todas as paradas forem concluídas.`; break;
+  }
   const text = `${headline}\n\n${body}\n\nCmovee · https://cmovee.ponto.club\nPara parar de receber, apague o e-mail no seu Perfil.`;
   const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#111">`
     + `<h2 style="margin:0 0 12px;font-size:20px">${esc(headline)}</h2><p style="margin:0 0 20px;font-size:16px;line-height:1.5">${esc(body)}</p>`

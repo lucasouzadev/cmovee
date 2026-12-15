@@ -1,3 +1,5 @@
+import { getLocale } from '../paraglide/runtime.js';
+import { m as msg } from '../paraglide/messages.js';
 export const norm = (d: number) => ((d % 360) + 360) % 360;
 
 /** Menor giro de a até b, entre -180 e 180. Evita a volta completa ao cruzar o norte. */
@@ -25,13 +27,13 @@ export const LAG = 0.22;
 
 export function turnHint(d: number) {
   const a = Math.round(Math.abs(d));
-  if (a <= 8) return 'Em frente';
-  if (a >= 172) return 'Meia-volta';
-  return `${a}° à ${d > 0 ? 'direita' : 'esquerda'}`;
+  if (a <= 8) return msg.turn_ahead();
+  if (a >= 172) return msg.turn_back();
+  return d > 0 ? msg.turn_right({ a }) : msg.turn_left({ a });
 }
 
 export const meters = (m: number) =>
-  m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  m < 1000 ? `${Math.round(m)} m` : `${new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(m / 1000)} km`;
 
 export type Pos = { x: number; y: number }; // metros: x = leste, y = norte
 

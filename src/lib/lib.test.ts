@@ -1,13 +1,16 @@
 import { describe as suite, expect, test, vi } from 'vitest';
 import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHint, walk } from './geo';
 import { readHeading } from './heading';
+import { buildGraph, findRoute, remaining } from './route';
 import { apply, decay, learn, NO_BIAS } from './bias';
 import { parseNominatim } from './geocode';
 import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
 import { loadDefs, loadMissions, saveMissions } from './store';
-import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, xpFor, type Mission, type World } from './missions';
+import { curve, halftone, levels, sharpen } from './halftone';
+import { ARRIVED, arcSpan, locked, met, timeLeft, trailAdd, trailMove, trailNext, trailOf, endOfDay, purgeToday, xpFor, quitXp, missing, rulesSummary, type Mission, type World } from './missions';
+import { done as gameDone, totalXp as totalXpOf } from './game';
 import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game';
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
@@ -394,9 +397,15 @@ suite('lembretes', () => {
     const it = { missionId: 'a', title: 'a', due: NOW + 5 * H, priority: 2 as const };
     let sent: any = null;
     const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: ['id1'] } }) }; }) as unknown as typeof fetch;
-    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ a: { due: it.due, ids: ['id1'] } });
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ booked: { a: { due: it.due, ids: ['id1'] } }, owed: [] });
     expect(sent.items).toHaveLength(1); expect(sent.proof).toBe('prova');
-    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
+    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({ booked: {}, owed: [] });
+    expect(sent.cancel).toEqual(['id1']);
+    // cancelamento recusado pelo Resend: o id continua devido e volta no próximo pedido
+    const bad = (async () => ({ ok: true, json: async () => ({ booked: {}, failed: ['id1'] }) })) as unknown as typeof fetch;
+    const r = await syncReminders('', '', [], { a: { due: it.due, ids: ['id1'] } }, bad);
+    expect(r).toEqual({ booked: {}, owed: ['id1'] });
+    await syncReminders('', '', [], {}, ok, r!.owed);
     expect(sent.cancel).toEqual(['id1']);
     expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
   });
@@ -445,5 +454,137 @@ suite('correção do rumo pelo GPS', () => {
   test('parado, o desvio some pela metade a cada 3 minutos', () => {
     const b = { off: 30, n: 10 };
     expect(decay(b, 180).off).toBeCloseTo(15, 5); expect(decay(b, 0)).toEqual(b);
+  });
+});
+
+suite('desistir e condições', () => {
+  const m = { priority: 2 as const, due: Date.now() + 36e5 };
+  test('perto do objetivo vale metade; longe ou sem lugar, nada', () => {
+    const full = xpFor(m, Date.now());
+    expect(quitXp(m, 120, Date.now())).toBe(Math.round(full / 2));
+    expect(quitXp(m, 151, Date.now())).toBe(0);
+    expect(quitXp(m, undefined, Date.now())).toBe(0);
+  });
+  test('desistência dá XP mas não conta conquista nem dias seguidos', () => {
+    const at = Date.now();
+    const q: Mission = { id: 'q', title: 'q', notes: '', placeId: null, due: at + 1, conditions: [], status: 'done', priority: 2, doneAt: at, xp: 12, quit: true };
+    expect(gameDone([q])).toHaveLength(0);
+    expect(totalXpOf([q], at)).toBe(12);
+  });
+  test('frase das condições e o que falta', () => {
+    const w: World = { missions: [{ id: 'p', title: 'Pagar', notes: '', placeId: null, due: 0, conditions: [], status: 'open', priority: 2 }], places: [], now: new Date(2026, 11, 14, 7) };
+    const cs = [{ kind: 'weekdays' as const, days: [1, 3] }, { kind: 'hours' as const, from: 8, to: 18 }, { kind: 'after' as const, missionId: 'p' }];
+    expect(rulesSummary(cs, w)).toBe('Libera seg, qua · 8h–18h · depois de “Pagar”');
+    const x: Mission = { id: 'x', title: 'x', notes: '', placeId: null, due: 0, conditions: [cs[1]], status: 'open', priority: 2 };
+    expect(missing(x, w)).toBe('Entre 8h e 18h');
+  });
+});
+
+suite('rotas pelas ruas', () => {
+  // Grade de 3×3 quarteirões de 100 m: ruas em x = 0,100,200,300 e y = 0,100,200,300.
+  const lines: [number, number][][] = [];
+  for (let k = 0; k <= 300; k += 100) { lines.push([[k, 0], [k, 150], [k, 300]]); lines.push([[0, k], [150, k], [300, k]]); }
+  const g = buildGraph(lines);
+  test('vai pelas ruas (Manhattan), não em linha reta', () => {
+    const r = findRoute(g, { x: 5, y: 2 }, { x: 295, y: 298 })!;
+    expect(r.partial).toBe(false);
+    expect(r.length).toBeGreaterThan(575); expect(r.length).toBeLessThan(605);
+    expect(r.pts.at(-1)!.y).toBeCloseTo(300, 0);
+  });
+  test('liga cruzamento em T sem vértice em comum e junta pontas cortadas pelo tile', () => {
+    const g2 = buildGraph([[[0, 0], [200, 0]], [[100, 4], [100, 100]], [[200.8, 0.6], [300, 0]]]);
+    const r = findRoute(g2, { x: 100, y: 95 }, { x: 290, y: 0 })!;
+    expect(r).not.toBeNull(); expect(r.length).toBeLessThan(300);
+  });
+  test('destino fora do mapa: vai pela rua até o ponto mais perto e segue reto', () => {
+    const r = findRoute(g, { x: 0, y: 0 }, { x: 1300, y: 300 })!;
+    expect(r.partial).toBe(true); expect(r.pts.at(-2)!.x).toBeCloseTo(300, 0); expect(r.pts.at(-1)).toEqual({ x: 1300, y: 300 });
+  });
+  test('o trecho andado some e "fora da rota" é medido', () => {
+    const r = findRoute(g, { x: 0, y: 0 }, { x: 0, y: 300 })!;
+    const left = remaining(r, { x: 0, y: 120 });
+    expect(left.left).toBeCloseTo(180, 0); expect(left.off).toBeCloseTo(0, 5);
+    expect(remaining(r, { x: 50, y: 120 }).off).toBeCloseTo(50, 0);
+  });
+});
+
+suite('lugar só de hoje', () => {
+  const now = new Date(2026, 11, 14, 15).getTime();
+  const d = (id: string, until?: number) => ({ id, name: id, iconName: 'map-pin', icon: '', color: '#fff', ...(until ? { until } : {}) });
+  const m = (placeId: string, status: Mission['status']): Mission => ({ id: 'm' + placeId, title: 't', notes: '', placeId, due: now, conditions: [], status, priority: 2 });
+  test('fim do dia é 23:59 local', () => { const e = new Date(endOfDay(now)); expect([e.getDate(), e.getHours(), e.getMinutes()]).toEqual([14, 23, 59]); });
+  test('vencido e sem missão aberta sai; salvo, de hoje ou ainda em uso fica', () => {
+    const ontem = now - 864e5;
+    const kept = purgeToday([d('salvo'), d('hoje', endOfDay(now)), d('velho', ontem), d('usado', ontem), d('feito', ontem)], [m('usado', 'open'), m('feito', 'done')], now).map(x => x.id);
+    expect(kept).toEqual(['salvo', 'hoje', 'usado']);
+  });
+});
+
+suite('meio-tom (halftone)', () => {
+  const grid = (w: number, h: number, f: (x: number, y: number) => number) => Float32Array.from({ length: w * h }, (_, i) => f(i % w, Math.floor(i / w)));
+  const mean = (a: Uint8Array) => a.reduce((x, y) => x + y, 0) / a.length / 255;
+  test('preto não tem ponto e branco cobre tudo', () => {
+    expect(halftone(grid(32, 32, () => 0), 32, 32, 4).every(b => b === 0)).toBe(true);
+    expect(halftone(grid(32, 32, () => 1), 32, 32, 4).every(b => b >= 250)).toBe(true);
+  });
+  test('a área de tinta acompanha o brilho (cinza médio ≈ metade)', () => {
+    const m = mean(halftone(grid(64, 64, () => 0.5), 64, 64, 4));
+    expect(m).toBeGreaterThan(0.38); expect(m).toBeLessThan(0.62);
+  });
+  test('rampa: o lado claro tem bem mais tinta que o escuro', () => {
+    const o = halftone(grid(64, 64, x => x / 63), 64, 64, 4), at = (a: number, b: number) => o.filter((_, i) => i % 64 >= a && i % 64 < b).reduce((s, v) => s + v, 0);
+    expect(at(48, 64)).toBeGreaterThan(at(0, 16) * 4);
+  });
+  test('a grade é regular: dois pontos iguais em células iguais', () => {
+    const o = halftone(grid(64, 64, () => 0.3), 64, 64, 4), row = Array.from(o.slice(20 * 64, 21 * 64));
+    expect(new Set(row).size).toBeGreaterThan(1);   // há pontos e papel na mesma linha
+  });
+  test('níveis: um pixel estourado não achata a foto; extremos viram 0 e 1', () => {
+    const l = grid(100, 10, x => 0.3 + (x / 99) * 0.2); l[0] = 0; l[1] = 1;
+    levels(l);
+    const mid = l[500 + 50]; expect(mid).toBeGreaterThan(0.3); expect(mid).toBeLessThan(0.7);
+    expect(Math.max(...l)).toBe(1); expect(Math.min(...l)).toBe(0);
+  });
+  test('curva em S: preserva 0, 0,5 e 1 e afasta o meio-tom', () => {
+    expect(curve(0)).toBe(0); expect(curve(1)).toBeCloseTo(1); expect(curve(0.5)).toBeCloseTo(0.5);
+    expect(curve(0.25)).toBeLessThan(0.25); expect(curve(0.75)).toBeGreaterThan(0.75);
+  });
+  test('nitidez: acentua a borda e não mexe em área lisa', () => {
+    const l = grid(16, 4, x => (x < 8 ? 0.3 : 0.7)); sharpen(l, 16, 4);
+    expect(l[1 * 16 + 7]).toBeLessThan(0.3); expect(l[1 * 16 + 8]).toBeGreaterThan(0.7);
+    expect(l[1 * 16 + 2]).toBeCloseTo(0.3, 2);
+  });
+});
+
+import { arrivedNow, AUTO_ACC } from './missions';
+import { eventEmail } from './reminders';
+
+suite('conclusão ao chegar', () => {
+  const mk = (id: string, placeId: string | null, extra: Partial<Mission> = {}): Mission => ({ id, title: id, notes: '', placeId, due: 1e13, conditions: [], status: 'open', priority: 2, ...extra });
+  const world = (ms: Mission[], d: Record<string, number>): World => ({ missions: ms, places: Object.entries(d).map(([id, distance]) => ({ id, name: id, distance }) as any), now: new Date('2026-01-07T12:00:00') });
+  test('só fecha dentro do raio, com lugar e GPS confiável', () => {
+    const ms = [mk('a', 'p'), mk('b', 'q'), mk('c', null)];
+    const w = world(ms, { p: ARRIVED - 1, q: ARRIVED + 20 });
+    expect(arrivedNow(ms, w, 10).map(m => m.id)).toEqual(['a']);
+    expect(arrivedNow(ms, w, AUTO_ACC + 1)).toEqual([]);       // GPS ruim: "cheguei" pode ser palpite
+    expect(arrivedNow(ms, w, NaN)).toEqual([]);
+  });
+  test('condição pendente trava, e concluídas não voltam', () => {
+    const ms = [mk('a', 'p', { conditions: [{ kind: 'hours', from: 20, to: 22 }] }), mk('b', 'p', { status: 'done' })];
+    expect(arrivedNow(ms, world(ms, { p: 5 }), 5)).toEqual([]);
+  });
+  test('na trilha só a parada da vez fecha; chegar numa parada futura não pula as anteriores', () => {
+    const ms = [mk('um', 'p', { step: 1 }), mk('dois', 'q', { step: 2 })];
+    expect(arrivedNow(ms, world(ms, { p: 500, q: 10 }), 5)).toEqual([]);
+    expect(arrivedNow(ms, world(ms, { p: 10, q: 10 }), 5).map(m => m.id)).toEqual(['um']);
+  });
+  test('e-mails de acontecimento: assunto e corpo por tipo, texto escapado', () => {
+    expect(eventEmail('auto_on').subject).toMatch(/ligada/);
+    expect(eventEmail('auto_off').subject).toMatch(/desligada/);
+    const d = eventEmail('done', { title: 'Pagar <b>', place: 'Casa', xp: 30, auto: true });
+    expect(d.subject).toBe('Missão concluída: Pagar <b>'); expect(d.text).toMatch(/Concluída ao chegar em Casa, \+30 XP/); expect(d.html).not.toContain('<b>');
+    expect(eventEmail('quit', { title: 'x', xp: 0 }).text).toMatch(/sem XP/);
+    const p = eventEmail('pending', { left: 2, next: 'Treino' }); expect(p.subject).toBe('Trilha pendente: faltam 2 paradas'); expect(p.text).toMatch(/próxima é Treino/);
+    expect(eventEmail('pending', { left: 1 }).subject).toMatch(/falta 1 parada/);
   });
 });

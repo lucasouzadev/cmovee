@@ -1,9 +1,10 @@
 <script lang="ts" module>
+  import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
   import type { Area } from './osm';
   // O mapa 3D do cartão nasce uma vez e fica guardado (canvas + cena): reabrir o cartão não recompila
   // shaders nem reconstrói o bairro. Enquanto o cartão está fechado, ele não desenha nada.
-  type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined };
+  type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined; bright?: boolean };
   let kept: Kept | null = null;
 </script>
 
@@ -12,8 +13,9 @@
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
   import { glide, meters, type Pos } from './geo';
-  import { arcSpan, locked, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
+  import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
+  import SlideConfirm from './ui/SlideConfirm.svelte';
   import { glass } from './glass/action';
   import { glassDirty, glassHold } from './glass/dirty';
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
@@ -22,10 +24,13 @@
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
-    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; next?: Located | null;
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onnew: (placeId: string) => void;
+    area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; path?: Pos[] | null; next?: Located | null; doneIds?: string[];
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
+    /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
+    pick?: ((at: Pos) => void) | null;
+    bright?: boolean;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, next = null, from, onclose, onstart, oncomplete, onnew }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null, bright = false }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -34,7 +39,9 @@
   const turned = $derived(heading + spin);
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
+  let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
+  let roadPts = $state('');
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
@@ -42,12 +49,17 @@
   // Lugar no bairro = onde estou no bairro + (lugar − eu).
   const inArea = (p: Pos) => ({ x: areaPos.x + p.x - me.x, y: areaPos.y + p.y - me.y });
   const sel = $derived(places.find(p => p.id === picked));
+  // Desistir pede um segundo toque (vira "Confirmar") para um esbarrão não fechar a missão.
+  let quitting = $state<string | null>(null);
+  const quit = (m: Mission) => (quitting = quitting === m.id ? null : m.id);   // abre (ou fecha) o deslizar para confirmar
   // Seguindo uma missão: só o pino dela (e o que você tocou). Os outros somem para não competir com o caminho.
   const vis = $derived(route ? places.filter(p => p.id === route.id || p.id === next?.id || p.id === picked) : places);
   const selMissions = $derived(sel ? missions.filter(m => m.status !== 'done' && m.placeId === sel.id) : []);
   const withMissions = (id: string) => missions.some(m => m.status !== 'done' && m.placeId === id);
   const due = (id: string) => Math.min(...missions.filter(m => m.status !== 'done' && m.placeId === id).map(m => m.due));
 
+  // Tema: a paleta do mapa acompanha o app (antes do bairro, que é montado já com a cor certa).
+  $effect(() => { if (ready && kept && kept.bright !== bright) { kept.bright = bright; city?.setTheme(bright); } });
   // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
@@ -139,7 +151,7 @@
       shown = glide(shown, areaPos, dt);
       const view = { x: shown.x + pan.x, y: shown.y + pan.y };
       // Nada mudou (rumo, lugar, zoom, tamanho, pinos): só a poeira anda, ~10 quadros por segundo.
-      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}`;
+      const sig = `${turned.toFixed(2)}|${city.pitch.toFixed(1)}|${view.x.toFixed(2)}|${view.y.toFixed(2)}|${city.dist}|${canvas.clientWidth}x${canvas.clientHeight}|${places.length}|${path?.length ?? 0}|${path?.[0]?.x.toFixed(1) ?? ''}|${spot?.x ?? ''},${spot?.y ?? ''}`;
       if (sig === was && t - drawn < 100) return;
       const changed = sig !== was;
       was = sig; drawn = t;
@@ -159,6 +171,9 @@
         return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
       });
       mine = city.project(shown.x, shown.y);
+      spotAt = spot ? city.project(spot.x, spot.y) : null;
+      // Rota pelas ruas, projetada a cada quadro; pontos atrás da câmera cortam a linha.
+      roadPts = path ? path.map(p => city!.project(p.x, p.y)).filter(q => q.front).map(q => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ') : '';
     };
     raf = requestAnimationFrame(loop);
     // Fecha: solta o canvas da página, mas guarda a cena para a próxima abertura.
@@ -234,6 +249,7 @@
     if (pts.size < 2) pinch = null;
     if (!pts.size && moved < 6) {
       picked = null;   // toque no vazio fecha o painel do pino
+      if (pick && city && canvas) { const r = canvas.getBoundingClientRect(); spot = city.unproject(e.clientX - r.left, e.clientY - r.top) ?? spot; }
       // Toque duplo (dois toques perto no tempo e no espaço): aproxima; já bem perto, volta ao zoom inicial.
       const n = performance.now();
       if (city && n - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
@@ -348,25 +364,37 @@
   });
 
   // O vidro dos botões toma o tom dos pins com missão, como na bússola.
-  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return c ? { tintColor: mixHex(c, '#000000', 0.58) } : undefined; });
+  // Sempre vidro escuro com ícone claro, também no tema claro: o mapa fica cinza no claro e ícone escuro sumia nele.
+  const tone = $derived.by(() => { const c = blendHex(places.filter(p => withMissions(p.id)).map(p => p.color)); return { tintColor: c ? mixHex(c, '#000000', 0.58) : '#1a1a1a' }; });
+
+  // Chegou ao lugar seguido: o pino dele vira um anel pulsando em volta de você.
+  const here = $derived(route && route.distance <= ARRIVED ? route : null);
+  // Concluído hoje e sem missão aberta: o pino ganha ✓ e apaga.
+  const isDone = (id: string) => !withMissions(id) && doneIds.includes(id);
 
   // Painel do pino entra de baixo.
   function rise(_: Element) { return { duration: 260, easing: cubicOut, css: (t: number) => `transform: translateY(${(1 - t) * 110}%); opacity:${t}` }; }
 </script>
 
 <div class="dim" bind:this={dim} aria-hidden="true"></div>
-<div class="card" class:closing bind:this={card} role="dialog" aria-modal="true" aria-label="Mapa">
+<div class="card" class:closing bind:this={card} role="dialog" aria-modal="true" aria-label={msg.map_word()}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage" bind:this={stage} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
     <div class="gl" bind:this={host}></div>
-    {#if !area}<p class="wait">{ready ? 'Esperando o mapa do bairro…' : ''}</p>{/if}
+    {#if !area}<p class="wait">{ready ? msg.map_wait() : ''}</p>{/if}
 
     <!-- Mesmas peças da bússola: rastro pontilhado, linha tracejada até o destino, ícones soltos e a seta branca. -->
     <svg class="over" aria-hidden="true">
+      <defs><linearGradient id="pin-shade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38" /><stop offset=".45" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#000" stop-opacity=".35" /></linearGradient></defs>
       {#each rims as r (r.id)}
         <line class="rim" class:off={r.off} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} style="stroke:{r.color}" />
       {/each}
-      {#if guideLine && guide}
+      {#if pick}
+        <!-- marcando um ponto: sem rota nem guia, só o mapa e os pinos de referência -->
+      {:else if roadPts && route}
+        <polyline class="road" points={roadPts} style="stroke:{route.color}" />
+        <polyline class="road-core" points={roadPts} />
+      {:else if guideLine && guide}
         <line class="route" class:soft={!route} x1={guideLine.x1} y1={guideLine.y1} x2={guideLine.x2} y2={guideLine.y2} style="stroke:{guide.color}" />
       {/if}
     </svg>
@@ -374,12 +402,35 @@
       {@const p = places.find(x => x.id === pin.id)}
       {@const at = layout.get(pin.id)}
       {#if p && at}
-        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
-          onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}">
-          <i><Icon d={p.icon} /></i>
+        {#if here?.id !== p.id}
+        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
+          onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
+          <!-- Mesmo volume da seta: corpo na cor do lugar, luz de cima, sombra no chão. -->
+          <svg class="drop" viewBox="0 0 40 52" aria-hidden="true">
+            <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
+            <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="currentColor" />
+            <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="url(#pin-shade)" />
+            <ellipse cx="15" cy="10" rx="7" ry="4" fill="#fff" opacity=".28" />
+          </svg>
+          <i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i>
         </button>
+        {/if}
       {/if}
     {/each}
+    {#if pick && spot && spotAt?.front}
+      <svg class="spot" style="left:{spotAt.x}px;top:{spotAt.y}px" viewBox="0 0 40 52" aria-hidden="true">
+        <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
+        <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="#f4f4f4" />
+        <path d="M20 48C20 48 4 32 4 19a16 16 0 1 1 32 0c0 13-16 29-16 29z" fill="url(#pin-shade)" />
+        <circle cx="20" cy="19" r="6" fill="var(--home)" stroke="#0c0c0c" stroke-width="2" />
+      </svg>
+    {/if}
+    {#if here && mine.front}
+      <div class="here" style="left:{mine.x}px;top:{mine.y}px;--c:{here.color}" role="status">
+        <span class="ring"></span><span class="ring late"></span>
+        <button class="tag" onclick={() => tapPin(here, false)} aria-label={msg.here_aria({ name: here.name })}><b>{msg.here_tag()}</b><small>{here.name}</small></button>
+      </div>
+    {/if}
     {#if mine.front}
       <svg class="me" style="left:{mine.x}px;top:{mine.y}px" viewBox="0 0 120 110" aria-hidden="true">
         <defs><linearGradient id="mg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#cfcfcf" /></linearGradient>
@@ -393,13 +444,13 @@
 
   <div class="top">
     <!-- Vidro sem `live`: relê o mapa no máximo a cada 120 ms em vez de todo quadro (ler o WebGL trava a GPU). -->
-    <button class="g round" use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={close} aria-label="Fechar mapa">
+    <button class="g round" use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={close} aria-label={msg.map_close()}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
     <!-- Norte: o mapa gira com você, então isto mostra para que lado fica o norte. -->
     <!-- Só a agulha gira; a letra fica sempre em pé para ler. -->
-    <button class="north" onclick={() => { spin = 0; city?.tilt(51.5); }} aria-label="Norte: toque para voltar ao rumo do aparelho"><span class="needle" style="transform:rotate({-turned}deg)"><i></i></span><b>N</b></button>
-    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label="Voltar para onde estou">
+    <button class="north" onclick={() => { spin = 0; city?.tilt(51.5); }} aria-label={msg.north_aria()}><span class="needle" style="transform:rotate({-turned}deg)"><i></i></span><b>N</b></button>
+    <button class="g round" class:off={centered} use:glass={{ tint: 0.15, optics: tone, backdrop: '.card' }} onclick={center} aria-label={msg.recenter()}>
       <Icon name="crosshair" />
     </button>
   </div>
@@ -409,37 +460,54 @@
       <div class="head">
         <i><Icon d={sel.icon} /></i>
         <div><b>{sel.name}</b><small>{meters(sel.distance)} daqui</small></div>
-        <button class="x" onclick={() => (picked = null)} aria-label="Fechar">
+        <button class="x" onclick={() => (picked = null)} aria-label={msg.close()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>
       {#each selMissions as m (m.id)}
         {@const off = locked(m, world)}
         <div class="m">
-          <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
-          {#if off}
-            <span class="lock" title="Ainda não liberada"><Icon name="lock-simple" /></span>
-          {:else}
-            <button class="chip" onclick={() => onstart(m)}>{m.status === 'active' ? 'Seguindo' : 'Seguir'}</button>
-            <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>Concluir +{xpFor(m, now)}</button>
+          <!-- O título só aparece na trilha (onde a ordem importa) ou quando a missão está travada; fora disso repetiria o lugar. -->
+          {#if m.step || off}
+            <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
+          {/if}
+          <div class="acts">
+            {#if off}
+              <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
+            {:else}
+              {#if m.status !== 'active'}<button class="chip" onclick={() => onstart(m)}>{msg.follow()}</button>{/if}
+              <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
+              {#if m.status === 'active' && onquit}
+                <button class="chip quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)}>{quitting === m.id ? msg.cancel() : msg.quit()}</button>
+              {/if}
+            {/if}
+          </div>
+          {#if !off && m.status === 'active' && onquit && quitting === m.id}
+            {@const q = quitXp(m, sel.distance, now)}
+            <div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>
           {/if}
         </div>
       {:else}
-        <p class="none">Nenhuma missão aqui ainda.</p>
+        <p class="none">{msg.map_none()}</p>
       {/each}
       <!-- Criar direto do mapa: a folha de missão abre por cima do cartão, já com este lugar escolhido. -->
-      <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>Nova missão aqui</button>
+      <button class="btn primary full new" style="--c:{sel.color}" onclick={() => onnew(sel.id)}>{msg.new_here()}</button>
+    </div>
+  {:else if pick}
+    <div class="marking">
+      <p>{spot ? msg.pick_tap_again() : msg.pick_tap()}</p>
+      <button class="btn primary full" style="--c:var(--home)" disabled={!spot} onclick={() => { if (spot) { pick?.(spot); close(); } }}>{msg.use_spot()}</button>
     </div>
   {:else if far.length}
-    <nav class="far" aria-label="Destinos longe">
+    <nav class="far" aria-label={msg.far_aria()}>
       {#each far as p (p.id)}
         <button style="--c:{p.color}" class:quiet={!withMissions(p.id)} onclick={() => goTo(p)}>
-          <i><Icon d={p.icon} /></i><span><b>{p.name}</b><small>{waiting === p.id ? 'Carregando…' : meters(p.distance)}</small></span>
+          <i><Icon d={p.icon} /></i><span><b>{p.name}</b><small>{waiting === p.id ? msg.loading() : meters(p.distance)}</small></span>
         </button>
       {/each}
     </nav>
   {:else}
-    <p class="hint">{places.length ? 'Toque num pino para ver as missões' : 'Salve lugares para vê-los no mapa'}</p>
+    <p class="hint">{places.length ? msg.pins_hint() : msg.pins_empty()}</p>
   {/if}
 </div>
 <!-- Crédito fora do cartão, centrado e na mesma linha visual da dica: não cobre o mapa. -->
@@ -457,62 +525,87 @@
   .closing .top, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: var(--dim); font-size: 14px; pointer-events: none; }
+  .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: #d4d4d4; font-size: 14px; pointer-events: none; }
 
   .over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .road { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
+  .road-core { fill: none; stroke: rgb(var(--w) / 0.69); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .5 8; }
   line.route { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: .9; }
   line.route.soft { opacity: .5; }
   line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }
   line.rim.off { opacity: .35; }
-  .pin { position: absolute; width: 48px; height: 48px; margin: -24px; display: grid; place-items: center; z-index: 1; transition: transform .2s cubic-bezier(.2,1.4,.4,1); }
-  .pin i { width: 26px; height: 26px; filter: drop-shadow(0 2px 6px #000) drop-shadow(0 0 1px #000); }
-  .pin.quiet i { opacity: .55; filter: saturate(.6) drop-shadow(0 2px 6px #000); }
-  .pin.on { transform: scale(1.3); z-index: 2; }
-  .pin.on::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; box-shadow: 0 0 0 2px currentColor; opacity: .5; }
-  .pin.edge { transform: scale(.8); opacity: .8; }
+  /* Ponta da gota no lugar exato; alvo de toque de 48px. */
+  .pin { position: absolute; width: 48px; height: 56px; margin: -52px 0 0 -24px; display: grid; place-items: start center; z-index: 1; transform-origin: 50% 92%; transition: transform .2s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
+  .drop { position: absolute; left: 6px; top: 2px; width: 36px; height: 47px; overflow: visible; filter: drop-shadow(0 3px 5px #0009); }
+  .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 1px #0006); }
+  .pin i svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  /* Pinos sempre opacos: o estado vem da cor, não de transparência. */
+  .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
+  .pin.done .drop { filter: saturate(.4) drop-shadow(0 3px 5px #0009); }
+  .pin.on { transform: scale(1.25); z-index: 2; }
+  .pin.edge { transform: scale(.8); }
+  /* "Você está aqui": dois anéis na cor do lugar saindo de você, rótulo acima. */
+  .here { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
+  .ring { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--c); animation: ring 2s cubic-bezier(.2,.6,.4,1) infinite; }
+  .ring.late { animation-delay: 1s; }
+  @keyframes ring { from { transform: scale(.35); opacity: .9; } to { transform: scale(1.4); opacity: 0; } }
+  .here .tag { pointer-events: auto; position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); white-space: nowrap; text-align: center; padding: 5px 11px; border-radius: 99px;
+    background: color-mix(in srgb, var(--c) 82%, #000); box-shadow: 0 4px 14px #0008; font: 600 12px/1.2 inherit; }
+  .here b { display: block; }
+  .here .tag, .here small { color: #fff; text-shadow: 0 1px 2px #0008; }
+  .here small { display: block; font-weight: 400; font-size: 11px; opacity: .85; }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; opacity: .5; } .ring.late { display: none; } }
   .me { position: absolute; width: 44px; height: 40px; margin: -24px 0 0 -22px; pointer-events: none; overflow: visible; }
   .vignette { position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(60% 18% at 64% 0%, #b39a7620, transparent), linear-gradient(#00000070, transparent 22%, transparent 70%, #00000080);
     border-radius: inherit; }
   /* Longe da curva do canto (raio 44): os botões não são cortados. */
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
-  .g { pointer-events: auto; transition: opacity .2s; }
+  .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }
   .g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .g.off { opacity: .45; }
   .north { position: relative; pointer-events: auto; padding: 0; align-self: center; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
     background: #0a0a0acc; box-shadow: 0 0 0 1px #ffffff1f; }
   .needle { position: absolute; inset: 0; will-change: transform; }
-  .north b { font-size: 11px; font-weight: 600; color: #e8e8e8; letter-spacing: .02em; }
+  .north b { font-size: 11px; font-weight: 600; color: #f1f1f1; letter-spacing: .02em; }
   .north i { position: absolute; top: -3px; left: 50%; margin-left: -4px; border: 4px solid transparent; border-bottom: 7px solid #ff5a4f; border-top: 0; }
-  .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: #6a6a6a;
+  .credit { position: fixed; z-index: 7; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; color: var(--faint);
     pointer-events: none; animation: fade .3s; }
 
-  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #8a8a8a; pointer-events: none; text-shadow: 0 1px 6px #000; }
+  .spot { position: absolute; width: 36px; height: 47px; margin: -47px 0 0 -18px; pointer-events: none; z-index: 2; overflow: visible; filter: drop-shadow(0 3px 5px #0009); animation: drop .25s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
+  .marking { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: 20px; display: grid; gap: 10px; text-align: center; }
+  .marking p { margin: 0; font-size: 13px; color: #ececec; text-shadow: 0 1px 6px #000; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 13px; color: #e2e2e2; pointer-events: none; text-shadow: 0 1px 6px #000; }
   .far { position: absolute; z-index: 3; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
   .far::-webkit-scrollbar { display: none; }
-  .far button { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
+  .far button { color: #f4f4f4; flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
     background: #0d0d0dd9; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); text-align: left; }
   .far button.quiet { box-shadow: inset 0 0 0 1px #ffffff1f; }
   .far i { width: 22px; height: 22px; color: var(--c); }
   .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .far small { display: block; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 30px;
+  .far small { display: block; font-size: 11px; color: #b4b4b4; font-variant-numeric: tabular-nums; }
+  .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 36px; color: var(--ink); /* 44 do cartão − 8 de folga: curvas concêntricas */
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
   .head { display: grid; grid-template-columns: 40px 1fr 40px; gap: 12px; align-items: center; padding: 0 0 8px 4px; }
   .late { color: #ff7a6b; }
   .head i { width: 40px; height: 40px; padding: 6px; color: var(--c); }
   .head b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
   .head small { font-size: 13px; color: var(--dim); }
-  .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: #d0d0d0; }
+  .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--ink2); }
   .x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .m { display: flex; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); }
-  .mt { flex: 1; min-width: 0; }
+  .m { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 4px; border-top: 1px solid var(--line); }
+  .mt { width: 100%; min-width: 0; text-align: center; }
+  .acts { width: 100%; display: flex; justify-content: center; gap: 8px; }
+  .acts .chip { flex: 1 1 0; max-width: 190px; justify-content: center; }
   .mt b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt small { display: block; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt [data-p='3'] { color: #ff7a7a; } .mt [data-p='2'] { color: #e8c24a; }
-  .m .chip { min-height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
-  .lock { width: 20px; height: 20px; color: #6a6a6a; }
+  .m .chip { min-height: 40px; padding: 0 14px; font-size: 14px; }
+  .lock { width: 20px; height: 20px; color: var(--faint); }
   .new { width: 100%; margin: 8px 0 6px; }
   .none { padding: 8px 4px 6px; color: var(--dim); font-size: 14px; font-weight: 400; }
+  .chip.quit.arm { background: #ff6b5a26; color: #ff8a7a; }
+  .slidewrap { width: 100%; }
 </style>

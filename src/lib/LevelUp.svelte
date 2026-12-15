@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import { onMount } from 'svelte';
   import { titleOf } from './game';
 
@@ -28,8 +29,8 @@
   function fadeBg(_: Element) { return { duration: 350, css: (t: number) => `opacity:${t}` }; }
 </script>
 
-<button class="veil" onclick={onclose} transition:fadeBg aria-label="Fechar"></button>
-<div class="card" role="alertdialog" aria-label="Novo nível: {level}" transition:pop>
+<button class="veil" onclick={onclose} transition:fadeBg aria-label={msg.close()}></button>
+<div class="card" role="alertdialog" aria-label={msg.lv_aria({ level })} transition:pop>
   <div class="ring">
     <svg viewBox="0 0 160 160" aria-hidden="true">
       <circle cx="80" cy="80" r="70" class="track" />
@@ -40,9 +41,9 @@
       <i class="spark" style="--x:{s.x}px;--y:{s.y}px;--d:{s.d}ms;--s:{s.s}px"></i>
     {/each}
   </div>
-  <h2 class="headline"><span>Nível {level}</span>{titleOf(level)}</h2>
-  <p class="sub">Novo nível. Continue completando missões para subir.</p>
-  <button class="btn primary" style="--c:var(--home)" onclick={onclose}>Continuar</button>
+  <h2 class="headline"><span>{msg.lv_headline({ level })}</span>{titleOf(level)}</h2>
+  <p class="sub">{msg.lv_sub()}</p>
+  <button class="btn primary" style="--c:var(--home)" onclick={onclose}>{msg.go_on()}</button>
 </div>
 
 <style>
@@ -52,7 +53,7 @@
   .ring { position: relative; width: 168px; height: 168px; margin: 0 auto 28px; display: grid; place-items: center; }
   .ring svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
   circle { fill: none; stroke-width: 4; }
-  .track { stroke: #ffffff14; }
+  .track { stroke: rgb(var(--w) / 0.08); }
   .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset 1.1s cubic-bezier(.3,.7,.2,1); }
   .num { font-size: 80px; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; animation: bump .5s cubic-bezier(.2,1.6,.4,1); }
   @keyframes bump { from { transform: scale(.4); opacity: 0; } }

@@ -44,6 +44,23 @@ describe('api/lembretes', () => {
     expect((f.mock.calls[0] as any)[0]).toBe('https://api.resend.com/emails/abcdefghijklmnopqrstu/cancel');
   });
 
+  test('cancelar: 429 do Resend é repetido; o que não cancela volta em "failed"', async () => {
+    process.env.RESEND_API_KEY = 'k';
+    const hits: Record<string, number> = {};
+    const A = 'a'.repeat(24), B = 'b'.repeat(24), C = 'c'.repeat(24);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const id = url.split('/')[4]; hits[id] = (hits[id] ?? 0) + 1;
+      const h = { get: () => '0.01' };
+      if (id === A) return { ok: hits[id] > 1, status: hits[id] > 1 ? 200 : 429, headers: h, json: async () => ({}) };   // 429 e depois passa
+      if (id === B) return { ok: false, status: 422, headers: h, json: async () => ({}) };                              // já enviado: nada a repetir
+      return { ok: false, status: 429, headers: h, json: async () => ({}) };                                          // nunca passa
+    }));
+    const r = await run({ cancel: [A, B, C] });
+    expect(r.code).toBe(200);
+    expect(hits[A]).toBe(2); expect(hits[B]).toBe(1); expect(hits[C]).toBe(4);
+    expect(r.out.failed).toEqual([C]); expect(r.out.cancelled).toBe(2);
+  });
+
   test('sem prova (ou prova de outro e-mail): 403, nada é agendado', async () => {
     process.env.RESEND_API_KEY = 'k';
     const f = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'x'.repeat(24) }) })); vi.stubGlobal('fetch', f);
@@ -86,5 +103,18 @@ describe('prova do e-mail', () => {
     expect(proofOk('k', 'x@b.co', p)).toBe(false);
     expect(proofOk('k', 'a@b.co', confirmToken('k', 'a@b.co', now).split('.')[2])).toBe(false);
     expect(proofOk('k', 'a@b.co', '')).toBe(false);
+  });
+  test('evento: exige prova, valida o tipo, manda na hora (sem agendar) e a idempotência segue a missão', async () => {
+    process.env.RESEND_API_KEY = 'k';
+    const calls: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: any) => { calls.push({ url, init }); return { ok: true, json: async () => ({ id: 'x' }) }; }));
+    expect((await run({ action: 'event', email: 'a@b.co', proof: 'ruim', kind: 'done' })).code).toBe(403);
+    expect((await run({ action: 'event', email: 'a@b.co', proof: proofOfA(), kind: 'hack' })).code).toBe(400);
+    expect(calls).toHaveLength(0);
+    const r = await run({ action: 'event', email: 'A@b.co', proof: proofOfA(), kind: 'done', ref: 'm1', title: 'Pagar', place: 'Casa', xp: 30, auto: true });
+    expect(r.code).toBe(200); expect(r.out.sent).toBe(true);
+    const b = JSON.parse(calls[0].init.body);
+    expect(b.to).toEqual(['a@b.co']); expect(b.scheduled_at).toBeUndefined(); expect(b.subject).toBe('Missão concluída: Pagar');
+    expect(calls[0].init.headers['Idempotency-Key']).toBe('ev:done:m1:a@b.co');
   });
 });

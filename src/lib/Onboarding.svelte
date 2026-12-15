@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { m as msg } from '../paraglide/messages.js';
   import Icon from './Icon.svelte';
   let { ondone }: { ondone: () => void } = $props();
 
   // Três telas, curtas: o que o disco mostra, o que dá para guardar e o que o prazo vale.
   const steps = [
-    { icon: 'compass', title: 'O disco aponta o caminho', body: 'Segure o celular e gire: a seta branca é você, e os lugares salvos aparecem em volta. O traço colorido na borda mostra o mais urgente.' },
-    { icon: 'map-pin', title: 'Lugares e missões', body: 'Salve lugares (casa, trabalho, academia) e crie missões com prazo. Toque no mapa para ver tudo: dois dedos giram, aproximam e inclinam.' },
-    { icon: 'lightning', title: 'Prazo vale XP', body: 'Concluir a tempo rende +20%. Prazo vencido custa metade do XP da missão, mas nunca derruba seu nível. No Perfil você ativa lembretes por e-mail.' },
+    { icon: 'compass', get title() { return msg.ob1_t(); }, get body() { return msg.ob1_b(); } },
+    { icon: 'map-pin', get title() { return msg.ob2_t(); }, get body() { return msg.ob2_b(); } },
+    { icon: 'lightning', get title() { return msg.ob3_t(); }, get body() { return msg.ob3_b(); } },
   ];
   let i = $state(0);
   const last = $derived(i === steps.length - 1);
@@ -14,9 +15,9 @@
 </script>
 
 <svelte:window onkeydown={e => { if (e.key === 'Escape') ondone(); }} />
-<div class="shade" role="dialog" aria-modal="true" aria-label="Boas-vindas">
+<div class="shade" role="dialog" aria-modal="true" aria-label={msg.ob_aria()}>
   <div class="card">
-    <button class="skip" onclick={ondone}>Pular</button>
+    <button class="skip" onclick={ondone}>{msg.skip()}</button>
     {#key i}
       <div class="step">
         <i><Icon name={s.icon} /></i>
@@ -25,7 +26,7 @@
       </div>
     {/key}
     <div class="dots" aria-hidden="true">{#each steps as _, n}<span class:on={n === i}></span>{/each}</div>
-    <button class="btn primary go" style="--c:var(--home)" onclick={() => (last ? ondone() : i++)}>{last ? 'Começar' : 'Próximo'}</button>
+    <button class="btn primary go" style="--c:var(--home)" onclick={() => (last ? ondone() : i++)}>{last ? msg.start() : msg.next()}</button>
   </div>
 </div>
 
@@ -43,7 +44,7 @@
   p { font-size: 16px; line-height: 1.45; font-weight: 400; color: var(--dim); }
   .go { width: 100%; }
   .dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0 18px; }
-  .dots span { width: 6px; height: 6px; border-radius: 3px; background: #ffffff2a; transition: width .25s, background .25s; }
+  .dots span { width: 6px; height: 6px; border-radius: 3px; background: rgb(var(--w) / 0.16); transition: width .25s, background .25s; }
   .dots span.on { width: 18px; background: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .shade, .card, .step { animation: none; } }
 </style>

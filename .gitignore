@@ -3,3 +3,5 @@ dist
 dist-single
 .vercel
 .env*
+src/paraglide
+project.inlang/cache

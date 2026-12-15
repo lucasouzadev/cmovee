@@ -1,3 +1,5 @@
+import { m as msg } from '../paraglide/messages.js';
+import { BASE_XP } from './xp.js';
 
 // Posição em metros (x leste, y norte) a partir de um ponto de origem. Hoje a minha posição é
 // simulada; no GPS (fase 3) o mesmo modelo recebe latitude/longitude convertidas para metros.
@@ -17,6 +19,8 @@ export type Mission = {
   placeId: string | null; due: number;
   conditions: Condition[]; status: 'open' | 'active' | 'done';
   doneAt?: number; // quando foi concluída; o perfil usa isto no diário
+  /** Fechada por desistência (status 'done' + quit): não conta conquista nem dias seguidos. */
+  quit?: boolean;
   /** 1 baixa, 2 média, 3 alta. Define quanto XP a missão vale. */
   priority: Priority;
   /** Posição na trilha do dia (1, 2, 3…). Sem valor = fora da trilha. */
@@ -25,7 +29,7 @@ export type Mission = {
 };
 export type Priority = 1 | 2 | 3;
 export const PRIORITIES: { p: Priority; label: string; xp: number }[] = [
-  { p: 1, label: 'Baixa', xp: 10 }, { p: 2, label: 'Média', xp: 25 }, { p: 3, label: 'Alta', xp: 50 },
+  { p: 1, get label() { return msg.prio_low(); }, xp: BASE_XP[1] }, { p: 2, get label() { return msg.prio_mid(); }, xp: BASE_XP[2] }, { p: 3, get label() { return msg.prio_high(); }, xp: BASE_XP[3] },
 ];
 /** XP de uma missão concluída: base pela prioridade, +20% se foi dentro do prazo. */
 export function xpFor(m: Pick<Mission, 'priority' | 'due'>, doneAt: number) {
@@ -34,16 +38,21 @@ export function xpFor(m: Pick<Mission, 'priority' | 'due'>, doneAt: number) {
 }
 
 /** Lugar sem posição: nome, ícone (nome Phosphor + desenho) e cor. A posição vem do GPS ou do endereço. */
-export type PlaceDef = { id: string; name: string; iconName: string; icon: string; color: string; address?: string };
+/** until: lugar "só de hoje" (parada rápida da trilha); some depois desse instante, se nenhuma missão aberta ainda o usa. */
+export type PlaceDef = { id: string; name: string; iconName: string; icon: string; color: string; address?: string; until?: number };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export type World = { missions: Mission[]; places: Located[]; now: Date };
 
 /** Distância (m) a partir da qual conta como "cheguei". */
 export const ARRIVED = 80;
+/** Tempo parado dentro do raio de chegada antes de concluir sozinho: o GPS oscila e passar na porta não vale. */
+export const DWELL = 8000;
+/** Pior precisão (m) do GPS com que ainda dá para concluir sozinho: acima disso "cheguei" pode ser um palpite. */
+export const AUTO_ACC = 50;
 /** Abaixo disto o rumo até o lugar é só ruído do GPS: o ícone sai do aro e fica junto da seta. */
 export const HERE = 25;
-const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const wd = (d: number) => [msg.wd0, msg.wd1, msg.wd2, msg.wd3, msg.wd4, msg.wd5, msg.wd6][d]();
 
 export function met(c: Condition, w: World): boolean {
   switch (c.kind) {
@@ -59,14 +68,35 @@ export function met(c: Condition, w: World): boolean {
 
 export function describe(c: Condition, w: World): string {
   switch (c.kind) {
-    case 'hours': return `Entre ${c.from}h e ${c.to}h`;
-    case 'weekdays': return c.days.map(d => WEEK[d]).join(', ');
-    case 'at': return `Estar em: ${w.places.find(p => p.id === c.placeId)?.name ?? '?'}`;
-    case 'after': return `Depois de “${w.missions.find(m => m.id === c.missionId)?.title ?? '?'}”`;
+    case 'hours': return msg.cond_hours({ from: c.from, to: c.to });
+    case 'weekdays': return c.days.map(wd).join(', ');
+    case 'at': return msg.cond_at({ name: w.places.find(p => p.id === c.placeId)?.name ?? '?' });
+    case 'after': return msg.cond_after({ title: w.missions.find(m => m.id === c.missionId)?.title ?? '?' });
   }
 }
 
 export const locked = (m: Mission, w: World) => !m.conditions.every(c => met(c, w));
+
+/** Até esta distância do lugar, desistir ainda vale metade do XP: você foi até lá. */
+export const NEAR_QUIT = 150;
+/** XP de desistir: metade do que valeria agora, só perto do objetivo (missão sem lugar não tem "perto"). */
+export const quitXp = (m: Pick<Mission, 'priority' | 'due'>, distance: number | undefined, at: number) =>
+  distance !== undefined && distance <= NEAR_QUIT ? Math.round(xpFor(m, at) / 2) : 0;
+
+/** Primeira condição que ainda falta, em palavras ("Entre 8h e 18h"), para dizer por que a missão está bloqueada. */
+export const missing = (m: Mission, w: World) => { const c = m.conditions.find(c => !met(c, w)); return c ? describe(c, w) : ''; };
+
+/** Resumo das condições numa frase: "Libera seg, qua · 8h–18h · depois de “Pagar”". */
+export function rulesSummary(cs: Condition[], w: World) {
+  const p: string[] = [];
+  for (const c of cs) {
+    if (c.kind === 'weekdays') p.push(c.days.map(wd).join(', '));
+    else if (c.kind === 'hours') p.push(`${c.from}h–${c.to}h`);
+    else if (c.kind === 'after') p.push(msg.rules_after({ title: w.missions.find(m => m.id === c.missionId)?.title ?? '?' }));
+    else p.push(msg.rules_at({ name: w.places.find(pl => pl.id === c.placeId)?.name ?? msg.rules_place() }));
+  }
+  return p.length ? msg.rules_lead({ rules: p.join(' · ') }) : '';
+}
 
 // Trilha do dia: a fila ordenada das missões que você quer fazer hoje. Só o primeiro passo livre fica ativo;
 // concluir um puxa o próximo. Mora na própria missão (`step`), então não há segunda lista para ficar fora de sincronia.
@@ -82,6 +112,20 @@ export function trailMove(ms: Mission[], m: Mission, dir: -1 | 1) {
 /** Próximo passo da trilha que dá para fazer agora (pula o que está esperando condição). */
 export const trailNext = (ms: Mission[], w: World, not?: Mission) => trailOf(ms).find(m => m !== not && !locked(m, w));
 
+/** Missões que a "conclusão ao chegar" pode fechar agora: dentro do raio do lugar, sem condição pendente e com o GPS confiável.
+ *  Na trilha só vale a parada da vez (a primeira livre); chegar numa parada futura não pula as anteriores. */
+export function arrivedNow(ms: Mission[], w: World, acc: number): Mission[] {
+  if (!(acc <= AUTO_ACC)) return [];
+  const head = trailNext(ms, w);
+  return ms.filter(m => m.status !== 'done' && !!m.placeId && !locked(m, w) && (w.places.find(p => p.id === m.placeId)?.distance ?? Infinity) <= ARRIVED && (!m.step || m === head));
+}
+
+/** Fim do dia de `t` (23:59:59.999 local). */
+export const endOfDay = (t: number) => new Date(t).setHours(23, 59, 59, 999);
+/** Lugares "só de hoje" vencidos e sem missão aberta saem da lista. */
+export const purgeToday = (defs: PlaceDef[], ms: Mission[], now: number) =>
+  defs.filter(d => !d.until || d.until >= now || ms.some(m => m.placeId === d.id && m.status !== 'done'));
+
 /** Tempo restante → abertura do arco em graus. Raiz: a última hora ainda fica visível. */
 export function arcSpan(due: number, now: number) {
   const hours = Math.max(0, (due - now) / 3.6e6);
@@ -90,8 +134,8 @@ export function arcSpan(due: number, now: number) {
 
 export function timeLeft(due: number, now: number) {
   const min = Math.ceil(Math.abs(due - now) / 6e4);
-  const t = min < 60 ? `${min} min`
-    : min < 1440 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
-    : `${Math.floor(min / 1440)} d`;
-  return due < now ? `Atrasada ${t}` : t;
+  const t = min < 60 ? msg.t_min({ n: min })
+    : min < 1440 ? (min % 60 ? msg.t_hm({ h: Math.floor(min / 60), m: min % 60 }) : msg.t_h({ h: Math.floor(min / 60) }))
+    : msg.t_d({ n: Math.floor(min / 1440) });
+  return due < now ? msg.t_late({ t }) : t;
 }
