@@ -59,6 +59,10 @@ await t('API 12 · 6º pedido de confirmação do mesmo IP na hora: 429, sem cha
 await t('API 13 · confirm duas vezes no mesmo dia: o segundo responde 200 e não envia de novo', async () => {
   const n = sent.length; const a = await call({ action: 'confirm', email: 'dia@ex.co' }, { ip: '9.9.9.3' }), b = await call({ action: 'confirm', email: 'dia@ex.co' }, { ip: '9.9.9.4' });
   ok(a.code === 200 && b.code === 200 && sent.length - n === 1, `${a.code}/${b.code}, envios ${sent.length - n}`); });
+await t('API 14 · agendar em inglês, fuso de Nova York: texto e hora no idioma e no fuso de quem usa', async () => {
+  const n = sent.length, due = Date.now() + 5 * 36e5; const r = await call({ email: 'teste@ex.co', proof, lang: 'en', tz: 'America/New_York', items: [{ missionId: 'en1', title: 'Pay', due, priority: 2 }] });
+  const local = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(due); const m = sent.slice(n);
+  ok(r.code === 200 && m[0]?.body.subject === 'Due in 1 hour: Pay' && m[0].body.text.includes(`due at ${local}`), m[0]?.body.text?.slice(0, 90)); return m[0].body.text.split('\n')[2]; });
 globalThis.fetch = realFetch;
 // produção: só leitura/recusas, nada é enviado
 if (process.argv.includes('--prod')) {

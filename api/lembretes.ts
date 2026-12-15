@@ -1,7 +1,7 @@
 // Agenda e cancela lembretes de prazo pelo Resend. Sem banco: o Resend guarda os envios agendados.
 // A chave vem de RESEND_API_KEY (segredo da Vercel); nunca vai para o código nem para o navegador.
 import { createHash } from 'node:crypto';
-import { confirmEmail, emailFor, eventEmail, EVENT_KINDS, RESEND_ID, slots, validEmail, type EventKind, type Item } from '../src/lib/reminders.js';
+import { confirmEmail, emailFor, eventEmail, EVENT_KINDS, RESEND_ID, slots, toLang, toTz, validEmail, type EventKind, type Item } from '../src/lib/reminders.js';
 import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof.js';
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
@@ -41,7 +41,8 @@ export default async function handler(req: Req, res: Res) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return res.status(503).json({ error: 'lembretes ainda não configurados' });
 
-  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[]; kind?: string; ref?: string; title?: string; place?: string; xp?: number; left?: number; next?: string; auto?: boolean } | undefined;
+  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[]; kind?: string; ref?: string; lang?: string; tz?: string; title?: string; place?: string; xp?: number; left?: number; next?: string; auto?: boolean } | undefined;
+  const lang = toLang(b?.lang), tz = toTz(b?.tz);   // o e-mail sai no idioma e no fuso de quem usa
   const once = (path: string, init: { body?: unknown; idem?: string } = {}) => fetch(`https://api.resend.com${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.idem ? { 'Idempotency-Key': init.idem } : {}) },
@@ -69,7 +70,7 @@ export default async function handler(req: Req, res: Res) {
     if (recent(`ip:${ip}`, HOUR, now).length >= PER_IP_HOUR) return res.status(429).json({ error: 'muitos pedidos, tente mais tarde' });
     mark(`ip:${ip}`, HOUR, now);
     if (recent(`mail:${to}`, DAY, now).length) return res.status(200).json({ sent: true });   // já saiu hoje: não repete
-    const m = confirmEmail(`${APP_URL()}/?confirmar=${confirmToken(key, to, now)}`);
+    const m = confirmEmail(`${APP_URL()}/?confirmar=${confirmToken(key, to, now)}`, lang);
     const r = await call('/emails', { idem: `confirm:${to}:${new Date(now).toISOString().slice(0, 10)}`,
       body: { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text } });
     if (r.ok) mark(`mail:${to}`, DAY, now);
@@ -91,7 +92,7 @@ export default async function handler(req: Req, res: Res) {
     if (!proofOk(key, to, String(b.proof ?? ''))) return res.status(403).json({ error: 'e-mail não confirmado' });
     if (!EVENT_KINDS.includes(b.kind as EventKind)) return res.status(400).json({ error: 'evento desconhecido' });
     const kind = b.kind as EventKind, str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined), num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-    const m = eventEmail(kind, { title: str(b.title, 120), place: str(b.place, 80), next: str(b.next, 120), xp: num(b.xp), left: num(b.left), auto: b.auto === true });
+    const m = eventEmail(kind, { title: str(b.title, 120), place: str(b.place, 80), next: str(b.next, 120), xp: num(b.xp), left: num(b.left), auto: b.auto === true }, lang);
     const ref = str(b.ref, 40)?.replace(/[^\w-]/g, '') || String(Math.floor(Date.now() / 36e5));
     const body = { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text };
     const r = await call('/emails', { idem: `ev:${kind}:${ref}:${digest(body)}`, body });
@@ -124,7 +125,7 @@ export default async function handler(req: Req, res: Res) {
       const gen = Number.isInteger(it.gen) && it.gen! >= 0 ? it.gen : 0;
       const ids: string[] = [];
       for (const s of slots(it.due, now)) {
-        const m = emailFor(s.kind, { title: it.title, place: it.place, priority: it.priority === 1 || it.priority === 3 ? it.priority : 2, due: it.due });
+        const m = emailFor(s.kind, { title: it.title, place: it.place, priority: it.priority === 1 || it.priority === 3 ? it.priority : 2, due: it.due }, tz, lang);
         const body = { from: FROM, to: [email], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text, scheduled_at: new Date(s.at).toISOString() };
         const r = await call('/emails', { idem: `${s.kind}:g${gen}:${digest(body)}:${it.missionId.slice(0, 40)}`, body });
         const j = (await r.json().catch(() => ({}))) as { id?: string };
