@@ -42,7 +42,7 @@
   let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
-  let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
+  let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number; far: boolean }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
   const centered = $derived(Math.hypot(pan.x, pan.y) < 1);
@@ -168,7 +168,8 @@
         const dx = a.x - view.x, dy = a.y - view.y, d = Math.hypot(dx, dy), k = d > L ? L / d : 1;
         const n = d > 1 ? city!.project(view.x + dx * k, view.y + dy * k) : { x: c.x, y: c.y - 1 };
         const m = Math.hypot(n.x - c.x, n.y - c.y) || 1;
-        return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
+        // Longe do que a câmera mostra (além de ~1,6× o alcance da vista): vira marcador de borda, não gota 3D no chão (senão perto e longe parecem iguais).
+        return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m, far: d > L * 1.6 };
       });
       mine = city.project(shown.x, shown.y);
       spotAt = spot ? city.project(spot.x, spot.y) : null;
@@ -287,10 +288,10 @@
     const side: Side = tx < ty ? (ux > 0 ? 'r' : 'l') : (uy > 0 ? 'b' : 't');
     return { x: c.x + ux * t, y: c.y + uy * t, side };
   };
-  const clampPin = (p: { x: number; y: number; front: boolean; ux: number; uy: number }) => {
+  const clampPin = (p: { x: number; y: number; front: boolean; ux: number; uy: number; far: boolean }) => {
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
     const box = { l: EDGE, r: w - EDGE, t: EDGE + 70, b: h - EDGE - 60 };   // longe dos botões de cima e da faixa de baixo
-    const out = !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
+    const out = p.far || !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
     if (!out) {
       const x = Math.min(box.r, Math.max(box.l, p.x)), y = Math.min(box.b, Math.max(box.t, p.y));
       return { x, y, edge: x !== p.x || y !== p.y, out };
@@ -305,8 +306,8 @@
   // Assim o ícone nunca cobre você nem a linha-guia; um lugar a poucos metros fica logo abaixo da seta, como na bússola.
   const KEEP = 46, GAP = 40;
   const layout = $derived.by(() => {
-    const out = new Map<string, { x: number; y: number; edge: boolean; out: boolean; ux: number; uy: number }>();
-    const list = pins.map(p => ({ id: p.id, ux: p.ux, uy: p.uy, ...clampPin(p) }));
+    const out = new Map<string, { x: number; y: number; edge: boolean; out: boolean; ux: number; uy: number; far: boolean }>();
+    const list = pins.map(p => ({ id: p.id, ux: p.ux, uy: p.uy, far: p.far, ...clampPin(p) }));
     for (let pass = 0; pass < 4; pass++) {
       for (const a of list) {
         if (mine.front) {
@@ -403,8 +404,12 @@
       {@const at = layout.get(pin.id)}
       {#if p && at}
         {#if here?.id !== p.id}
-        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
+        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:chip={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--a:{Math.atan2(at.ux, -at.uy)}rad"
           onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
+          {#if at.edge}
+            <span class="dot" aria-hidden="true"><i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i></span>
+            <small class="far">{meters(p.distance)}</small>
+          {:else}
           <!-- Mesmo volume da seta: corpo na cor do lugar, luz de cima, sombra no chão. -->
           <svg class="drop" viewBox="0 0 40 52" aria-hidden="true">
             <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
@@ -413,6 +418,7 @@
             <ellipse cx="15" cy="10" rx="7" ry="4" fill="#fff" opacity=".28" />
           </svg>
           <i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i>
+          {/if}
         </button>
         {/if}
       {/if}
@@ -543,7 +549,15 @@
   .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
   .pin.done .drop { filter: saturate(.4) drop-shadow(0 3px 5px #0009); }
   .pin.on { transform: scale(1.25); z-index: 2; }
-  .pin.edge { transform: scale(.8); }
+  .pin.edge { transform: scale(1); }
+  /* Marcador de borda: lugar fora do que a câmera mostra. Disco pequeno na cor do lugar, seta apontando o rumo e a distância escrita:
+     nunca confunde com a gota 3D de um lugar que está ali na vista. */
+  .pin.chip { width: auto; min-width: 48px; height: auto; margin: 0; transform: translate(-50%, -50%); padding: 0; background: none; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 3px; transform-origin: 50% 50%; }
+  .pin.chip .dot { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px #000a, 0 3px 8px #0009; display: grid; place-items: center; }
+  .pin.chip .dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 9px solid currentColor; margin: -4.5px 0 0 -6px; transform: rotate(var(--a)) translateY(-24px); filter: drop-shadow(0 0 1px #000); }
+  .pin.chip .dot i { margin: 0; width: 16px; height: 16px; }
+  .pin.chip .far { position: static; transform: none; white-space: nowrap; font: 600 11px/1 inherit; color: #fff; padding: 3px 7px; border-radius: 99px; background: #000b; font-variant-numeric: tabular-nums; }
+  .pin.chip.quiet { opacity: .85; }
   /* "Você está aqui": dois anéis na cor do lugar saindo de você, rótulo acima. */
   .here { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
   .ring { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--c); animation: ring 2s cubic-bezier(.2,.6,.4,1) infinite; }

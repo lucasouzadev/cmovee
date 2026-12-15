@@ -145,14 +145,14 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
   const sand = area.sand ?? [], lots = area.lots ?? [], pitches = area.pitches ?? [], paths = area.paths ?? [], trees = area.trees ?? [];
 
   // Chão: areia, parques, estacionamentos e quadras, cada um num tom; contornos finos separam um do outro.
-  put(sand.map(r => flat(r, 0.003)), basic(tone(0x2a2824, 0xe8e0cd)));
-  put(area.parks.map(r => flat(r, 0.004)), basic(tone(0x1c1c1c, 0xd6dccb)));
+  put(sand.map(r => flat(r, 0.003)), basic(tone(0x3b362b, 0xe8e0cd)));
+  put(area.parks.map(r => flat(r, 0.004)), basic(tone(0x1d2b1f, 0xd6dccb)));
   put(lots.map(r => flat(r, 0.005)), basic(tone(0x242424, 0xdddcd7)));
   put(pitches.map(r => flat(r, 0.006)), basic(tone(0x1f1f1f, 0xd1d7c8)));
   thin(outline([...area.parks, ...lots], 0.008), tone(0x6a6a6a, 0xa3a99b), 0.5);
   thin(outline(pitches, 0.009), tone(0x9a9a9a, 0x7f8b78), 0.7);
   const waters: THREE.BufferGeometry[] = [...area.water.map(r => flat(r, 0.006)), ...area.rivers.map(r => strip(r.pts, r.w, 0.006))];
-  put(waters, basic(tone(0x0a0a0a, 0xb9c6d0)));
+  put(waters, basic(tone(0x0c1a26, 0xb9c6d0)));
 
   // Ruas: asfalto + duas bordas finas (calçada), como as faixas da cidade de exemplo.
   put(area.roads.filter(r => r.w < 8).map(r => strip(r.pts, r.w, 0.012)), basic(tone(0x3e3e3e, 0xf7f6f3)));
