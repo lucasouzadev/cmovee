@@ -14,7 +14,7 @@ export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null :
 export const Z = 14;
 export const TILE_RADIUS = 550;   // metros ao redor de você; a bússola mostra ~215 m, então sobra margem para andar
 const MAX = 1800;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
-export const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
+const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
 
 type Tile = { z: number; x: number; y: number };

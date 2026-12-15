@@ -231,7 +231,8 @@
   // Chuva: só consulta com missão sendo seguida e internet, a cada 10 min (e logo ao começar a seguir).
   $effect(() => {
     if (!active || !online || !anchor) { rain = null; return; }
-    const at = { lat: fix?.lat ?? anchor.lat, lon: fix?.lon ?? anchor.lon };
+    // Posição lida sem seguir o GPS: senão cada leitura (1 Hz) refaria a consulta; ela refaz só quando começa/pausa ou a rede volta.
+    const a = anchor, at = untrack(() => ({ lat: fix?.lat ?? a.lat, lon: fix?.lon ?? a.lon }));
     let live = true;
     const run = () => fetchRain(at.lat, at.lon).then(v => { if (live) rain = v; });
     void run(); const t = setInterval(run, 600000);

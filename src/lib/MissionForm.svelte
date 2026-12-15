@@ -54,11 +54,10 @@
   // O essencial é o título e o lugar. Notas, prioridade, prazo e condições ficam em "Mais opções", fechado ao criar; abre ao editar.
   // svelte-ignore state_referenced_locally
   let extra = $state(!!m || !!k);
-  const pad2 = (n: number) => String(n).padStart(2, '0');
   const dueText = $derived.by(() => {
     const d = new Date(due); if (!Number.isFinite(d.getTime())) return '';
     const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-    return `${days === 0 ? msg.today() : days === 1 ? msg.tomorrow() : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    return `${days === 0 ? msg.today() : days === 1 ? msg.tomorrow() : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
   const extraHint = $derived([PRIORITIES.find(x => x.p === priority)?.label, dueText, notes.trim() ? '✎' : ''].filter(Boolean).join(' · '));
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));

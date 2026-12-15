@@ -5,9 +5,9 @@ export type Advice = { id: AdviceId; level: 'warn' | 'info'; n?: number };
 
 /** Até onde o mapa carrega (m) a partir do usuário: além disso o destino só aparece na bússola e como ilha. Ajustado pelo lote do mapa. */
 export const MAP_REACH_M = 6000;
-export const GPS_WEAK_M = 60;       // precisão pior que isso: a posição pode saltar vários metros
+const GPS_WEAK_M = 60;       // precisão pior que isso: a posição pode saltar vários metros
 export const GPS_LOST_MS = 20000;   // sem leitura há tanto tempo: túnel, garagem ou prédio alto
-export const RAIN_MM = 0.2;         // mm/h a partir de quando é chuva de verdade
+const RAIN_MM = 0.2;         // mm/h a partir de quando é chuva de verdade
 
 export type AdviceInput = {
   now: number;

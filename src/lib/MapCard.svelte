@@ -12,7 +12,7 @@
   import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
-  import { glide, meters, type Pos } from './geo';
+  import { distTo, glide, meters, type Pos } from './geo';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import SlideConfirm from './ui/SlideConfirm.svelte';
@@ -43,7 +43,7 @@
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
   let where = $state<{ bairro: string; perto: string }>({ bairro: '', perto: '' });
-  let names = $state<{ t: string; k: Label['k']; x: number; y: number }[]>([]);
+  let names = $state.raw<Label[]>([]);
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number; far: boolean }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
@@ -78,7 +78,9 @@
   });
   const wantSig = $derived(wanted.map(w => w.key).join('|'));
   let isles = $state<(Disk & { id: string })[]>([]);
-  let isleNames: Label[] = [];     // nomes das ilhas, já em metros do bairro (lidos pelo quadro, sem reatividade)
+  let isleNames = $state.raw<Label[]>([]);     // nomes das ilhas, já em metros do bairro
+  // Todos os nomes numa lista só, sem repetir (a borda de um bloco aparece em dois), calculada quando o bairro ou as ilhas mudam, não a cada quadro.
+  const pool = $derived.by(() => { const seen = new Set<string>(); return [...(area?.names ?? []), ...isleNames].filter(n => { const k = `${n.k}:${n.t}`; return !seen.has(k) && !!seen.add(k); }).sort((a, b) => RANK[a.k] - RANK[b.k]); });
   $effect(() => {
     void wantSig;   // só refaz quando o conjunto de ilhas muda (não a cada passo do GPS)
     if (!ready || !city) return;
@@ -298,8 +300,8 @@
   const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4 };
   const SEE = 900, NGAP = 84;
   function placeNames(c: NonNullable<typeof city>, v: Pos) {
-    const all = [...(area?.names ?? []), ...isleNames].filter(n => Math.hypot(n.x - v.x, n.y - v.y) < SEE).sort((a, b) => RANK[a.k] - RANK[b.k] || Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y));
-    const out: { t: string; k: Label['k']; x: number; y: number }[] = [];
+    const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância
+    const out: Label[] = [];
     for (const n of all) {
       const q = c.project(n.x, n.y);
       if (!q.front || q.x < 24 || q.x > (canvas?.clientWidth ?? 0) - 24 || q.y < 90 || q.y > (canvas?.clientHeight ?? 0) - 120) continue;
@@ -312,9 +314,11 @@
 
   // "Onde estou": o bairro mais perto do centro da vista e, se houver, a água, o morro ou o parque colado nele. Dá referência mesmo onde a tela mostra só chão.
   function whereAmI(v: Pos) {
-    const all = [...(area?.names ?? []), ...isleNames], d = (n: Label) => Math.hypot(n.x - v.x, n.y - v.y);
-    const near = (ks: Label['k'][], max: number) => all.filter(n => ks.includes(n.k) && d(n) < max).sort((a, b) => d(a) - d(b))[0]?.t ?? '';
-    const bairro = near(['bairro'], 1500), perto = near(['agua', 'morro', 'verde'], 350);
+    let bairro = '', perto = '', db = 1500, dp = 350;
+    for (const n of pool) {
+      const d = distTo(n, v);
+      if (n.k === 'bairro') { if (d < db) { db = d; bairro = n.t; } } else if (n.k !== 'via' && d < dp) { dp = d; perto = n.t; }
+    }
     return where.bairro === bairro && where.perto === perto ? where : { bairro, perto };
   }
 
@@ -440,7 +444,7 @@
       {@const at = layout.get(pin.id)}
       {#if p && at}
         {#if here?.id !== p.id && p.distance > 12}
-        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:chip={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--a:{Math.atan2(at.ux, -at.uy)}rad"
+        <button class="pin" class:on={picked === p.id} class:chip={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--a:{Math.atan2(at.ux, -at.uy)}rad"
           onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
           {#if at.edge}
             <span class="dot" aria-hidden="true"><i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i></span>
@@ -593,7 +597,6 @@
   .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
   .pin.done .drop { filter: saturate(.4) drop-shadow(0 3px 5px #0009); }
   .pin.on { transform: scale(1.25); z-index: 2; }
-  .pin.edge { transform: scale(1); }
   /* Marcador de borda: lugar fora do que a câmera mostra. Disco pequeno na cor do lugar, seta apontando o rumo e a distância escrita:
      nunca confunde com a gota 3D de um lugar que está ali na vista. */
   .pin.chip { width: auto; min-width: 48px; height: auto; margin: 0; transform: translate(-50%, -50%); padding: 0; background: none; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 3px; transform-origin: 50% 50%; }
