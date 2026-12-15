@@ -46,29 +46,53 @@ export function touches(a: DOMRect, b: DOMRect, pad = 0) {
   return a.right + pad > b.left && a.left - pad < b.right && a.bottom + pad > b.top && a.top - pad < b.bottom;
 }
 
+/** A animação `name` repete para sempre? Lê as listas de `animation-name` e `animation-iteration-count`
+ *  (a lista de contagens mais curta se repete, como no CSS). */
+export function infiniteAnim(names: string, counts: string, name: string) {
+  const n = names.split(',').map(x => x.trim()), c = counts.split(',').map(x => x.trim());
+  const i = n.indexOf(name);
+  return i >= 0 && c[i % c.length] === 'infinite';
+}
+
+/** Quem está se movendo agora. Animação infinita não entra (senão o vidro refotografa para sempre, ex.: o ponto
+ *  do GPS piscando), e quem saiu da página sai também (o "fim" dele nunca chega). `tick` suja os vivos e diz se
+ *  ainda há algo se movendo. */
+export function motionTracker(soil: (el: Element) => void) {
+  const moving = new Map<Element, number>();
+  return {
+    start(el: Element, infinite: boolean) { if (!infinite) moving.set(el, (moving.get(el) ?? 0) + 1); },
+    end(el: Element) { const n = (moving.get(el) ?? 1) - 1; if (n > 0) moving.set(el, n); else moving.delete(el); },
+    tick() {
+      for (const el of [...moving.keys()]) { if (el.isConnected) soil(el); else moving.delete(el); }
+      return moving.size > 0;
+    },
+    size: () => moving.size,
+  };
+}
+
 let watching = false;
 /** Animações e transições CSS sujam o vidro enquanto correm, e uma última vez quando terminam
  *  (é aí que a foto "presa no meio da animação" deixa de existir). */
 export function watchMotion() {
   if (watching || typeof document === 'undefined') return;
   watching = true;
-  const moving = new Map<Element, number>();
+  const m = motionTracker(glassDirty);
   let tick = 0;
-  const loop = () => {
-    tick = moving.size ? requestAnimationFrame(loop) : 0;
-    for (const el of moving.keys()) glassDirty(el);
-  };
+  const loop = () => { tick = m.tick() ? requestAnimationFrame(loop) : 0; };
   const start = (e: Event) => {
     const el = e.target as Element;
     if (!(el instanceof Element) || el.closest('[data-glass-host]')) return;   // o próprio vidro animando não suja ninguém
-    moving.set(el, (moving.get(el) ?? 0) + 1);
-    if (!tick) tick = requestAnimationFrame(loop);
+    const infinite = e.type === 'animationstart' && (() => {
+      const cs = getComputedStyle(el);
+      return infiniteAnim(cs.animationName, cs.animationIterationCount, (e as AnimationEvent).animationName);
+    })();
+    m.start(el, infinite);
+    if (!tick && m.size()) tick = requestAnimationFrame(loop);
   };
   const end = (e: Event) => {
     const el = e.target as Element;
     if (!(el instanceof Element)) return;
-    const n = (moving.get(el) ?? 1) - 1;
-    if (n > 0) moving.set(el, n); else moving.delete(el);
+    m.end(el);
     glassDirty(el);
   };
   for (const t of ['transitionrun', 'animationstart']) document.addEventListener(t, start, true);

@@ -18,3 +18,14 @@ test('Paulista: rota pelas ruas reais, conectada e rápida', () => {
   expect(ratio).toBeLessThan(1.8);
   expect(t1 - t0 + (t2 - t1)).toBeLessThan(1500);
 });
+
+// A1: o destino só "cai na rua" se estiver a até ON_ROAD (60 m) dela; mais longe, vai até a rua e segue reto.
+test('A1: destino a 250 m da rua com limite 60: rota parcial com trecho final reto', () => {
+  const g = buildGraph([[[-500, 0], [0, 0], [500, 0]]]);
+  const r = findRoute(g, { x: -400, y: 0 }, { x: 0, y: 250 })!;
+  expect(r.partial).toBe(true);
+  expect(r.pts.at(-1)).toEqual({ x: 0, y: 250 });
+  expect(r.pts.at(-2)!.y).toBe(0);   // último ponto de rua, depois reto até o destino
+  // a 50 m continua sendo destino na rua (projeta e não segue reto)
+  expect(findRoute(g, { x: -400, y: 0 }, { x: 100, y: 50 })!.partial).toBe(false);
+});

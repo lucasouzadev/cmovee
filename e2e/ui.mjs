@@ -675,6 +675,19 @@ await t('UI 14 · avisos de percurso: offline, GPS fraco, destino longe e chuva 
   const txt = await b3.p.locator('.advice').innerText(); ok(/chovendo/.test(txt), 'texto: ' + txt);
   await b3.p.screenshot({ path: OUT + '/e14-rain.png' }); await b3.ctx.close();
 });
+await t('UI 14a · GPS esperando (ponto piscando na folha de Lugares): parado, o vidro não refaz a foto (0 avisos em 2 s)', async () => {
+  const { ctx, p } = await ctxWith(base()); await lembretes(ctx);
+  await ctx.addInitScript(() => {
+    navigator.geolocation.watchPosition = () => 1; navigator.geolocation.getCurrentPosition = () => {};   // GPS que nunca responde
+    window.__soiled = []; addEventListener('glass-dirty', e => window.__soiled.push(...e.detail.map(el => el.tagName.toLowerCase() + '.' + [...el.classList].join('.'))));
+  });
+  await p.goto(URL); await p.waitForTimeout(4000);
+  await p.locator('.places-btn').click(); await p.waitForTimeout(1500);   // a folha de Lugares mostra o estado do GPS com o ponto piscando
+  ok(await p.locator('i.d.wait').count(), 'sem o ponto de espera do GPS');
+  await p.evaluate(() => { window.__soiled = []; }); await p.waitForTimeout(2000);
+  const got = await p.evaluate(() => window.__soiled); await ctx.close();
+  ok(got.length === 0, `${got.length} avisos: ${[...new Set(got)].join(', ')}`);
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);
