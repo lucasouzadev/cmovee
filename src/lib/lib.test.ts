@@ -549,3 +549,36 @@ suite('meio-tom (halftone)', () => {
     expect(l[1 * 16 + 2]).toBeCloseTo(0.3, 2);
   });
 });
+
+import { arrivedNow, AUTO_ACC } from './missions';
+import { eventEmail } from './reminders';
+
+suite('conclusão ao chegar', () => {
+  const mk = (id: string, placeId: string | null, extra: Partial<Mission> = {}): Mission => ({ id, title: id, notes: '', placeId, due: 1e13, conditions: [], status: 'open', priority: 2, ...extra });
+  const world = (ms: Mission[], d: Record<string, number>): World => ({ missions: ms, places: Object.entries(d).map(([id, distance]) => ({ id, name: id, distance }) as any), now: new Date('2026-01-07T12:00:00') });
+  test('só fecha dentro do raio, com lugar e GPS confiável', () => {
+    const ms = [mk('a', 'p'), mk('b', 'q'), mk('c', null)];
+    const w = world(ms, { p: ARRIVED - 1, q: ARRIVED + 20 });
+    expect(arrivedNow(ms, w, 10).map(m => m.id)).toEqual(['a']);
+    expect(arrivedNow(ms, w, AUTO_ACC + 1)).toEqual([]);       // GPS ruim: "cheguei" pode ser palpite
+    expect(arrivedNow(ms, w, NaN)).toEqual([]);
+  });
+  test('condição pendente trava, e concluídas não voltam', () => {
+    const ms = [mk('a', 'p', { conditions: [{ kind: 'hours', from: 20, to: 22 }] }), mk('b', 'p', { status: 'done' })];
+    expect(arrivedNow(ms, world(ms, { p: 5 }), 5)).toEqual([]);
+  });
+  test('na trilha só a parada da vez fecha; chegar numa parada futura não pula as anteriores', () => {
+    const ms = [mk('um', 'p', { step: 1 }), mk('dois', 'q', { step: 2 })];
+    expect(arrivedNow(ms, world(ms, { p: 500, q: 10 }), 5)).toEqual([]);
+    expect(arrivedNow(ms, world(ms, { p: 10, q: 10 }), 5).map(m => m.id)).toEqual(['um']);
+  });
+  test('e-mails de acontecimento: assunto e corpo por tipo, texto escapado', () => {
+    expect(eventEmail('auto_on').subject).toMatch(/ligada/);
+    expect(eventEmail('auto_off').subject).toMatch(/desligada/);
+    const d = eventEmail('done', { title: 'Pagar <b>', place: 'Casa', xp: 30, auto: true });
+    expect(d.subject).toBe('Missão concluída: Pagar <b>'); expect(d.text).toMatch(/Concluída ao chegar em Casa, \+30 XP/); expect(d.html).not.toContain('<b>');
+    expect(eventEmail('quit', { title: 'x', xp: 0 }).text).toMatch(/sem XP/);
+    const p = eventEmail('pending', { left: 2, next: 'Treino' }); expect(p.subject).toBe('Trilha pendente: faltam 2 paradas'); expect(p.text).toMatch(/próxima é Treino/);
+    expect(eventEmail('pending', { left: 1 }).subject).toMatch(/falta 1 parada/);
+  });
+});

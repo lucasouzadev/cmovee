@@ -572,6 +572,43 @@ await t('UI 11b · teclado: a folha sobe acima dele e cabe no que sobra da tela'
   const back = await p.locator('.sheet').boundingBox(); ok(Math.abs(back.y + back.height - (full.y + full.height)) < 3, 'folha não voltou: ' + (back.y + back.height) + ' vs ' + (full.y + full.height));
   await ctx.close();
 });
+
+// ---------- 12. Conclusão automática ao chegar ----------
+const mailSeed = { 'bussola.email.v2': { email: 'teste@ex.co', proof: 'prova', proofEmail: 'teste@ex.co' } };
+const capture = async ctx => { const calls = []; await ctx.route('**/api/lembretes', r => { try { calls.push(r.request().postDataJSON()); } catch {} r.fulfill({ json: { booked: {}, sent: true } }); }); return calls; };
+await t('UI 12a · Perfil: "Concluir ao chegar" nasce desligado, liga/desliga, persiste e avisa por e-mail', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [], ...mailSeed })); const calls = await capture(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  await p.getByRole('tab', { name: 'Ajustes' }).click(); await p.waitForTimeout(500);
+  const sw = p.getByRole('switch', { name: /Concluir missões ao chegar/ }); ok(!(await sw.isChecked()), 'ligado por padrão');
+  await sw.check(); await p.waitForTimeout(600);
+  ok(await p.evaluate(() => localStorage.getItem('bussola.autoconcluir.v1')) === 'true', 'não persistiu');
+  ok(calls.some(c => c.action === 'event' && c.kind === 'auto_on'), 'sem e-mail de ligado: ' + JSON.stringify(calls.map(c => c.kind ?? c.action)));
+  await sw.uncheck(); await p.waitForTimeout(600);
+  ok(calls.some(c => c.action === 'event' && c.kind === 'auto_off'), 'sem e-mail de desligado');
+  await p.screenshot({ path: OUT + '/e12a-auto.png' }); await ctx.close();
+});
+await t('UI 12b · ligado: ao chegar (parado alguns segundos) conclui sozinho, avisa "Concluída ao chegar" e manda e-mails de concluída e trilha pendente', async () => {
+  const seed = [mk('a', 'Regar as plantas', 'h', 4, 2, 'active', { step: 1 }), mk('b', 'Treino de pernas', 'g', 6, 2, 'open', { step: 2 }), ...done, bonus];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed, 'bussola.autoconcluir.v1': true, ...mailSeed })); const calls = await capture(ctx);
+  await p.goto(URL); await p.waitForTimeout(3000);
+  ok(!/Concluída/.test(await p.locator('.notice').allInnerTexts().then(a => a.join(' '))), 'concluiu antes de ficar parado');
+  await p.getByText('Concluída ao chegar').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(500);
+  const body = (await p.locator('.notice').allInnerTexts()).join(' '); ok(/Concluída ao chegar/.test(body) && /Regar as plantas/.test(body), 'aviso: ' + body.replace(/\n/g, ' '));
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('bussola.missoes.v1')).find(m => m.id === 'a').status); ok(saved === 'done', 'status: ' + saved);
+  const ev = calls.filter(c => c.action === 'event');
+  ok(ev.some(c => c.kind === 'done' && c.auto === true && c.ref === 'a' && c.title === 'Regar as plantas'), 'sem e-mail de concluída: ' + JSON.stringify(ev));
+  ok(ev.some(c => c.kind === 'pending' && c.left === 1 && c.next === 'Treino de pernas'), 'sem e-mail de trilha pendente: ' + JSON.stringify(ev));
+  await p.screenshot({ path: OUT + '/e12b-arrived.png' }); await ctx.close();
+});
+await t('UI 12c · desligado: chegar não conclui nada e nenhum e-mail de fato é enviado', async () => {
+  const seed = [mk('k', 'Regar as plantas', 'h', 4, 2, 'open'), ...done];
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': seed, ...mailSeed })); const calls = await capture(ctx);
+  await p.goto(URL); await p.waitForTimeout(13000);
+  ok(await p.locator('.notice').count() === 0, 'concluiu sozinho com a opção desligada');
+  ok(!calls.some(c => c.action === 'event'), 'e-mail de fato com a opção desligada');
+  await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);

@@ -45,6 +45,10 @@ await t('API 8 · cancelar: só ids no formato do Resend; lixo é ignorado', asy
 await t('API 9 · limite: mais de 20 itens é cortado em 20', async () => {
   const n = sent.length, items = Array.from({ length: 30 }, (_, i) => ({ missionId: 'k' + i, title: 't', due: Date.now() + 30 * 36e5, priority: 2 })); const r = await call({ email: 'teste@ex.co', proof, items });
   ok(Object.keys(r.out.booked).length <= 20, 'booked ' + Object.keys(r.out.booked).length); });
+await t('API 10 · evento: sem prova 403; com prova envia 1 e-mail na hora, sem scheduled_at', async () => {
+  const n = sent.length; const a = await call({ action: 'event', email: 'teste@ex.co', kind: 'auto_on' });
+  const b = await call({ action: 'event', email: 'teste@ex.co', proof, kind: 'auto_on' }); const mine = sent.slice(n);
+  ok(a.code === 403 && b.code === 200 && mine.length === 1 && !mine[0].body.scheduled_at && /ligada/.test(mine[0].body.subject), `${a.code}/${b.code}, envios ${mine.length}`); return mine[0].body.subject; });
 globalThis.fetch = realFetch;
 // produção: só leitura/recusas, nada é enviado
 if (process.argv.includes('--prod')) {

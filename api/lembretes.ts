@@ -1,6 +1,6 @@
 // Agenda e cancela lembretes de prazo pelo Resend. Sem banco: o Resend guarda os envios agendados.
 // A chave vem de RESEND_API_KEY (segredo da Vercel); nunca vai para o código nem para o navegador.
-import { confirmEmail, emailFor, slots, validEmail, type Item } from '../src/lib/reminders.js';
+import { confirmEmail, emailFor, eventEmail, EVENT_KINDS, slots, validEmail, type EventKind, type Item } from '../src/lib/reminders.js';
 import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof.js';
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
@@ -17,7 +17,7 @@ export default async function handler(req: Req, res: Res) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return res.status(503).json({ error: 'lembretes ainda não configurados' });
 
-  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[] } | undefined;
+  const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[]; kind?: string; ref?: string; title?: string; place?: string; xp?: number; left?: number; next?: string; auto?: boolean } | undefined;
   const call = (path: string, init: { body?: unknown; idem?: string } = {}) => fetch(`https://api.resend.com${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.idem ? { 'Idempotency-Key': init.idem } : {}) },
@@ -40,6 +40,20 @@ export default async function handler(req: Req, res: Res) {
     const to = readConfirmToken(key, String(b.token ?? ''));
     if (!to) return res.status(400).json({ error: 'link inválido ou vencido' });
     return res.status(200).json({ email: to, proof: proofFor(key, to) });
+  }
+
+  // 2b) Acontecimento (conclusão automática ligada/desligada, missão concluída, desistência, trilha pendente): um e-mail na hora,
+  //     só com a prova do endereço. A chave de idempotência impede repetir o mesmo fato (o `ref` é a missão; sem ele, a hora).
+  if (b?.action === 'event') {
+    const to = String(b.email ?? '').trim().toLowerCase();
+    if (!validEmail(to)) return res.status(400).json({ error: 'e-mail inválido' });
+    if (!proofOk(key, to, String(b.proof ?? ''))) return res.status(403).json({ error: 'e-mail não confirmado' });
+    if (!EVENT_KINDS.includes(b.kind as EventKind)) return res.status(400).json({ error: 'evento desconhecido' });
+    const kind = b.kind as EventKind, str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined), num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const m = eventEmail(kind, { title: str(b.title, 120), place: str(b.place, 80), next: str(b.next, 120), xp: num(b.xp), left: num(b.left), auto: b.auto === true });
+    const ref = str(b.ref, 40)?.replace(/[^\w-]/g, '') || String(Math.floor(Date.now() / 36e5));
+    const r = await call('/emails', { idem: `ev:${kind}:${ref}:${to}`.slice(0, 256), body: { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text } });
+    return res.status(r.ok ? 200 : 502).json({ sent: r.ok });
   }
 
   // 3) Cancelar: ids de e-mails agendados antes (só ids do formato do Resend).

@@ -406,5 +406,9 @@
  "color_wheel": "Colour wheel: hue and intensity",
  "color_hex": "Current colour {hex}",
  "trail_move_aria": "Move stop",
- "add_place_opt": "＋ Add a place"
+ "add_place_opt": "＋ Add a place",
+ "auto_title": "Complete on arrival",
+ "auto_note": "A mission with a place completes itself once you arrive and stay a few seconds. Works while the app is open. With a confirmed e-mail you get a note for each event: done, gave up, late and trail pending.",
+ "n_auto_title": "Completed on arrival",
+ "auto_aria": "Complete missions on arrival"
 }

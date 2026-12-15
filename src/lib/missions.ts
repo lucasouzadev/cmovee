@@ -46,6 +46,10 @@ export type World = { missions: Mission[]; places: Located[]; now: Date };
 
 /** Distância (m) a partir da qual conta como "cheguei". */
 export const ARRIVED = 80;
+/** Tempo parado dentro do raio de chegada antes de concluir sozinho: o GPS oscila e passar na porta não vale. */
+export const DWELL = 8000;
+/** Pior precisão (m) do GPS com que ainda dá para concluir sozinho: acima disso "cheguei" pode ser um palpite. */
+export const AUTO_ACC = 50;
 /** Abaixo disto o rumo até o lugar é só ruído do GPS: o ícone sai do aro e fica junto da seta. */
 export const HERE = 25;
 const wd = (d: number) => [msg.wd0, msg.wd1, msg.wd2, msg.wd3, msg.wd4, msg.wd5, msg.wd6][d]();
@@ -107,6 +111,14 @@ export function trailMove(ms: Mission[], m: Mission, dir: -1 | 1) {
 }
 /** Próximo passo da trilha que dá para fazer agora (pula o que está esperando condição). */
 export const trailNext = (ms: Mission[], w: World, not?: Mission) => trailOf(ms).find(m => m !== not && !locked(m, w));
+
+/** Missões que a "conclusão ao chegar" pode fechar agora: dentro do raio do lugar, sem condição pendente e com o GPS confiável.
+ *  Na trilha só vale a parada da vez (a primeira livre); chegar numa parada futura não pula as anteriores. */
+export function arrivedNow(ms: Mission[], w: World, acc: number): Mission[] {
+  if (!(acc <= AUTO_ACC)) return [];
+  const head = trailNext(ms, w);
+  return ms.filter(m => m.status !== 'done' && !!m.placeId && !locked(m, w) && (w.places.find(p => p.id === m.placeId)?.distance ?? Infinity) <= ARRIVED && (!m.step || m === head));
+}
 
 /** Fim do dia de `t` (23:59:59.999 local). */
 export const endOfDay = (t: number) => new Date(t).setHours(23, 59, 59, 999);

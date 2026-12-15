@@ -87,4 +87,17 @@ describe('prova do e-mail', () => {
     expect(proofOk('k', 'a@b.co', confirmToken('k', 'a@b.co', now).split('.')[2])).toBe(false);
     expect(proofOk('k', 'a@b.co', '')).toBe(false);
   });
+  test('evento: exige prova, valida o tipo, manda na hora (sem agendar) e a idempotência segue a missão', async () => {
+    process.env.RESEND_API_KEY = 'k';
+    const calls: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: any) => { calls.push({ url, init }); return { ok: true, json: async () => ({ id: 'x' }) }; }));
+    expect((await run({ action: 'event', email: 'a@b.co', proof: 'ruim', kind: 'done' })).code).toBe(403);
+    expect((await run({ action: 'event', email: 'a@b.co', proof: proofOfA(), kind: 'hack' })).code).toBe(400);
+    expect(calls).toHaveLength(0);
+    const r = await run({ action: 'event', email: 'A@b.co', proof: proofOfA(), kind: 'done', ref: 'm1', title: 'Pagar', place: 'Casa', xp: 30, auto: true });
+    expect(r.code).toBe(200); expect(r.out.sent).toBe(true);
+    const b = JSON.parse(calls[0].init.body);
+    expect(b.to).toEqual(['a@b.co']); expect(b.scheduled_at).toBeUndefined(); expect(b.subject).toBe('Missão concluída: Pagar');
+    expect(calls[0].init.headers['Idempotency-Key']).toBe('ev:done:m1:a@b.co');
+  });
 });

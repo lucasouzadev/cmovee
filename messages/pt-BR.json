@@ -406,5 +406,9 @@
  "color_wheel": "Roda de cores: matiz e intensidade",
  "color_hex": "Cor atual {hex}",
  "trail_move_aria": "Mover parada",
- "add_place_opt": "＋ Adicionar lugar"
+ "add_place_opt": "＋ Adicionar lugar",
+ "auto_title": "Concluir ao chegar",
+ "auto_note": "A missão com lugar fecha sozinha quando você chega e fica alguns segundos. Funciona com o app aberto. Com e-mail confirmado, você recebe um aviso de cada fato: concluída, desistência, atraso e trilha pendente.",
+ "n_auto_title": "Concluída ao chegar",
+ "auto_aria": "Concluir missões ao chegar ao lugar"
 }

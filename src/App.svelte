@@ -12,7 +12,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
   import { buildGraph, findRoute, remaining, OFF_ROUTE, type Route } from './lib/route';
@@ -46,9 +46,10 @@
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { pending, validEmail, type Item } from './lib/reminders';
-  import { confirmToken, syncReminders } from './lib/remindersSync';
+  import { confirmToken, notifyEvent, syncReminders } from './lib/remindersSync';
+  import type { EventInfo, EventKind } from './lib/reminders';
   import { BASIC } from './lib/iconsBasic';
-  import { ARRIVED, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, trailOf, endOfDay, purgeToday, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { ARRIVED, DWELL, arrivedNow, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, trailOf, endOfDay, purgeToday, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
 
   let missions = $state(loadMissions() ?? []);
@@ -398,8 +399,32 @@
     m.status = 'active';
     closeAll();
   }
+  // Concluir ao chegar (desligado por padrão): dentro do raio do lugar por alguns segundos, com GPS confiável, a missão fecha sozinha.
+  // Só vale com o app aberto (a web não lê o GPS em segundo plano). Com e-mail confirmado, cada fato vira um aviso (notify).
+  let auto = $state(loadAuto());
+  $effect(() => saveAuto(auto));
+  function notify(kind: EventKind, info: EventInfo = {}, ref = '') {
+    const toggle = kind === 'auto_on' || kind === 'auto_off';
+    if ((!toggle && !auto) || !mailOn || !validEmail(email)) return;   // os fatos da missão só avisam com a opção ligada; ligar/desligar avisa sempre
+    void notifyEvent(email, mail.proof, kind, info, ref);
+  }
+  const setAuto = (v: boolean) => { auto = v; notify(v ? 'auto_on' : 'auto_off'); };
+  const inside = new Map<string, number>();   // desde quando cada missão está dentro do raio
+  $effect(() => {
+    void now;
+    const list = auto ? arrivedNow(missions, world, fix?.acc ?? Infinity) : [];
+    untrack(() => {
+      const ids = new Set(list.map(m => m.id));
+      for (const id of [...inside.keys()]) if (!ids.has(id)) inside.delete(id);
+      const t = Date.now();
+      for (const m of list) {
+        const since = inside.get(m.id) ?? (inside.set(m.id, t), t);
+        if (t - since >= DWELL) { inside.delete(m.id); void close(m, false, true); }
+      }
+    });
+  });
   /** Fecha a missão: concluir (XP cheio) ou desistir (metade perto do objetivo, senão nada). Puxa a próxima da trilha. */
-  async function close(m: Mission, quit = false) {
+  async function close(m: Mission, quit = false, byArrival = false) {
     const before = m.status, level = lv.level;
     const shut = new Set(open.filter(x => locked(x, world)).map(x => x.id));
     const at = Date.now();
@@ -414,9 +439,13 @@
     if (next) { missions.forEach(x => { if (x.status === 'active') x.status = 'open'; }); next.status = 'active'; }
     const undone = () => { m.status = before; delete m.doneAt; delete m.xp; delete m.quit; if (next) next.status = 'open'; };
     const tail = next ? msg.tail_next({ title: next.title }) : freed ? msg.tail_freed({ title: freed.title }) : '';
+    // E-mails do fato: concluída ou desistência; e, se a trilha ainda tem paradas, pendência.
+    notify(quit ? 'quit' : 'done', { title: m.title, place: p?.name, xp: gain, auto: byArrival }, m.id);
+    const stops = trailOf(missions);
+    if (m.step && stops.length) notify('pending', { left: stops.length, next: (next ?? stops[0]).title }, `${m.id}-p`);
     say(quit
       ? { title: msg.n_quit_title(), body: `${m.title}${gain ? msg.n_quit_half() : ''}${tail}`, xp: gain || undefined, icon: p?.icon, color: p?.color, undo: undone }
-      : { title: msg.n_done_title(), body: `${m.title}${tail}`, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
+      : { title: byArrival ? msg.n_auto_title() : msg.n_done_title(), body: `${m.title}${tail}`, xp: gain, icon: p?.icon, color: p?.color, undo: undone });
     if (!gain) return;
     // O XP voa até o anel do perfil; quando chega, o anel pulsa e enche.
     await tick();
@@ -509,7 +538,7 @@
 <svelte:window onkeydown={e => { if (e.key === 'Escape') { if (mapOpen || levelUp) return; if (stack.length) { e.preventDefault(); pop(); } } }} />
 
 {#if view === 'perfil'}
-  <Profile {missions} places={defs} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} theme={themePref} ontheme={p => (themePref = p)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
+  <Profile {missions} places={defs} auto={auto} onauto={setAuto} {now} {name} {avatar} {email} confirmed={mailOn} onintro={() => (intro = true)} onemail={v => (mail = { ...mail, email: v })} onname={v => (name = v)} onavatar={v => (avatar = v)} theme={themePref} ontheme={p => (themePref = p)} oncompass={() => go('bussola')} ontasks={() => (tasksOpen = true)} />
   {#if tasksOpen}
     <Tasks {missions} places={defs} {world} {now} onback={() => (tasksOpen = false)} onnew={() => newMission('')}
       onstart={m => { tasksOpen = false; start(m); }} onstop={m => (m.status = 'open')} ontrail={openTrail} onopen={m => push({ k: 'edit', mission: m, preset: '' })} />

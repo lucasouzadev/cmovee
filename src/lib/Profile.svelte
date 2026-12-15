@@ -21,10 +21,10 @@
   // Perfil, como a referência (cover + avatar sobreposto, selos, números, nível com as tarefas, prateleira e abas), mas na linguagem do app:
   // meio-tom (halftone, como a bússola e o mapa), ícones Phosphor, linhas planas. Sticker só como recompensa.
   type Props = {
-    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; onemail: (v: string) => void; onintro: () => void;
+    missions: Mission[]; places: PlaceDef[]; now: number; name: string; avatar: string; email: string; confirmed: boolean; auto: boolean; onauto: (v: boolean) => void; onemail: (v: string) => void; onintro: () => void;
     onname: (v: string) => void; onavatar: (v: string) => void; theme: Pref; ontheme: (p: Pref) => void; oncompass: () => void; ontasks: () => void;
   };
-  let { missions, places, now, name, avatar, email, confirmed, onemail, onintro, onname, onavatar, theme, ontheme, oncompass, ontasks }: Props = $props();
+  let { missions, places, now, name, avatar, email, confirmed, auto, onauto, onemail, onintro, onname, onavatar, theme, ontheme, oncompass, ontasks }: Props = $props();
 
   let more = $state(false);
   let menuOpen = $state(false), file: HTMLInputElement;
@@ -193,6 +193,9 @@
       {:else}
         <p class="note">{msg.reminder_note()}</p>
       {/if}
+      <span class="glabel">{msg.auto_title()}</span>
+      <label class="autorow"><span>{msg.auto_aria()}</span><input class="switch" type="checkbox" role="switch" checked={auto} onchange={e => onauto(e.currentTarget.checked)} /></label>
+      <p class="note">{msg.auto_note()}</p>
       <span class="glabel">{msg.appearance()}</span>
       <div class="tabwrap look"><GlassTabs label={msg.theme_aria()} bind:value={look} items={[{ id: 'auto', label: msg.theme_auto() }, { id: 'light', label: msg.theme_light() }, { id: 'dark', label: msg.theme_dark() }]} /></div>
       <p class="note">{msg.theme_note()}</p>
@@ -204,6 +207,7 @@
 </div>
 
 <style>
+  .autorow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 15px; color: var(--ink); }
   /* Pontos: a mesma trama (4 px) em barras, selos e colunas. */
   .profile { --dot: repeating-conic-gradient(rgb(var(--w) / 0.16) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
     position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }

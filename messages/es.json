@@ -406,5 +406,9 @@
  "color_wheel": "Rueda de color: tono e intensidad",
  "color_hex": "Color actual {hex}",
  "trail_move_aria": "Mover parada",
- "add_place_opt": "＋ Añadir lugar"
+ "add_place_opt": "＋ Añadir lugar",
+ "auto_title": "Completar al llegar",
+ "auto_note": "La misión con lugar se completa sola cuando llegas y te quedas unos segundos. Funciona con la app abierta. Con el e-mail confirmado recibes un aviso de cada hecho: completada, abandono, retraso y ruta pendiente.",
+ "n_auto_title": "Completada al llegar",
+ "auto_aria": "Completar misiones al llegar"
 }
