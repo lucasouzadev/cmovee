@@ -3,6 +3,9 @@ import { areaFromTiles, tilesOn } from './tiles';
 
 /** Bairro em metros, relativo a `center`. x = leste, y = norte. */
 export type Ring = [number, number][];
+/** Nome escrito no mapa: bairro, água, parque, morro ou avenida. `x`,`y` em metros a partir de `center`. */
+export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via'; x: number; y: number };
+
 export type Area = {
   info?: string;
   center: Fix; at: number;           // `at`: quando foi baixado (ms)
@@ -13,6 +16,7 @@ export type Area = {
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
   paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; pitches?: Ring[];
+  names?: Label[];
 };
 
 /** Crédito que a licença exige na tela: sempre o OpenStreetMap, e quem gerou os blocos quando vierem deles. */

@@ -27,6 +27,16 @@ describe('blocos de mapa', () => {
     const p = parseTile(load('barra-14-6219-9266.mvt'), barra, mid(barra), 1200);
     expect(p.water.length + p.parks.length + p.rivers.length).toBeGreaterThan(0);
   });
+  test('nomes: bairro, água e avenida em metros, sem repetir', () => {
+    const c = mid(barra), p = parseTile(load('barra-14-6219-9266.mvt'), barra, c, 3000);
+    const m = merge([p, p], c, 0, 3000).names ?? [];
+    expect(m.some(n => n.k === 'bairro' && n.t === 'Rio das Pedras')).toBe(true);
+    expect(m.some(n => n.k === 'agua' && /Lagoa/.test(n.t))).toBe(true);
+    expect(new Set(m.map(n => `${n.k}:${n.t}`)).size).toBe(m.length);
+    for (const n of m) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(3000);
+    const sp = merge([parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 900)], mid(paulista), 0, 900).names ?? [];
+    expect(sp.some(n => n.k === 'via')).toBe(true);
+  });
   test('juntar: tira repetidos e respeita o limite', () => {
     const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 550);
     const a = merge([p, p], c, 0), b = merge([p], c, 0);

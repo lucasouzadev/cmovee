@@ -56,6 +56,7 @@ export function trimIsle(a: Area, off: Pos, r: number): Area {
     water: a.water.filter(out), rivers: a.rivers.filter(b => out(b.pts)), parks: a.parks.filter(out),
     paths: a.paths?.filter(out), sand: a.sand?.filter(out), lots: a.lots?.filter(out), pitches: a.pitches?.filter(out),
     trees: a.trees?.filter(t => out([t])),
+    names: a.names?.map(n => ({ ...n, x: n.x + off.x, y: n.y + off.y })).filter(n => Math.hypot(n.x, n.y) > r),   // em metros do bairro
   };
 }
 
