@@ -101,3 +101,16 @@ suite('tema em uma fonte (lote 6, M5)', () => {
     }
   });
 });
+
+import { paint, TERRAIN } from './palette';
+suite('tabela TERRAIN (lote 6, M5)', () => {
+  it('cada peça do terreno tem [escuro, claro], e paint segue o tema', () => {
+    for (const [k, v] of Object.entries(TERRAIN)) { expect(v, k).toHaveLength(2); expect(v.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffff), k).toBe(true); }
+    pal.light = false; expect(paint('water')).toBe(TERRAIN.water[0]);
+    pal.light = true; expect(paint('water')).toBe(TERRAIN.water[1]);
+    pal.light = false;
+  });
+  it('o desenho do mapa não escreve cores soltas: tudo passa pela tabela', () => {
+    for (const f of ['./areaMesh.ts', './city.ts']) expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toMatch(/tone\([^)]*0x/);
+  });
+});
