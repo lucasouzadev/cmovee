@@ -36,7 +36,7 @@ const merge = (list: THREE.BufferGeometry[]) =>
 
 // Tons: à noite a rua é o que tem luz. Rua clara sobre chão escuro; prédio com teto claro e parede escura com janelas.
 const ROOF = 0x7c7c7c;
-const wallTop = () => new THREE.Color(tone(0x5a5a5a)), wallBase = () => new THREE.Color(tone(0x222222));
+const wallTop = () => new THREE.Color(tone(0x5a5a5a, 0xb9b8b3)), wallBase = () => new THREE.Color(tone(0x222222, 0x8f8e8a));
 const BAY = 4.5, FLOOR = 3.2;   // uma janela a cada 4,5 m de parede, um andar a cada 3,2 m
 
 /** Desenho de um módulo de fachada (um andar × uma janela): parede branca, janela escura, friso entre andares.
@@ -145,20 +145,20 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
   const sand = area.sand ?? [], lots = area.lots ?? [], pitches = area.pitches ?? [], paths = area.paths ?? [], trees = area.trees ?? [];
 
   // Chão: areia, parques, estacionamentos e quadras, cada um num tom; contornos finos separam um do outro.
-  put(sand.map(r => flat(r, 0.003)), basic(tone(0x2a2824)));
-  put(area.parks.map(r => flat(r, 0.004)), basic(tone(0x1c1c1c)));
-  put(lots.map(r => flat(r, 0.005)), basic(tone(0x242424)));
-  put(pitches.map(r => flat(r, 0.006)), basic(tone(0x1f1f1f)));
-  thin(outline([...area.parks, ...lots], 0.008), tone(0x6a6a6a), 0.35);
-  thin(outline(pitches, 0.009), tone(0x9a9a9a), 0.6);
+  put(sand.map(r => flat(r, 0.003)), basic(tone(0x2a2824, 0xe8e0cd)));
+  put(area.parks.map(r => flat(r, 0.004)), basic(tone(0x1c1c1c, 0xd6dccb)));
+  put(lots.map(r => flat(r, 0.005)), basic(tone(0x242424, 0xdddcd7)));
+  put(pitches.map(r => flat(r, 0.006)), basic(tone(0x1f1f1f, 0xd1d7c8)));
+  thin(outline([...area.parks, ...lots], 0.008), tone(0x6a6a6a, 0xa3a99b), 0.5);
+  thin(outline(pitches, 0.009), tone(0x9a9a9a, 0x7f8b78), 0.7);
   const waters: THREE.BufferGeometry[] = [...area.water.map(r => flat(r, 0.006)), ...area.rivers.map(r => strip(r.pts, r.w, 0.006))];
-  put(waters, basic(tone(0x0a0a0a)));
+  put(waters, basic(tone(0x0a0a0a, 0xb9c6d0)));
 
   // Ruas: asfalto + duas bordas finas (calçada), como as faixas da cidade de exemplo.
-  put(area.roads.filter(r => r.w < 8).map(r => strip(r.pts, r.w, 0.012)), basic(tone(0x3e3e3e)));
-  put(area.roads.filter(r => r.w >= 8).map(r => strip(r.pts, r.w, 0.014)), basic(tone(0x4c4c4c)));
-  put(area.roads.filter(r => r.w >= 5).flatMap(r => [edge(r.pts, 0.5, r.w / 2 + 1.2, 0.016), edge(r.pts, 0.5, -r.w / 2 - 1.2, 0.016)]), basic(tone(0x5e5e5e)));
-  put(paths.flatMap(p => dashed(p, 1.1, 0.013)), basic(tone(0x4a4a4a)));
+  put(area.roads.filter(r => r.w < 8).map(r => strip(r.pts, r.w, 0.012)), basic(tone(0x3e3e3e, 0xf7f6f3)));
+  put(area.roads.filter(r => r.w >= 8).map(r => strip(r.pts, r.w, 0.014)), basic(tone(0x4c4c4c, 0xffffff)));
+  put(area.roads.filter(r => r.w >= 5).flatMap(r => [edge(r.pts, 0.5, r.w / 2 + 1.2, 0.016), edge(r.pts, 0.5, -r.w / 2 - 1.2, 0.016)]), basic(tone(0x5e5e5e, 0xc4c3be)));
+  put(paths.flatMap(p => dashed(p, 1.1, 0.013)), basic(tone(0x4a4a4a, 0xcbcac4)));
 
   // Árvores do mapa: copa baixa e escura, como as da praça do exemplo.
   if (trees.length) {
@@ -169,7 +169,7 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
         new THREE.CylinderGeometry(0.15 * S, 0.25 * S, 4 * S, 4).translate(x * S, 2 * S, -y * S).toNonIndexed());
     }
     const g = merge(crowns);
-    if (g) { g.computeVertexNormals(); group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: tone(0x2c2c2c) }))); }
+    if (g) { g.computeVertexNormals(); group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: tone(0x2c2c2c, 0xd2d1cc) }))); }
   }
 
   const b = buildings(area.buildings);
@@ -179,10 +179,10 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
     group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: facade ?? null, vertexColors: true, side: THREE.DoubleSide })));
-    put(b.roofs, new THREE.MeshLambertMaterial({ color: tone(ROOF), side: THREE.DoubleSide }));
+    put(b.roofs, new THREE.MeshLambertMaterial({ color: tone(ROOF, 0xcfcec9), side: THREE.DoubleSide }));
     const l = new THREE.BufferGeometry();
     l.setAttribute('position', new THREE.Float32BufferAttribute(b.lines, 3));
-    thin(l, tone(0xbdbdbd), 0.18);
+    thin(l, tone(0xbdbdbd, 0x5f5e5a), 0.3);
   }
 
   if (spark) {
@@ -208,8 +208,8 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
       pts.frustumCulled = false;
       group.add(pts);
     };
-    dots(lamps, 0.1, tone(0xffe9cf), 0.9);
-    dots(b.lit, 0.07, tone(0xffd7a0), 0.85);
+    dots(lamps, 0.1, tone(0xffe9cf, 0xe0a94a), 0.9);
+    dots(b.lit, 0.07, tone(0xffd7a0, 0xe0a94a), 0.85);
   }
   return group;
 }

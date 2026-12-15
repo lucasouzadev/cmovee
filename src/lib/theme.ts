@@ -8,13 +8,15 @@ export function loadPref(): Pref {
 }
 export const resolve = (pref: Pref, systemLight: boolean) => (pref === 'auto' ? systemLight : pref === 'light');
 
+/** Tema já resolvido agora (sem ouvir mudanças): o estado inicial do app nasce certo, não escuro. */
+export const initialLight = () => resolve(loadPref(), typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+
 /** Aplica o tema na página e devolve a função que o desfaz (ouvinte do sistema). `onchange` recebe se ficou claro. */
 export function applyTheme(pref: Pref, onchange: (light: boolean) => void) {
   const q = matchMedia('(prefers-color-scheme: light)');
   const run = () => {
     const light = resolve(pref, q.matches);
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f3f3f1' : '#0c0c0c');
     onchange(light);
   };
   run();

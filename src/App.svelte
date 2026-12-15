@@ -32,7 +32,7 @@
   import Sheet from './lib/Sheet.svelte';
   import Tasks from './lib/Tasks.svelte';
   import Trail from './lib/Trail.svelte';
-  import { applyTheme, loadPref, savePref, type Pref } from './lib/theme';
+  import { applyTheme, initialLight, loadPref, savePref, type Pref } from './lib/theme';
   import Morph from './lib/ui/Morph.svelte';
   import SlideConfirm from './lib/ui/SlideConfirm.svelte';
   import GlassDialog from './lib/ui/GlassDialog.svelte';
@@ -58,7 +58,7 @@
   let view = $state<'bussola' | 'perfil'>(loadView() ?? (compassCapable() ? 'bussola' : 'perfil'));
   let tasksOpen = $state(false);
   let themePref = $state<Pref>(loadPref());
-  let light = $state(false);   // tema resolvido (claro?): o mapa 3D e a bússola trocam de paleta
+  let light = $state(initialLight());   // tema resolvido (claro?): o mapa 3D e a bússola trocam de paleta
   $effect(() => { const p = themePref; savePref(p); return applyTheme(p, v => (light = v)); });
   let seenLight: boolean | undefined;
   $effect(() => { const l = light; if (seenLight !== undefined && seenLight !== l) remeasureGlass(); seenLight = l; });

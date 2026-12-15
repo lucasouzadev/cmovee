@@ -9,4 +9,5 @@ export const lightOf = (c: number) => {
   return (r << 16) | (g << 8) | b;
 };
 /** A cor como deve aparecer no tema atual. */
-export const tone = (c: number) => (pal.light ? lightOf(c) : c);
+/** `l`: cor própria para o claro (o negativo só serve de reserva): mapa claro não é o escuro invertido; rua clara sobre chão cinza, prédio mais escuro que o chão. */
+export const tone = (c: number, l?: number) => (pal.light ? (l ?? lightOf(c)) : c);

@@ -56,7 +56,7 @@ button.row:active, button.li:active { background: var(--fill); }
 .btn.primary { background: var(--c, var(--ink)); color: #0c0c0c; }
 .btn.danger { background: none; color: #ff6b6b; }
 .btn.quiet { background: none; color: var(--dim); }
-.btn:disabled { opacity: .35; cursor: default; }
+.btn:disabled { opacity: .5; filter: saturate(.6); cursor: default; }
 .btns { display: flex; gap: 8px; }
 .btns > .btn { flex: 1; }
 

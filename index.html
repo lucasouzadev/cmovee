@@ -4,6 +4,8 @@
 <title>Cmovee</title>
 <meta name="claude:search" content="A task compass that works like a game map. Tasks are missions placed on the rim of a round 3D night city; the person rotates the dial, taps an icon, starts a mission and completes it. Near-black, grayscale look with bright icons, in Portuguese. Also: to-do list, quest log, radar, minimap.">
 <meta name="theme-color" content="#0c0c0c">
+<!-- Tema antes de qualquer pintura ou JS do app: data-theme, cor do fundo e theme-color já certos. Sem isso o primeiro quadro sai escuro, os vidros medem a cor errada e o Safari guarda a barra escura. -->
+<script>(function(){try{var p=JSON.parse(localStorage.getItem('bussola.tema.v1')||'""');var l=p==='light'||(p!=='dark'&&matchMedia('(prefers-color-scheme: light)').matches);var c=l?'#f3f3f1':'#0c0c0c',d=document.documentElement;d.dataset.theme=l?'light':'dark';d.style.backgroundColor=c;document.querySelector('meta[name="theme-color"]').setAttribute('content',c)}catch(e){}})()</script>
 <!-- Abertura: pintada pelo próprio HTML, antes de qualquer JS, e tirada pelo app quando a tela útil (o bairro real) está pronta.
      Assim a bússola de exemplo nunca pisca. Marca genérica até existir o logo. -->
 <style>

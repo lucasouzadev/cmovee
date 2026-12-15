@@ -79,8 +79,8 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });  // o vidro dos botões lê a imagem do mapa
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(tone(HAZE));
-  scene.fog = new THREE.Fog(tone(HAZE), 10, 22);
+  scene.background = new THREE.Color(tone(HAZE, 0xe7e6e2));
+  scene.fog = new THREE.Fog(tone(HAZE, 0xe7e6e2), 10, 22);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 80);
   camera.position.set(0, 7.6, 7.4);
   camera.lookAt(0, 0, 0.1);
@@ -318,7 +318,7 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
       band.visible = !map;
       for (const [m, o] of hazes) m.opacity = area ? o * 0.4 : o;
       airy.visible = fill.visible = !!area || map;
-      ground.userData.dark = area ? 0x232323 : 0x3a3a3a; ground.color.set(tone(ground.userData.dark));
+      ground.userData.dark = area ? 0x232323 : 0x3a3a3a; ground.userData.light = area ? 0xe2e1dd : 0xdddbd6; ground.color.set(tone(ground.userData.dark, ground.userData.light));
       lastArea = area;
       draw();
     },
@@ -354,8 +354,8 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     /** Troca a paleta (claro/escuro). Barato para o que já existe; refaz o bairro e as ilhas visíveis. */
     setTheme(light: boolean) {
       pal.light = light;
-      (scene.background as THREE.Color).set(tone(bgDark)); (scene.fog as THREE.Fog).color.set(tone(bgDark));
-      walk(scene, m => { if (m.color && m.userData.dark !== undefined) m.color.set(tone(m.userData.dark)); });
+      (scene.background as THREE.Color).set(tone(bgDark, 0xe7e6e2)); (scene.fog as THREE.Fog).color.set(tone(bgDark, 0xe7e6e2));
+      walk(scene, m => { if (m.color && m.userData.dark !== undefined) m.color.set(tone(m.userData.dark, m.userData.light)); });
       hemi.intensity = light ? 0.75 : 0.42; back.intensity = light ? 0.7 : 1.25; fill.intensity = light ? 0.3 : 0.35;
       if (main) { disposeGroup(main); main = null; }
       if (lastArea) osm.add((main = buildArea(lastArea, spark, windows)));

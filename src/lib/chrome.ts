@@ -6,6 +6,11 @@ export const CHROME = { dark: { base: '#0c0c0c', dimmed: '#060606' }, light: { b
 export const chromeColor = (light: boolean, o: { map?: boolean; dim?: boolean }) => (o.map ? CHROME.map : CHROME[light ? 'light' : 'dark'][o.dim ? 'dimmed' : 'base']);
 
 export function setChrome(color: string) {
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  // O iOS só relê a barra quando a tag é nova: troca a meta em vez de só mudar o atributo.
+  const old = document.querySelector('meta[name="theme-color"]');
+  if (old?.getAttribute('content') !== color) {
+    const m = document.createElement('meta'); m.name = 'theme-color'; m.content = color;
+    old ? old.replaceWith(m) : document.head.append(m);
+  }
   document.documentElement.style.backgroundColor = color;
 }

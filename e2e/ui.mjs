@@ -626,6 +626,19 @@ await t('UI 13b · barras do sistema (theme-color e fundo da página) acompanham
   ok(a.meta === '#f3f3f1', 'claro: ' + a.meta); ok(c.meta === '#0c0c0c', 'escuro: ' + c.meta);
   ok(/243, 243, 241/.test(a.bg), 'fundo claro: ' + a.bg); ok(/12, 12, 12/.test(c.bg), 'fundo escuro: ' + c.bg);
 });
+await t('UI 13c · tema claro: vidros nascem claros após recarregar e ao voltar do perfil; a meta é trocada e nunca fica escura', async () => {
+  const tones = p => p.evaluate(() => [...document.querySelectorAll('[data-glass-host]')].filter(h => h.offsetWidth).map(h => h.dataset.glassTone));
+  const { ctx, p } = await ctxWith(base(), { colorScheme: 'light' }); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(3500);
+  let a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'após carregar: ' + a);
+  await p.reload(); await p.waitForTimeout(3500);
+  a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'após recarregar: ' + a);
+  await p.locator('.me-btn').click(); await p.waitForTimeout(1200);
+  await p.locator('.profile .back').click(); await p.waitForTimeout(2000);
+  a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'ao voltar: ' + a);
+  const m = await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content); ok(m === '#f3f3f1', 'meta: ' + m);
+  await p.screenshot({ path: OUT + '/e13c-light-back.png' }); await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);
