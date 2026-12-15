@@ -86,10 +86,12 @@ function nearest(g: Graph, x: number, y: number, max: number, ok: (s: number) =>
   return best;
 }
 
-/** Rua mais perto, buscando cada vez mais longe (até `limit`). */
+/** Raios de busca da rua mais perto: começa perto (barato) e abre aos poucos. */
+const RINGS = [40, 120, 300];
+/** Rua mais perto, buscando cada vez mais longe, sem nunca passar de `limit` (um destino a 250 m da rua não "cai" nela). */
 function attach(g: Graph, p: Pos, limit: number) {
   const big = (s: number) => g.comp[g.segs[s][0]] === g.main;
-  for (const r of [40, 120, 300, limit]) { const h = nearest(g, p.x, p.y, r, big); if (h) return h; }
+  for (const r of [...RINGS.filter(r => r < limit), limit]) { const h = nearest(g, p.x, p.y, r, big); if (h) return h; }
   return null;
 }
 

@@ -3,13 +3,16 @@
 @import '@fontsource/inter/latin-600.css';
 @import '@fontsource/inter/latin-700.css';
 @import '@fontsource/reenie-beanie/latin-400.css';
+/* --bg (cor base de cada tema) vem de src/lib/theme.ts, posto no <head> pelo build. */
 /* Uma superfície (--sheet), um preenchimento (--fill), um fio (--line). Cor só nos lugares e numa pílula de destaque. */
-:root{color-scheme:dark;--cover:#0f0f0f;--w:255 255 255;--bg:#0c0c0c;--sheet:#1b1b1bd0;--fill:rgb(var(--w)/.07);--fill2:rgb(var(--w)/.12);--line:rgb(var(--w)/.09);--ink:#f4f4f4;--ink2:#cfcfcf;--dim:#8a8a8a;--faint:#5f5f5f;--surf:#161616;--surf2:#1d1d1d;
+:root{color-scheme:dark;--cover:#0f0f0f;--w:255 255 255;--sheet:#1b1b1bd0;--fill:rgb(var(--w)/.07);--fill2:rgb(var(--w)/.12);--line:rgb(var(--w)/.09);--ink:#f4f4f4;--ink2:#cfcfcf;--dim:#8a8a8a;--faint:#5f5f5f;--surf:#161616;--surf2:#1d1d1d;
 --field:var(--fill);
---home:#ffd00d;--gym:#ff3c82;--bar:#28e882;--work:#4aa8ff;--market:#ff9f2e;--custom:#b98cff;--none:#d0d0d0}
+--home:#ffd00d;--gym:#ff3c82;--bar:#28e882;--work:#4aa8ff;--market:#ff9f2e;--custom:#b98cff;--none:#d0d0d0;
+--map-water:#7fb4d8;--map-green:#8fc08a;--warn:#ffb02e}
 /* Tema claro: mesmos tokens, outra paleta. `--w` é a cor das camadas translúcidas (branco no escuro, grafite no claro). */
-:root[data-theme='light']{color-scheme:light;--cover:#e7e7e3;--w:24 24 30;--bg:#f3f3f1;--sheet:#fbfbfad8;--ink:#161616;--ink2:#3a3a3a;--dim:#6b6b6b;--faint:#9a9a9a;--surf:#ffffff;--surf2:#ececea;
---home:#e6b800;--none:#8a8a8a}
+:root[data-theme='light']{color-scheme:light;--cover:#e7e7e3;--w:24 24 30;--sheet:#fbfbfad8;--ink:#161616;--ink2:#3a3a3a;--dim:#6b6b6b;--faint:#9a9a9a;--surf:#ffffff;--surf2:#ececea;
+--home:#e6b800;--none:#8a8a8a;
+--map-water:#1f5f8f;--map-green:#2e6b2a;--warn:#b86e00}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.4 'Inter',-apple-system,system-ui,sans-serif;font-feature-settings:'cv11','ss01';transition:background-color .25s}
 body{overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -56,7 +59,7 @@ button.row:active, button.li:active { background: var(--fill); }
 .btn.primary { background: var(--c, var(--ink)); color: #0c0c0c; }
 .btn.danger { background: none; color: #ff6b6b; }
 .btn.quiet { background: none; color: var(--dim); }
-.btn:disabled { opacity: .35; cursor: default; }
+.btn:disabled { opacity: .5; filter: saturate(.6); cursor: default; }
 .btns { display: flex; gap: 8px; }
 .btns > .btn { flex: 1; }
 

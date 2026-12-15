@@ -26,6 +26,6 @@
   .head b { font-weight: 400; }
   .head em { font-style: normal; font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head i { margin-left: auto; flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .25s; }
-  .open .head i { transform: translateY(3px) rotate(-135deg); }
+  .open > .head i { transform: translateY(3px) rotate(-135deg); }
   .head:focus-visible { outline: 2px solid rgb(var(--w) / .4); outline-offset: -2px; border-radius: 8px; }
 </style>

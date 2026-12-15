@@ -194,6 +194,7 @@
  "form_notes_aria": "Notes",
  "priority": "Priority",
  "place_label": "Place",
+ "more_options": "More options",
  "conditions": "Conditions",
  "always_open": "Always unlocked",
  "only_between": "Only between",
@@ -410,5 +411,11 @@
  "auto_title": "Complete on arrival",
  "auto_note": "A mission with a place completes itself once you arrive and stay a few seconds. Works while the app is open. With a confirmed e-mail you get a note for each event: done, gave up, late and trail pending.",
  "n_auto_title": "Completed on arrival",
- "auto_aria": "Complete missions on arrival"
+ "auto_aria": "Complete missions on arrival",
+ "advice_gps_lost": "No GPS signal for {n} s. Tunnel or tall building? The position shown is the last known one.",
+ "advice_gps_weak": "Weak GPS (±{n} m). The position may jump.",
+ "advice_offline": "No internet. The map only shows what has already loaded.",
+ "advice_slow": "Slow internet. The map may take a while to fill in.",
+ "advice_far": "Destination {km} away, beyond the map's reach. The compass shows the direction.",
+ "advice_rain": "It is raining where you are. Watch the ground and visibility."
 }

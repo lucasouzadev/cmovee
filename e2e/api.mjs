@@ -16,9 +16,9 @@ const KEY = 're_test_fake_key', ORIGIN = 'https://cmovee.ponto.club';
 const sent = []; const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => { const body = init?.body ? JSON.parse(init.body) : null; sent.push({ url: String(url), headers: init?.headers, body });
   return new Response(JSON.stringify({ id: 'em_' + 'x'.repeat(24) + sent.length }), { status: 200 }); };
-const call = async (b, { method = 'POST', origin = ORIGIN, key = KEY } = {}) => { if (key) process.env.RESEND_API_KEY = key; else delete process.env.RESEND_API_KEY;
+const call = async (b, { method = 'POST', origin = ORIGIN, key = KEY, ip = '' } = {}) => { if (key) process.env.RESEND_API_KEY = key; else delete process.env.RESEND_API_KEY;
   let code = 200, out; const res = { status(n) { code = n; return res; }, json(v) { out = v; }, setHeader() {} };
-  await handler({ method, headers: { origin }, body: b }, res); return { code, out }; };
+  await handler({ method, headers: { origin, ...(ip ? { 'x-real-ip': ip } : {}) }, body: b }, res); return { code, out }; };
 await t('API 1 · GET e origem estranha são recusados (405)', async () => { const a = await call(undefined, { method: 'GET' }), b = await call({}, { origin: 'https://evil.example' }); ok(a.code === 405 && b.code === 405, `${a.code}/${b.code}`); });
 await t('API 2 · sem RESEND_API_KEY responde 503 (e nada vai ao Resend)', async () => { const n = sent.length, r = await call({ action: 'confirm', email: 'a@b.co' }, { key: '' }); ok(r.code === 503 && sent.length === n, r.code); });
 await t('API 3 · confirm: e-mail inválido 400, sem chamar o Resend', async () => { const n = sent.length; const r = await call({ action: 'confirm', email: 'nao-e-email' }); ok(r.code === 400 && sent.length === n, r.code); });
@@ -42,13 +42,27 @@ await t('API 7 · agendar com prova: agenda no Resend (scheduled_at no futuro) e
   ok(mine.every(x => new Date(x.body.scheduled_at).getTime() > Date.now() && x.body.to[0] === 'teste@ex.co'), 'scheduled_at/to incorretos'); return `${mine.length} e-mails agendados: ${mine.map(x => x.body.subject).join(' | ')}`; });
 await t('API 8 · cancelar: só ids no formato do Resend; lixo é ignorado', async () => {
   const n = sent.length; const r = await call({ cancel: ['em_' + 'y'.repeat(22), '../../etc', 'x'] }); ok(r.code === 200 && sent.length - n === 1 && sent.at(-1).url.endsWith('/cancel'), `${r.code}, chamadas ${sent.length - n}`); });
-await t('API 9 · limite: mais de 20 itens é cortado em 20', async () => {
+await t('API 9 · limite: mais de 10 itens é cortado em 10', async () => {
   const n = sent.length, items = Array.from({ length: 30 }, (_, i) => ({ missionId: 'k' + i, title: 't', due: Date.now() + 30 * 36e5, priority: 2 })); const r = await call({ email: 'teste@ex.co', proof, items });
-  ok(Object.keys(r.out.booked).length <= 20, 'booked ' + Object.keys(r.out.booked).length); });
+  ok(Object.keys(r.out.booked).length <= 10, 'booked ' + Object.keys(r.out.booked).length); });
 await t('API 10 · evento: sem prova 403; com prova envia 1 e-mail na hora, sem scheduled_at', async () => {
   const n = sent.length; const a = await call({ action: 'event', email: 'teste@ex.co', kind: 'auto_on' });
   const b = await call({ action: 'event', email: 'teste@ex.co', proof, kind: 'auto_on' }); const mine = sent.slice(n);
   ok(a.code === 403 && b.code === 200 && mine.length === 1 && !mine[0].body.scheduled_at && /ligada/.test(mine[0].body.subject), `${a.code}/${b.code}, envios ${mine.length}`); return mine[0].body.subject; });
+await t('API 11 · confirm vindo de outro site: o link aponta para o domínio do app', async () => {
+  const r = await call({ action: 'confirm', email: 'outro@ex.co' }, { origin: 'https://cmovee-evil.vercel.app', ip: '9.9.9.1' }); const m = sent.at(-1);
+  ok(r.code === 200 && m.body.text.includes(ORIGIN + '/?confirmar=') && !/evil/.test(m.body.html), `${r.code} ${m.body.text.slice(0, 80)}`); });
+await t('API 12 · 6º pedido de confirmação do mesmo IP na hora: 429, sem chamar o Resend', async () => {
+  const codes = []; for (let i = 0; i < 6; i++) codes.push((await call({ action: 'confirm', email: `ip${i}@ex.co` }, { ip: '9.9.9.2' })).code);
+  const n = sent.length; const last = await call({ action: 'confirm', email: 'ip9@ex.co' }, { ip: '9.9.9.2' });
+  ok(codes.slice(0, 5).every(c => c === 200) && codes[5] === 429 && last.code === 429 && sent.length === n, codes.join(',')); });
+await t('API 13 · confirm duas vezes no mesmo dia: o segundo responde 200 e não envia de novo', async () => {
+  const n = sent.length; const a = await call({ action: 'confirm', email: 'dia@ex.co' }, { ip: '9.9.9.3' }), b = await call({ action: 'confirm', email: 'dia@ex.co' }, { ip: '9.9.9.4' });
+  ok(a.code === 200 && b.code === 200 && sent.length - n === 1, `${a.code}/${b.code}, envios ${sent.length - n}`); });
+await t('API 14 · agendar em inglês, fuso de Nova York: texto e hora no idioma e no fuso de quem usa', async () => {
+  const n = sent.length, due = Date.now() + 5 * 36e5; const r = await call({ email: 'teste@ex.co', proof, lang: 'en', tz: 'America/New_York', items: [{ missionId: 'en1', title: 'Pay', due, priority: 2 }] });
+  const local = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(due); const m = sent.slice(n);
+  ok(r.code === 200 && m[0]?.body.subject === 'Due in 1 hour: Pay' && m[0].body.text.includes(`due at ${local}`), m[0]?.body.text?.slice(0, 90)); return m[0].body.text.split('\n')[2]; });
 globalThis.fetch = realFetch;
 // produção: só leitura/recusas, nada é enviado
 if (process.argv.includes('--prod')) {

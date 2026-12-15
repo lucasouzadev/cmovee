@@ -26,6 +26,7 @@ async function ctxWith(seed = {}, opts = {}) {
 const mk = (id, title, placeId, hours, priority, status, extra = {}) => ({ id, title, notes: '', placeId, due: Date.now() + hours * 36e5, conditions: [], status, priority, ...extra });
 const base = (extra = {}) => ({ 'bussola.vista.v1': 'bussola', 'bussola.intro.v1': true, 'bussola.nome.v1': 'Mira Kim', 'bussola.lugares-defs.v1': defs, 'bussola.lugares.v1': pos, ...extra });
 const lembretes = async ctx => { await ctx.route('**/api/lembretes', r => r.fulfill({ json: { booked: {} } })); };
+const mo = async p => { const h = p.getByRole('button', { name: /^Mais opções/ }); if (await h.count() && (await h.getAttribute('aria-expanded')) === 'false') { await h.click(); await p.waitForTimeout(500); } };   // o formulário novo guarda prazo, prioridade e condições em "Mais opções"
 
 // ---------- 1. primeira abertura ----------
 await t('UI 1 · primeira abertura limpa: sem erros, splash some, bússola desenha', async () => {
@@ -211,11 +212,12 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
   await p.locator('.add').click(); await p.waitForTimeout(600);
+  await mo(p);
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   ok(await p.getByText('crie outra missão primeiro').count() === 0, 'explicação do encadeamento ainda aparece');
-  ok((await p.locator('.acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
+  ok((await p.locator('.acc .acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
   await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
-  const r = await p.locator('.acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
+  const r = await p.locator('.acc .acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
 });
 
@@ -273,6 +275,7 @@ await t('UI 5j · formulário: lugar pela lista, prazo em rolo, switch e caixa d
   ok(await p.locator('.list [role=option]').count() === 6, 'opções: ' + await p.locator('.list [role=option]').count());
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   const lugar = await p.getByRole('button', { name: /^Lugar:/ }).innerText(); ok(lugar === 'Casa', 'lugar: ' + lugar);
+  await mo(p);
   const due0 = await p.getByRole('button', { name: /^Prazo:/ }).innerText();
   await p.getByRole('button', { name: /^Prazo:/ }).click(); await p.waitForTimeout(500);
   await p.getByRole('spinbutton', { name: 'Hora' }).focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(700);
@@ -282,7 +285,7 @@ await t('UI 5j · formulário: lugar pela lista, prazo em rolo, switch e caixa d
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   const sw = p.getByRole('switch', { name: /Só estando no lugar/ }); ok(!(await sw.isDisabled()), 'switch desligado com lugar escolhido');
   await sw.check(); await p.locator('input.cb').check(); await p.waitForTimeout(150);
-  const r = await p.locator('.acc .head em').innerText(); ok(/8h–18h/.test(r) && /em Casa/.test(r), 'resumo: ' + r);
+  const r = await p.locator('.acc .acc .head em').innerText(); ok(/8h–18h/.test(r) && /em Casa/.test(r), 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5j-form.png' });
   await p.getByRole('button', { name: /Salvar|Criar/ }).first().click(); await p.waitForTimeout(600);
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('bussola.missoes.v1')).find(m => m.title === 'Levar o carro'));
@@ -410,6 +413,7 @@ await t('UI 8b · destaque de vidro segue a linha tocada; acordeão abre/fecha c
   await p.mouse.move(5, 5); await p.waitForTimeout(500);
   ok(await p.locator('.group .glass-hl.on').count() === 0, 'destaque não apagou');
   await p.locator('.tasks .add').click(); await p.waitForTimeout(700);
+  await mo(p);
   const head = p.getByRole('button', { name: /^Condições/ });
   ok(await head.getAttribute('aria-expanded') === 'false', 'acordeão já aberto');
   await head.click(); await p.waitForTimeout(500); ok(await head.getAttribute('aria-expanded') === 'true', 'não abriu');
@@ -427,6 +431,7 @@ await t('UI 8c · slider de horas (teclado e arraste), contador chega ao valor, 
   await p.screenshot({ path: OUT + '/e8c-trail.png' });
   await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').first().click(); await p.waitForTimeout(500);
   await p.locator('.tasks .add').click(); await p.waitForTimeout(600);
+  await mo(p);
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(500);
   const lo = p.getByRole('slider', { name: 'Hora inicial' }), hi = p.getByRole('slider', { name: 'Hora final' });
   ok(await lo.isDisabled(), 'slider ativo sem a caixa marcada');
@@ -471,6 +476,7 @@ await t('UI 9b · tema claro: dia da semana marcado tem texto legível; trilha m
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] }), { colorScheme: 'light' }); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
   await p.locator('.add').click(); await p.waitForTimeout(600);
+  await mo(p);
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(300);
   await p.getByRole('button', { name: 'ter', exact: true }).click(); await p.waitForTimeout(200);
   const d = await p.getByRole('button', { name: 'ter', exact: true }).evaluate(e => { const s = getComputedStyle(e); return { c: s.color, bg: s.backgroundColor }; });
@@ -625,6 +631,62 @@ await t('UI 13b · barras do sistema (theme-color e fundo da página) acompanham
   const c = await get(dk.p); await dk.ctx.close();
   ok(a.meta === '#f3f3f1', 'claro: ' + a.meta); ok(c.meta === '#0c0c0c', 'escuro: ' + c.meta);
   ok(/243, 243, 241/.test(a.bg), 'fundo claro: ' + a.bg); ok(/12, 12, 12/.test(c.bg), 'fundo escuro: ' + c.bg);
+});
+await t('UI 13c · tema claro: vidros nascem claros após recarregar e ao voltar do perfil; a meta é trocada e nunca fica escura', async () => {
+  const tones = p => p.evaluate(() => [...document.querySelectorAll('[data-glass-host]')].filter(h => h.offsetWidth).map(h => h.dataset.glassTone));
+  const { ctx, p } = await ctxWith(base(), { colorScheme: 'light' }); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(3500);
+  let a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'após carregar: ' + a);
+  await p.reload(); await p.waitForTimeout(3500);
+  a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'após recarregar: ' + a);
+  await p.locator('.me-btn').click(); await p.waitForTimeout(1200);
+  await p.locator('.profile .back').click(); await p.waitForTimeout(2000);
+  a = await tones(p); ok(a.length >= 2 && a.every(x => x === 'light'), 'ao voltar: ' + a);
+  const m = await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content); ok(m === '#f3f3f1', 'meta: ' + m);
+  await p.screenshot({ path: OUT + '/e13c-light-back.png' }); await ctx.close();
+});
+await t('UI 14 · avisos de percurso: offline, GPS fraco, destino longe e chuva (clima simulado, nada sai para a rede)', async () => {
+  const farDef = { id: 'f', name: 'Niterói', iconName: 'house', icon: 'M2 2h20v20H2z', color: '#9b8cff' };
+  const seed = base({ 'bussola.lugares-defs.v1': [...defs, farDef], 'bussola.lugares.v1': { ...pos, f: { lat: me.latitude + 0.09, lon: me.longitude } },
+    'bussola.missoes.v1': [mk('a', 'Treino', 'g', 3, 2, 'active')] });
+  const { ctx, p } = await ctxWith(seed); await lembretes(ctx);
+  let rainMm = 0; await ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: rainMm } } }));
+  const adv = async () => (await p.locator('.advice').count()) ? await p.locator('.advice').getAttribute('data-advice') : '';
+  await p.goto(URL); await p.waitForTimeout(4000);
+  ok((await adv()) === '', 'aviso sem motivo: ' + await adv());
+  await ctx.setOffline(true); await p.evaluate(() => dispatchEvent(new Event('offline'))); await p.waitForTimeout(800);
+  ok((await adv()) === 'offline', 'offline: ' + await adv());
+  await p.screenshot({ path: OUT + '/e14-offline.png' });
+  await ctx.setOffline(false); await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForTimeout(800);
+  await ctx.setGeolocation({ ...me, accuracy: 250 }); await p.waitForTimeout(3000);
+  ok((await adv()) === 'gps_weak', 'gps fraco: ' + await adv());
+  await ctx.setGeolocation({ ...me, accuracy: 8 }); await p.waitForTimeout(3000);
+  ok((await adv()) === '', 'GPS normal ainda avisa: ' + await adv());
+  await ctx.close();
+  const b2 = await ctxWith({ ...seed, 'bussola.missoes.v1': [mk('b', 'Ir a Niterói', 'f', 3, 2, 'active')] }); await lembretes(b2.ctx);
+  rainMm = 1.6; await b2.ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: rainMm } } }));
+  await b2.p.goto(URL); await b2.p.waitForTimeout(4500);
+  const a2 = await b2.p.locator('.advice').getAttribute('data-advice'); ok(a2 === 'far', 'destino longe: ' + a2);
+  await b2.p.screenshot({ path: OUT + '/e14-far.png' }); await b2.ctx.close();
+  const b3 = await ctxWith(seed); await lembretes(b3.ctx);
+  await b3.ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: 2.4 } } }));
+  await b3.p.goto(URL); await b3.p.waitForTimeout(4500);
+  const a3 = await b3.p.locator('.advice').getAttribute('data-advice'); ok(a3 === 'rain', 'chuva: ' + a3);
+  const txt = await b3.p.locator('.advice').innerText(); ok(/chovendo/.test(txt), 'texto: ' + txt);
+  await b3.p.screenshot({ path: OUT + '/e14-rain.png' }); await b3.ctx.close();
+});
+await t('UI 14a · GPS esperando (ponto piscando na folha de Lugares): parado, o vidro não refaz a foto (0 avisos em 2 s)', async () => {
+  const { ctx, p } = await ctxWith(base()); await lembretes(ctx);
+  await ctx.addInitScript(() => {
+    navigator.geolocation.watchPosition = () => 1; navigator.geolocation.getCurrentPosition = () => {};   // GPS que nunca responde
+    window.__soiled = []; addEventListener('glass-dirty', e => window.__soiled.push(...e.detail.map(el => el.tagName.toLowerCase() + '.' + [...el.classList].join('.'))));
+  });
+  await p.goto(URL); await p.waitForTimeout(4000);
+  await p.locator('.places-btn').click(); await p.waitForTimeout(1500);   // a folha de Lugares mostra o estado do GPS com o ponto piscando
+  ok(await p.locator('i.d.wait').count(), 'sem o ponto de espera do GPS');
+  await p.evaluate(() => { window.__soiled = []; }); await p.waitForTimeout(2000);
+  const got = await p.evaluate(() => window.__soiled); await ctx.close();
+  ok(got.length === 0, `${got.length} avisos: ${[...new Set(got)].join(', ')}`);
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

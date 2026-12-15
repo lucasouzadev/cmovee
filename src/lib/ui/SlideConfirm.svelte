@@ -31,7 +31,7 @@
 <style>
   .slide { position: relative; height: 56px; border-radius: 28px; padding: 4px; touch-action: none; user-select: none; -webkit-user-select: none;
     background: color-mix(in srgb, var(--c) calc(14% + var(--k) * 40%), rgb(var(--w) / 0.05)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent); }
-  .text { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 40px; font-size: 15px; font-weight: 600; color: var(--c);
+  .text { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 60px; text-align: center; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--c);
     opacity: calc(1 - var(--k) * 1.4); pointer-events: none;
     background: linear-gradient(90deg, var(--c) 40%, #fff 50%, var(--c) 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
     animation: shine 2.4s linear infinite; }

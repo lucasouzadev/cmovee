@@ -3,6 +3,9 @@ import { areaFromTiles, tilesOn } from './tiles';
 
 /** Bairro em metros, relativo a `center`. x = leste, y = norte. */
 export type Ring = [number, number][];
+/** Nome escrito no mapa: bairro, água, parque, morro ou avenida. `x`,`y` em metros a partir de `center`. */
+export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via'; x: number; y: number };
+
 export type Area = {
   info?: string;
   center: Fix; at: number;           // `at`: quando foi baixado (ms)
@@ -13,6 +16,7 @@ export type Area = {
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
   paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; pitches?: Ring[];
+  names?: Label[];
 };
 
 /** Crédito que a licença exige na tela: sempre o OpenStreetMap, e quem gerou os blocos quando vierem deles. */
@@ -97,11 +101,12 @@ function writeCache(list: Area[]) {
   }
 }
 
-export async function loadArea(center: Fix, signal?: AbortSignal): Promise<Area> {
+/** `radius`: raio do anel de blocos (ring.ts); a Overpass, reserva, traz sempre os 300 m de sempre. */
+export async function loadArea(center: Fix, signal?: AbortSignal, radius?: number): Promise<Area> {
   // 1º: os blocos do arquivo de mapa (rápido, cabem no aparelho, sem limite de uso). Sem bloco ali ou sem
   // rede para ele, cai na Overpass como antes: o mapa só some se as duas fontes falharem.
   if (tilesOn()) {
-    try { const a = await areaFromTiles(center, signal); if (a) return a; }
+    try { const a = await areaFromTiles(center, signal, radius); if (a) return a; }
     catch (e) { if (signal?.aborted) throw e; }
   }
   const now = Date.now();

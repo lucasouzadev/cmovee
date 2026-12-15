@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
-  import type { Area } from './osm';
+  import type { Area, Label } from './osm';
   // O mapa 3D do cartão nasce uma vez e fica guardado (canvas + cena): reabrir o cartão não recompila
   // shaders nem reconstrói o bairro. Enquanto o cartão está fechado, ele não desenha nada.
   type Kept = { canvas: HTMLCanvasElement; city: ReturnType<typeof Create>; area: Area | null | undefined; bright?: boolean };
@@ -12,7 +12,7 @@
   import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
-  import { glide, meters, type Pos } from './geo';
+  import { distTo, glide, meters, type Pos } from './geo';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import SlideConfirm from './ui/SlideConfirm.svelte';
@@ -20,6 +20,7 @@
   import { glassDirty, glassHold } from './glass/dirty';
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
   import { blendHex, mixHex } from './tint';
+  import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig } from './mapView';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
@@ -42,7 +43,10 @@
   let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
-  let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number }[]>([]);
+  let where = $state<{ bairro: string; perto: string }>({ bairro: '', perto: '' });
+  let names = $state.raw<Label[]>([]);
+  let namedAt: ViewSig | null = null, namedPool: Label[] | null = null;   // vista e lista de nomes da última vez que os nomes foram feitos
+  let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number; d: number; reach: number }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
   let mine = $state({ x: 0, y: 0, front: true });
   const centered = $derived(Math.hypot(pan.x, pan.y) < 1);
@@ -76,6 +80,9 @@
   });
   const wantSig = $derived(wanted.map(w => w.key).join('|'));
   let isles = $state<(Disk & { id: string })[]>([]);
+  let isleNames = $state.raw<Label[]>([]);     // nomes das ilhas, já em metros do bairro
+  // Todos os nomes numa lista só, sem repetir (a borda de um bloco aparece em dois), calculada quando o bairro ou as ilhas mudam, não a cada quadro.
+  const pool = $derived.by(() => { const seen = new Set<string>(); return [...(area?.names ?? []), ...isleNames].filter(n => { const k = `${n.k}:${n.t}`; return !seen.has(k) && !!seen.add(k); }).sort((a, b) => RANK[a.k] - RANK[b.k]); });
   $effect(() => {
     void wantSig;   // só refaz quando o conjunto de ilhas muda (não a cada passo do GPS)
     if (!ready || !city) return;
@@ -86,6 +93,7 @@
       const ok = got.filter(g => !!g);
       city.setIslands(ok.map(g => ({ key: g.key, area: g.area, x: g.off.x, y: g.off.y })));
       isles = ok.map(g => ({ id: g.id, x: g.off.x, y: g.off.y, r: ISLE }));
+      isleNames = ok.flatMap(g => g.area.names ?? []);
       // Pediu para ir a um lugar cuja ilha ainda não existia: agora existe, vai.
       if (waiting) { const p = places.find(x => x.id === waiting); waiting = null; if (p && ok.some(g => g.id === p.id)) goTo(p); }
     });
@@ -161,16 +169,20 @@
       if (changed) glassDirty(canvas);
       // Direção de cada lugar pela própria cena: projeto um ponto no chão a poucos metros do centro, na reta até o lugar.
       // Uma reta no chão continua reta na tela, então isso dá o lado certo mesmo para quem está a km (atrás da câmera ou além da névoa).
-      const c = city.project(view.x, view.y), L = city.dist * 32 * 0.3;
+      const c = city.project(view.x, view.y), L = viewReach(city.dist);
       cen = { x: c.x, y: c.y };
       pins = vis.map(p => {
         const a = inArea(p), q = city!.project(a.x, a.y);
         const dx = a.x - view.x, dy = a.y - view.y, d = Math.hypot(dx, dy), k = d > L ? L / d : 1;
         const n = d > 1 ? city!.project(view.x + dx * k, view.y + dy * k) : { x: c.x, y: c.y - 1 };
         const m = Math.hypot(n.x - c.x, n.y - c.y) || 1;
-        return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m };
+        // `d` e `reach` vão para pinMode: além de FAR_K × o alcance da vista, o pino vira marcador de borda.
+        return { id: p.id, x: q.x, y: q.y, front: q.front, ux: (n.x - c.x) / m, uy: (n.y - c.y) / m, d, reach: L };
       });
       mine = city.project(shown.x, shown.y);
+      // Nomes e "onde estou" só quando a vista andou ≈1 m ou girou 0,5° (viewMoved): parado, nada é refeito.
+      const vs = { x: view.x, y: view.y, turn: turned, pitch: city.pitch, dist: city.dist, w: canvas.clientWidth, h: canvas.clientHeight };
+      if (viewMoved(namedAt, vs) || namedPool !== pool) { namedAt = vs; namedPool = pool; names = placeNames(city, view); where = whereAmI(view); }
       spotAt = spot ? city.project(spot.x, spot.y) : null;
       // Rota pelas ruas, projetada a cada quadro; pontos atrás da câmera cortam a linha.
       roadPts = path ? path.map(p => city!.project(p.x, p.y)).filter(q => q.front).map(q => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ') : '';
@@ -287,10 +299,36 @@
     const side: Side = tx < ty ? (ux > 0 ? 'r' : 'l') : (uy > 0 ? 'b' : 't');
     return { x: c.x + ux * t, y: c.y + uy * t, side };
   };
-  const clampPin = (p: { x: number; y: number; front: boolean; ux: number; uy: number }) => {
+  // Nomes na tela: o mais importante primeiro (bairro, água, morro, parque, avenida); um nome que cai em cima de outro já escrito some.
+  const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4 };
+  const SEE = 900, NGAP = 84;
+  function placeNames(c: NonNullable<typeof city>, v: Pos) {
+    const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância
+    const out: Label[] = [];
+    for (const n of all) {
+      const q = c.project(n.x, n.y);
+      if (!q.front || q.x < 24 || q.x > (canvas?.clientWidth ?? 0) - 24 || q.y < 90 || q.y > (canvas?.clientHeight ?? 0) - 120) continue;
+      if (out.some(o => Math.abs(o.x - q.x) < NGAP * (o.t.length + n.t.length) / 24 && Math.abs(o.y - q.y) < 16)) continue;
+      out.push({ t: n.t, k: n.k, x: q.x, y: q.y });
+      if (out.length >= 9) break;
+    }
+    return out;
+  }
+
+  // "Onde estou": o bairro mais perto do centro da vista e, se houver, a água, o morro ou o parque colado nele. Dá referência mesmo onde a tela mostra só chão.
+  function whereAmI(v: Pos) {
+    let bairro = '', perto = '', db = 1500, dp = 350;
+    for (const n of pool) {
+      const d = distTo(n, v);
+      if (n.k === 'bairro') { if (d < db) { db = d; bairro = n.t; } } else if (n.k !== 'via' && d < dp) { dp = d; perto = n.t; }
+    }
+    return where.bairro === bairro && where.perto === perto ? where : { bairro, perto };
+  }
+
+  const clampPin = (p: { id: string; x: number; y: number; front: boolean; ux: number; uy: number; d: number; reach: number }) => {
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
     const box = { l: EDGE, r: w - EDGE, t: EDGE + 70, b: h - EDGE - 60 };   // longe dos botões de cima e da faixa de baixo
-    const out = !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
+    const out = p.d > p.reach * FAR_K || !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
     if (!out) {
       const x = Math.min(box.r, Math.max(box.l, p.x)), y = Math.min(box.b, Math.max(box.t, p.y));
       return { x, y, edge: x !== p.x || y !== p.y, out };
@@ -305,15 +343,20 @@
   // Assim o ícone nunca cobre você nem a linha-guia; um lugar a poucos metros fica logo abaixo da seta, como na bússola.
   const KEEP = 46, GAP = 40;
   const layout = $derived.by(() => {
-    const out = new Map<string, { x: number; y: number; edge: boolean; out: boolean; ux: number; uy: number }>();
-    const list = pins.map(p => ({ id: p.id, ux: p.ux, uy: p.uy, ...clampPin(p) }));
+    const out = new Map<string, { x: number; y: number; edge: boolean; out: boolean; ux: number; uy: number; mode: PinMode }>();
+    const list = pins.map(p => {
+      const c = clampPin(p), place = places.find(x => x.id === p.id);
+      const mode = pinMode({ distance: place?.distance ?? Infinity, arrivedHere: here?.id === p.id, d: p.d, reach: p.reach, onScreen: !c.edge });
+      return { id: p.id, ux: p.ux, uy: p.uy, mode, ...c };
+    });
+    const shown = list.filter(a => a.mode !== 'hidden');   // pino escondido não empurra os outros
     for (let pass = 0; pass < 4; pass++) {
-      for (const a of list) {
+      for (const a of shown) {
         if (mine.front) {
           const dx = a.x - mine.x, dy = a.y - mine.y, d = Math.hypot(dx, dy);
           if (d < KEEP) { const ux = d > 2 ? dx / d : 0, uy = d > 2 ? dy / d : 1; a.x = mine.x + ux * KEEP; a.y = mine.y + uy * KEEP; }
         }
-        for (const b of list) {
+        for (const b of shown) {
           if (a === b) continue;
           const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
           if (d >= GAP) continue;
@@ -398,13 +441,23 @@
         <line class="route" class:soft={!route} x1={guideLine.x1} y1={guideLine.y1} x2={guideLine.x2} y2={guideLine.y2} style="stroke:{guide.color}" />
       {/if}
     </svg>
+    {#if where.bairro}
+      <div class="where" role="status"><b>{where.bairro}</b>{#if where.perto}<small>{where.perto}</small>{/if}</div>
+    {/if}
+    {#each names as n (n.k + n.t)}
+      <span class="nm {n.k}" style="left:{n.x}px;top:{n.y}px" aria-hidden="true">{n.t}</span>
+    {/each}
     {#each pins as pin (pin.id)}
       {@const p = places.find(x => x.id === pin.id)}
       {@const at = layout.get(pin.id)}
       {#if p && at}
-        {#if here?.id !== p.id}
-        <button class="pin" class:on={picked === p.id} class:edge={at.edge} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color}"
+        {#if at.mode !== 'hidden'}
+        <button class="pin" class:on={picked === p.id} class:chip={at.mode === 'edge'} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--a:{Math.atan2(at.ux, -at.uy)}rad"
           onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
+          {#if at.mode === 'edge'}
+            <span class="dot" aria-hidden="true"><i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i></span>
+            <small class="far">{meters(p.distance)}</small>
+          {:else}
           <!-- Mesmo volume da seta: corpo na cor do lugar, luz de cima, sombra no chão. -->
           <svg class="drop" viewBox="0 0 40 52" aria-hidden="true">
             <ellipse cx="20" cy="49" rx="9" ry="3" fill="#000" opacity=".45" />
@@ -413,6 +466,7 @@
             <ellipse cx="15" cy="10" rx="7" ry="4" fill="#fff" opacity=".28" />
           </svg>
           <i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i>
+          {/if}
         </button>
         {/if}
       {/if}
@@ -535,6 +589,14 @@
   line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }
   line.rim.off { opacity: .35; }
   /* Ponta da gota no lugar exato; alvo de toque de 48px. */
+  .where { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 78px); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; max-width: 60%; padding: 5px 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg, #000) 62%, transparent); backdrop-filter: blur(8px); pointer-events: none; z-index: 2; text-align: center; }
+  .where b { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); }
+  .where small { font-size: 10.5px; opacity: .65; color: var(--ink); }
+  .nm { position: absolute; transform: translate(-50%, -50%); max-width: 150px; text-align: center; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.15; color: var(--ink); opacity: .72; pointer-events: none; text-shadow: 0 0 3px var(--bg, #000), 0 0 6px var(--bg, #000); z-index: 0; }
+  .nm.bairro { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .82; }
+  .nm.agua { font-style: italic; color: var(--map-water); }
+  .nm.verde, .nm.morro { color: var(--map-green); }
+  .nm.via { font-size: 9.5px; font-weight: 500; opacity: .55; }
   .pin { position: absolute; width: 48px; height: 56px; margin: -52px 0 0 -24px; display: grid; place-items: start center; z-index: 1; transform-origin: 50% 92%; transition: transform .2s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
   .drop { position: absolute; left: 6px; top: 2px; width: 36px; height: 47px; overflow: visible; filter: drop-shadow(0 3px 5px #0009); }
   .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 1px #0006); }
@@ -543,7 +605,14 @@
   .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
   .pin.done .drop { filter: saturate(.4) drop-shadow(0 3px 5px #0009); }
   .pin.on { transform: scale(1.25); z-index: 2; }
-  .pin.edge { transform: scale(.8); }
+  /* Marcador de borda: lugar fora do que a câmera mostra. Disco pequeno na cor do lugar, seta apontando o rumo e a distância escrita:
+     nunca confunde com a gota 3D de um lugar que está ali na vista. */
+  .pin.chip { width: auto; min-width: 48px; height: auto; margin: 0; transform: translate(-50%, -50%); padding: 0; background: none; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 3px; transform-origin: 50% 50%; }
+  .pin.chip .dot { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px #000a, 0 3px 8px #0009; display: grid; place-items: center; }
+  .pin.chip .dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 9px solid currentColor; margin: -4.5px 0 0 -6px; transform: rotate(var(--a)) translateY(-24px); filter: drop-shadow(0 0 1px #000); }
+  .pin.chip .dot i { margin: 0; width: 16px; height: 16px; }
+  .pin.chip .far { position: static; transform: none; white-space: nowrap; font: 600 11px/1 inherit; color: #fff; padding: 3px 7px; border-radius: 99px; background: #000b; font-variant-numeric: tabular-nums; }
+  .pin.chip.quiet { opacity: .85; }
   /* "Você está aqui": dois anéis na cor do lugar saindo de você, rótulo acima. */
   .here { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
   .ring { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--c); animation: ring 2s cubic-bezier(.2,.6,.4,1) infinite; }

@@ -15,7 +15,7 @@ import { badges, ledger, levelOf, missedXp, streak, titleOf, week } from './game
 import { locate, start } from './mock';
 import { missions, places } from './fixtures';
 import { clampView, toFix, trimIsle } from './islands';
-import { emailFor, plan, slots, validEmail } from './reminders';
+import { contentSig, emailFor, plan, slots, validEmail } from './reminders';
 import { syncReminders } from './remindersSync';
 
 const world = (): World => ({ missions: missions(0), places: locate(places, start), now: new Date(2026, 11, 10, 15) });
@@ -388,25 +388,28 @@ suite('lembretes', () => {
   test('e-mail válido', () => { expect(validEmail('a@b.co')).toBe(true); expect(validEmail('a@b')).toBe(false); expect(validEmail('a b@c.com')).toBe(false); });
   test('plano: agenda o novo, mantém o igual, cancela o que mudou ou sumiu', () => {
     const it = (id: string, due: number) => ({ missionId: id, title: id, due, priority: 2 as const });
-    const p = plan([it('a', NOW + 5 * H), it('b', NOW + 9 * H)], { a: { due: NOW + 5 * H, ids: ['x1'] }, b: { due: NOW + 8 * H, ids: ['y1', 'y2'] }, c: { due: NOW + 3 * H, ids: ['z1'] } });
+    const a = it('a', NOW + 5 * H), b = it('b', NOW + 9 * H);
+    const p = plan([a, b], { a: { due: a.due, ids: ['x1'], sig: contentSig(a) }, b: { due: NOW + 8 * H, ids: ['y1', 'y2'], sig: contentSig(b) }, c: { due: NOW + 3 * H, ids: ['z1'] } }, NOW);
     expect(p.schedule.map(i => i.missionId)).toEqual(['b']);
     expect(p.cancel.sort()).toEqual(['y1', 'y2', 'z1']);
-    expect(Object.keys(p.keep)).toEqual(['a']);
+    expect(p.keep.a.ids).toEqual(['x1']);
+    expect(p.keep.c).toMatchObject({ ids: [], gen: 1 });   // marca: se a missão voltar, a chave é outra
   });
   test('sincronizar: sem e-mail cancela tudo; falha de rede não perde o que havia', async () => {
     const it = { missionId: 'a', title: 'a', due: NOW + 5 * H, priority: 2 as const };
+    const ID = 'em_' + '1'.repeat(24);
     let sent: any = null;
-    const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: ['id1'] } }) }; }) as unknown as typeof fetch;
-    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ booked: { a: { due: it.due, ids: ['id1'] } }, owed: [] });
+    const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: [ID] } }) }; }) as unknown as typeof fetch;
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ booked: { a: { due: it.due, ids: [ID], gen: 0, sig: contentSig(it) } }, owed: [] });
     expect(sent.items).toHaveLength(1); expect(sent.proof).toBe('prova');
-    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({ booked: {}, owed: [] });
-    expect(sent.cancel).toEqual(['id1']);
+    expect((await syncReminders('', '', [it], { a: { due: it.due, ids: [ID] } }, ok))!.booked.a.ids).toEqual([]);
+    expect(sent.cancel).toEqual([ID]);
     // cancelamento recusado pelo Resend: o id continua devido e volta no próximo pedido
-    const bad = (async () => ({ ok: true, json: async () => ({ booked: {}, failed: ['id1'] }) })) as unknown as typeof fetch;
-    const r = await syncReminders('', '', [], { a: { due: it.due, ids: ['id1'] } }, bad);
-    expect(r).toEqual({ booked: {}, owed: ['id1'] });
+    const bad = (async () => ({ ok: true, json: async () => ({ booked: {}, failed: [ID] }) })) as unknown as typeof fetch;
+    const r = await syncReminders('', '', [], { a: { due: it.due, ids: [ID] } }, bad);
+    expect(r!.owed).toEqual([ID]);
     await syncReminders('', '', [], {}, ok, r!.owed);
-    expect(sent.cancel).toEqual(['id1']);
+    expect(sent.cancel).toEqual([ID]);
     expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
   });
 });
@@ -586,5 +589,77 @@ suite('conclusão ao chegar', () => {
     expect(eventEmail('quit', { title: 'x', xp: 0 }).text).toMatch(/sem XP/);
     const p = eventEmail('pending', { left: 2, next: 'Treino' }); expect(p.subject).toBe('Trilha pendente: faltam 2 paradas'); expect(p.text).toMatch(/próxima é Treino/);
     expect(eventEmail('pending', { left: 1 }).subject).toMatch(/falta 1 parada/);
+  });
+});
+
+import { confirmEmail, eventEmail as eventEmailL, type Booked } from './reminders';
+import { notifyEvent, askConfirmation } from './remindersSync';
+
+suite('lote 6: lembretes no cliente', () => {
+  const NOW = 1_800_000_000_000, H = 3600e3;
+  const it = (id: string, due: number, title = id) => ({ missionId: id, title, due, priority: 2 as const });
+  const bookedOf = (i: ReturnType<typeof it>, ids: string[], gen = 0): Booked => ({ [i.missionId]: { due: i.due, ids, gen, sig: contentSig(i) } });
+
+  test('A6: renomear com o mesmo prazo cancela e reagenda (geração nova)', () => {
+    const a = it('a', NOW + 5 * H, 'Pagar');
+    const p = plan([{ ...a, title: 'Pagar a luz' }], bookedOf(a, ['x1', 'x2']), NOW);
+    expect(p.cancel).toEqual(['x1', 'x2']);
+    expect(p.schedule).toEqual([{ ...a, title: 'Pagar a luz', gen: 1 }]);
+  });
+  test('A6: lugar ou prioridade diferente também conta; igual mantém', () => {
+    const a = { ...it('a', NOW + 5 * H), place: 'Casa' };
+    expect(plan([{ ...a, place: 'Escola' }], bookedOf(a, ['x1']), NOW).cancel).toEqual(['x1']);
+    expect(plan([{ ...a, priority: 3 }], bookedOf(a, ['x1']), NOW).cancel).toEqual(['x1']);
+    expect(plan([a], bookedOf(a, ['x1']), NOW)).toMatchObject({ cancel: [], schedule: [] });
+  });
+  test('A3: concluir → desfazer → remarcar usa geração nova (o Resend não devolve os ids cancelados)', () => {
+    const a = it('a', NOW + 5 * H);
+    const done = plan([], bookedOf(a, ['x1', 'x2']), NOW);              // concluiu: a missão some da lista
+    expect(done.cancel).toEqual(['x1', 'x2']);
+    expect(done.keep.a).toMatchObject({ ids: [], gen: 1 });             // marca guarda a geração
+    const back = plan([a], done.keep, NOW);                             // desfez
+    expect(back.cancel).toEqual([]);
+    expect(back.schedule).toEqual([{ ...a, gen: 1 }]);
+  });
+  test('A3: marca some quando o prazo antigo passou', () => {
+    const a = it('a', NOW + 5 * H);
+    expect(plan([], { a: { due: a.due, ids: [], gen: 2 } }, NOW + 6 * H).keep).toEqual({});
+  });
+  test('A3: sincronizar guarda geração e assinatura; falha ao agendar mantém a marca', async () => {
+    const a = it('a', NOW + 5 * H);
+    const ok = (async () => ({ ok: true, json: async () => ({ booked: { a: ['id_' + 'n'.repeat(20)] } }) })) as unknown as typeof fetch;
+    const r = await syncReminders('a@b.co', 'p', [a], { a: { due: a.due, ids: [], gen: 1 } }, ok, [], { lang: 'pt-BR', tz: 'America/Sao_Paulo' });
+    expect(r!.booked.a).toEqual({ due: a.due, ids: ['id_' + 'n'.repeat(20)], gen: 1, sig: contentSig(a) });
+    const none = (async () => ({ ok: true, json: async () => ({ booked: {} }) })) as unknown as typeof fetch;
+    const r2 = await syncReminders('a@b.co', 'p', [a], { a: { due: a.due, ids: [], gen: 1 } }, none, [], { lang: 'pt-BR', tz: 'America/Sao_Paulo' });
+    expect(r2!.booked.a).toMatchObject({ ids: [], gen: 1 });
+  });
+  test('A9: 31 ids com um inválido no índice 0: nada fica preso em owed', async () => {
+    const ids = ['lixo', ...Array.from({ length: 30 }, (_, i) => `em_${String(i).padStart(24, '0')}`)];
+    let sent: any = null;
+    const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: {}, failed: [] }) }; }) as unknown as typeof fetch;
+    const r = await syncReminders('', '', [], {}, ok, ids);
+    expect(sent.cancel).toHaveLength(30);
+    expect(sent.cancel).not.toContain('lixo');
+    expect(r!.owed).toEqual([]);
+  });
+  test('A8: o pedido leva idioma e fuso', async () => {
+    const bodies: any[] = [];
+    const ok = (async (_u: any, init: any) => { bodies.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ booked: {} }) }; }) as unknown as typeof fetch;
+    const loc = { lang: 'en', tz: 'America/New_York' };
+    await syncReminders('a@b.co', 'p', [it('a', NOW + 5 * H)], {}, ok, [], loc);
+    await notifyEvent('a@b.co', 'p', 'done', {}, 'm1', ok, loc);
+    await askConfirmation('a@b.co', ok, loc);
+    for (const b of bodies) expect(b).toMatchObject(loc);
+  });
+  test('A8: texto e hora no idioma e fuso de quem usa', () => {
+    const due = Date.UTC(2026, 11, 15, 19);   // 14:00 em Nova York
+    const en = emailFor('soon', { title: 'Pay', priority: 2, due }, 'America/New_York', 'en');
+    expect(en.subject).toBe('Due in 1 hour: Pay');
+    expect(en.text).toMatch(/due at 2:00\sPM/);
+    expect(emailFor('late', { title: 'Pagar', priority: 2, due }, 'America/New_York', 'es').subject).toBe('Plazo vencido: Pagar');
+    expect(emailFor('soon', { title: 'Pagar', priority: 2, due }, 'America/Sao_Paulo', 'pt-BR').text).toMatch(/vence às 16:00/);
+    expect(eventEmailL('auto_on', {}, 'en').subject).toBe('Auto-complete on');
+    expect(confirmEmail('https://x/?c=1', 'es').subject).toBe('Confirma tu correo en Cmovee');
   });
 });

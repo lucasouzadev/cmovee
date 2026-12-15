@@ -9,9 +9,13 @@ const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(
 
 export const CONFIRM_TTL = 48 * 3600e3;
 
-/** Token do link de confirmação: e-mail + validade + assinatura. */
+const DAY = 864e5;
+
+/** Token do link de confirmação: e-mail + validade + assinatura.
+ *  A validade conta do fim do dia (UTC), então o token é o mesmo o dia todo: dois pedidos no mesmo dia geram o
+ *  mesmo e-mail, e a chave de idempotência do Resend não recusa o segundo (409). Vale de 48 a 72 h. */
 export function confirmToken(secret: string, email: string, now = Date.now()) {
-  const body = `${b64(email.toLowerCase())}.${now + CONFIRM_TTL}`;
+  const body = `${b64(email.toLowerCase())}.${Math.floor(now / DAY) * DAY + DAY + CONFIRM_TTL}`;
   return `${body}.${b64(mac(secret, 'confirm', body))}`;
 }
 

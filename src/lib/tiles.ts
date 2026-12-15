@@ -2,7 +2,8 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile, classifyRings, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { toMeters, type Fix } from './geo';
-import type { Area, Ring } from './osm';
+import type { Area, Label, Ring } from './osm';
+import { RING_MIN } from './ring';
 
 // Motor de mapa por blocos. O mundo vem num arquivo PMTiles (um arquivo só, na VPS) e o app lê pedaços dele
 // por HTTP Range: só os blocos ao redor de você, nunca a cidade inteira. Cada bloco de zoom 14 tem ~2,3 km
@@ -12,8 +13,9 @@ import type { Area, Ring } from './osm';
 
 export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_URL ?? 'https://mapa.ponto.club/sudeste.pmtiles');
 export const Z = 14;
-export const TILE_RADIUS = 550;   // metros ao redor de você; a bússola mostra ~215 m, então sobra margem para andar
+export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
 const MAX = 1800;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
+const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
 
 type Tile = { z: number; x: number; y: number };
@@ -52,8 +54,8 @@ function heightOf(h: unknown, seed: number) {
   return Math.min(150, Math.max(3, m));
 }
 
-type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'pitches'>>;
-export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], pitches: [] });
+type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'pitches' | 'names'>>;
+export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], pitches: [], names: [] });
 
 /**
  * Um bloco (MVT já descomprimido) → peças do bairro em metros, relativas a `center`. Só fica o que está a
@@ -116,6 +118,24 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     if (GREEN.has(c)) out.parks.push(...polys(f));
     else if (c === 'pitch' || c === 'track' || c === 'stadium') out.pitches.push(...polys(f));
   });
+  // Nomes: o que diz ao usuário "isto aqui é a praia / o morro / o bairro", mesmo onde o mapa é só chão.
+  const BAIRRO = new Set(['suburb', 'quarter', 'neighbourhood', 'village', 'hamlet', 'town', 'city', 'island']);
+  const VIA = new Set(['motorway', 'trunk', 'primary', 'secondary']);
+  const nameOf = (p: Record<string, number | string | boolean>) => {
+    const n = p['name:pt'] ?? p.name;
+    return typeof n === 'string' && n.length > 1 && n.length <= 40 ? n : '';
+  };
+  const label = (k: Label['k'], f: VectorTileFeature, t: string) => {
+    const g = f.loadGeometry().filter(l => l.length)[0];
+    if (!g) return;
+    const q = g[Math.floor(g.length / 2)], [x, y] = pt(f.extent, q.x, q.y);
+    if (Math.hypot(x, y) <= Math.max(radius, NAME_R)) out.names.push({ t, k, x, y });
+  };
+  each('place', (f, p) => { const n = nameOf(p); if (n && BAIRRO.has(String(p.class))) label('bairro', f, n); });
+  each('water_name', (f, p) => { const n = nameOf(p); if (n) label('agua', f, n); });
+  each('park', (f, p) => { const n = nameOf(p); if (n && f.type === 1) label('verde', f, n); });
+  each('mountain_peak', (f, p) => { const n = nameOf(p); if (n) label('morro', f, n); });
+  each('transportation_name', (f, p) => { const n = nameOf(p); if (n && f.type === 2 && VIA.has(String(p.class)) && p.brunnel !== 'tunnel') label('via', f, n); });
   return out;
 }
 
@@ -143,6 +163,7 @@ export function merge(parts: Parts[], center: Fix, at = Date.now(), radius = TIL
     sand: cap(dedupe(all.sand, rk), dist, 200),
     lots: cap(dedupe(all.lots, rk), dist, 200),
     pitches: cap(dedupe(all.pitches, rk), dist, 300),
+    names: dedupe(all.names, n => `${n.k}:${n.t}`).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).slice(0, 60),
     trees: [],   // o bloco não traz árvores soltas; árvores aparecem só nos bairros vindos da Overpass
   };
 }
@@ -225,6 +246,8 @@ export async function areaFromTiles(center: Fix, signal?: AbortSignal, radius = 
   area.info = `mapa.ponto.club: ${want.length} ${want.length > 1 ? 'blocos' : 'bloco'}`;
   return area;
 }
+
+export { visionAhead } from './ring';
 
 /**
  * Adianta o bloco da frente: quem anda para `bearing` (graus) vai precisar do bloco que está ~`ahead` metros

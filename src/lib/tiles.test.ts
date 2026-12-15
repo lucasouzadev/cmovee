@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test, afterEach } from 'vitest';
-import { areaFromTiles, latAt, lonAt, merge, parseTile, tileOf, tilesAround, useTileGetter } from './tiles';
+import { areaFromTiles, visionAhead, latAt, lonAt, merge, parseTile, tileOf, tilesAround, useTileGetter } from './tiles';
 
 const load = (n: string) => new Uint8Array(readFileSync(new URL(`./tiles-fixtures/${n}`, import.meta.url)));
 const paulista = { z: 14, x: 6068, y: 9295 }, barra = { z: 14, x: 6219, y: 9266 };
@@ -26,6 +26,20 @@ describe('blocos de mapa', () => {
   test('Barra: lê sem erro e acha água ou verde', () => {
     const p = parseTile(load('barra-14-6219-9266.mvt'), barra, mid(barra), 1200);
     expect(p.water.length + p.parks.length + p.rivers.length).toBeGreaterThan(0);
+  });
+  test('nomes: bairro, água e avenida em metros, sem repetir', () => {
+    const c = mid(barra), p = parseTile(load('barra-14-6219-9266.mvt'), barra, c, 3000);
+    const m = merge([p, p], c, 0, 3000).names ?? [];
+    expect(m.some(n => n.k === 'bairro' && n.t === 'Rio das Pedras')).toBe(true);
+    expect(m.some(n => n.k === 'agua' && /Lagoa/.test(n.t))).toBe(true);
+    expect(new Set(m.map(n => `${n.k}:${n.t}`)).size).toBe(m.length);
+    for (const n of m) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(3000);
+    const sp = merge([parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 900)], mid(paulista), 0, 900).names ?? [];
+    expect(sp.some(n => n.k === 'via')).toBe(true);
+  });
+  test('visão cresce com a velocidade: a pé 400 m, carro até 2,5 km', () => {
+    expect(visionAhead(null)).toBe(400); expect(visionAhead(1.4)).toBe(400); expect(visionAhead(8)).toBe(360 < 400 ? 400 : 360);
+    expect(visionAhead(14)).toBe(630); expect(visionAhead(100)).toBe(2500);
   });
   test('juntar: tira repetidos e respeita o limite', () => {
     const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 550);
