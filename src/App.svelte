@@ -20,7 +20,7 @@
   import { glass, refreshGlass, remeasureGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
   import Icon from './lib/Icon.svelte';
-  import MissionForm from './lib/MissionForm.svelte';
+  import MissionForm, { type Keep } from './lib/MissionForm.svelte';
   import IconPicker from './lib/IconPicker.svelte';
   import ColorPicker from './lib/ColorPicker.svelte';
   import WherePicker from './lib/WherePicker.svelte';
@@ -88,7 +88,7 @@
   type Panel =
     | { k: 'missions'; place: string } | { k: 'places' } | { k: 'trail' } | { k: 'place'; id: string } | { k: 'placeNew' }
     | { k: 'pName' | 'pIcon' | 'pColor' | 'pWhere'; target: string | null }
-    | { k: 'edit'; mission: Mission | null; preset: string };
+    | { k: 'edit'; mission: Mission | null; preset: string; keep?: Keep };
   let stack = $state<Panel[]>([]);
   const top = $derived(stack.at(-1));
   let dir = $state(1);   // 1 = entrando numa sub-folha, -1 = voltando (o conteúdo desliza para o lado certo)
@@ -163,7 +163,7 @@
   const lv = $derived(levelOf(xp));
   const status = $derived({
     ask: msg.gps_ask(), wait: msg.gps_wait(),
-    on: [fix ? msg.gps_acc({ m: Math.round(fix.acc) }) : '', areaMsg || (area ? msg.area_info({ b: area.buildings.length, r: area.roads.length + (area.paths?.length ?? 0) }) : '')].filter(Boolean).join(' · '),
+    on: [fix ? msg.gps_acc({ m: Math.round(fix.acc) }) : '', areaMsg].filter(Boolean).join(' · '),
     denied: msg.gps_denied(), unavailable: msg.gps_unavailable(),
   }[gps]);
   const dot = $derived(gps === 'denied' || gps === 'unavailable' || areaErr ? 'bad' : gps === 'on' && area ? 'ok' : 'wait');
@@ -373,8 +373,17 @@
     stored = { ...stored, [id]: draft.at }; savePlaces(stored);
     pop_ = { id, n: (pop_?.n ?? 0) + 1 };
     // Com missão: o lugar fica na pilha embaixo (voltar da missão cai nele) e a missão já abre com ele escolhido.
-    dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }, ...(andMission ? [{ k: 'edit' as const, mission: null, preset: id }] : [])];
+    const back = stack.at(-2);
+    if (back?.k === 'edit') { dir = -1; stack = [...stack.slice(0, -2), { ...back, preset: id }]; }   // veio do formulário de missão: volta a ele, já com o lugar novo escolhido
+    else { dir = 1; stack = [...stack.slice(0, -1), { k: 'place', id }, ...(andMission ? [{ k: 'edit' as const, mission: null, preset: id }] : [])]; }
     say({ title: msg.n_place_saved(), body: defs.at(-1)!.name, icon: draft.icon, color: draft.color });
+  }
+  // "Adicionar lugar" no formulário de missão: guarda o que já foi preenchido na própria folha da pilha e abre o lugar novo.
+  function addPlaceFromForm(keep: Keep) {
+    const t = stack.at(-1);
+    if (t?.k !== 'edit') return;
+    draft = blank();
+    stack = [...stack.slice(0, -1), { ...t, keep }]; push({ k: 'placeNew' });
   }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
   function removePlace(id: string) {
@@ -532,7 +541,7 @@
       <span><Morph text={label} /></span>
     </button>
     <GlassDropdownMenu open={kinds} label={msg.kind_aria()} onclose={() => (kinds = false)} tone={glassTone(guideColor)}
-      style="left:50%;translate:-50% 0;bottom:calc(max(6svh, 40px) + 58px + 10px + env(safe-area-inset-bottom));width:min(300px, calc(100vw - 32px))"
+      style="left:0;right:0;margin-inline:auto;bottom:calc(max(6svh, 40px) + 58px + 10px + env(safe-area-inset-bottom));width:min(300px, calc(100vw - 32px))"
       items={[{ label: msg.kind_daily(), sub: msg.kind_daily_sub(), run: chooseDaily }, { label: msg.kind_trail(), sub: msg.kind_trail_sub(), run: chooseTrail }]} />
   {/if}
   {#if area}<p class="osm">{creditOf(area)}</p>{/if}
@@ -679,7 +688,7 @@
       <WherePicker {fix} onpick={(h, isHere) => { patch(t, { at: { lat: h.lat, lon: h.lon }, address: isHere ? undefined : h.label }); pop(); }} />
 
     {:else if top.k === 'edit'}
-      <MissionForm mission={top.mission} preset={top.preset} {missions} places={defs} onsave={saveMission} />
+      <MissionForm mission={top.mission} preset={top.preset} keep={top.keep} {missions} places={defs} onsave={saveMission} onaddplace={addPlaceFromForm} />
     {/if}
     </div>
     {/key}
@@ -689,7 +698,7 @@
         {#if draft.at}
           <!-- Criar missão é opcional: salvar sozinho continua a ação principal. -->
           <button class="btn primary full" style="--c:{draft.color}" onclick={() => saveDraft()}>{msg.save_place()}</button>
-          <button class="btn quiet full" onclick={() => saveDraft(true)}>{msg.save_and_mission()}</button>
+          {#if stack.at(-2)?.k !== 'edit'}<button class="btn quiet full" onclick={() => saveDraft(true)}>{msg.save_and_mission()}</button>{/if}
         {:else}
           <button class="btn primary full" style="--c:{draft.color}" disabled>{msg.pick_where()}</button>
         {/if}

@@ -268,7 +268,7 @@ await t('UI 5j · formulário: lugar pela lista, prazo em rolo, switch e caixa d
   await p.locator('.tasks .add').click(); await p.waitForTimeout(600);
   await p.getByLabel('Título').fill('Levar o carro');
   await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
-  ok(await p.locator('.list [role=option]').count() === 5, 'opções: ' + await p.locator('.list [role=option]').count());
+  ok(await p.locator('.list [role=option]').count() === 6, 'opções: ' + await p.locator('.list [role=option]').count());
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   const lugar = await p.getByRole('button', { name: /^Lugar:/ }).innerText(); ok(lugar === 'Casa', 'lugar: ' + lugar);
   const due0 = await p.getByRole('button', { name: /^Prazo:/ }).innerText();
@@ -480,6 +480,67 @@ await t('UI 9b · tema claro: dia da semana marcado tem texto legível; trilha m
   ok(await t2.p.locator('.panel .mt b').innerText() === 'Reunião com o time', 'título da trilha ausente');
   ok(await t2.p.getByRole('button', { name: 'Seguindo' }).count() === 0, '"Seguindo" na trilha');
   await t2.ctx.close();
+});
+
+// ---------- 10. QA etapa 2: lugar pelo formulário, texto das ruas, popover fixo, abas arrastáveis ----------
+await t('UI 10a · "Adicionar lugar" no formulário abre o lugar novo e, ao voltar, o que foi digitado continua', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600);
+  await p.getByLabel('Título').fill('Buscar encomenda');
+  await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  const last = p.locator('.list [role=option]').last(); ok(/Adicionar lugar/.test(await last.innerText()), 'sem a opção Adicionar lugar');
+  await p.screenshot({ path: OUT + '/e10a-list.png' });
+  await last.click({ timeout: 4000 }).catch(e => { throw new Error('clique na opção: ' + e.message.split('\n').slice(0, 6).join(' | ')); }); await p.waitForTimeout(800);
+  ok(await p.getByRole('heading', { name: 'Novo lugar' }).count() + await p.getByText('Novo lugar', { exact: true }).count() > 0, 'folha de lugar novo não abriu');
+  await p.screenshot({ path: OUT + '/e10a-new.png' });
+  await p.locator('.sheet').getByRole('button', { name: 'Voltar', exact: true }).click({ timeout: 4000 }).catch(e => { throw new Error('clique em Voltar: ' + e.message.split('\n').slice(0, 6).join(' | ')); }); await p.waitForTimeout(700);
+  ok(await p.getByLabel('Título').inputValue() === 'Buscar encomenda', 'título perdido ao voltar');
+  const lugar = await p.getByRole('button', { name: /^Lugar:/ }).innerText(); ok(/Sem lugar/.test(lugar), 'lugar mudou sozinho: ' + lugar);
+  await p.screenshot({ path: OUT + '/e10a-addplace.png' }); await ctx.close();
+});
+await t('UI 10e · lugar criado pelo formulário volta à missão já escolhido, com o título intacto', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600);
+  await p.getByLabel('Título').fill('Aula de yoga');
+  await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.list [role=option]').last().click(); await p.waitForTimeout(800);
+  await p.getByPlaceholder('Nome do lugar').fill('Estúdio');
+  await p.getByRole('button', { name: /Onde fica/ }).click(); await p.waitForTimeout(500);
+  await p.getByRole('button', { name: /Onde estou agora/ }).click({ timeout: 5000 }); await p.waitForTimeout(600);
+  ok(await p.locator('.sheet').getByRole('button', { name: 'Salvar e criar missão' }).count() === 0, '"Salvar e criar missão" redundante');
+  await p.getByRole('button', { name: 'Salvar lugar' }).click(); await p.waitForTimeout(900);
+  ok(await p.getByLabel('Título').inputValue() === 'Aula de yoga', 'título perdido');
+  const lugar = await p.getByRole('button', { name: /^Lugar:/ }).innerText(); ok(lugar === 'Estúdio', 'lugar não escolhido: ' + lugar);
+  await p.screenshot({ path: OUT + '/e10e-back.png' }); await ctx.close();
+});
+await t('UI 10b · folha de Lugares não mostra a contagem de prédios e ruas', async () => {
+  const { ctx, p } = await ctxWith(base({})); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(3500); await p.locator('.places-btn').click(); await p.waitForTimeout(900);
+  const txt = await p.locator('body').innerText(); ok(!/prédios|ruas e caminhos/i.test(txt), 'texto de prédios/ruas ainda aparece');
+  await p.screenshot({ path: OUT + '/e10b-places.png' }); await ctx.close();
+});
+await t('UI 10c · popover de Criar missão fica no centro durante toque longo e movimento', async () => {
+  const { ctx, p } = await ctxWith(base({})); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(3500); await p.locator('.pill').click(); await p.waitForTimeout(700);
+  const pop = p.locator('.pop'); ok(await pop.count() === 1, 'popover não abriu');
+  const mid = async () => { const r = await pop.boundingBox(); return r.x + r.width / 2; };
+  const c0 = await mid(); ok(Math.abs(c0 - 195) < 3, 'popover fora do centro: ' + c0);
+  const it = await p.locator('.pop .it').first().boundingBox();
+  await p.mouse.move(it.x + 40, it.y + 20); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.move(it.x + 90, it.y + 26, { steps: 6 }); await p.waitForTimeout(300);
+  const c1 = await mid(); await p.mouse.up(); await p.waitForTimeout(200);
+  ok(Math.abs(c1 - 195) < 3, 'popover saiu do lugar no toque longo: ' + c1);
+  await ctx.close();
+});
+await t('UI 10d · abas do Perfil: arrastar leva a lente até a aba, e o texto não é duplicado pelo vidro', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  const tabs = p.locator('.tabs').first(); const bx = await tabs.boundingBox();
+  await p.mouse.move(bx.x + 40, bx.y + bx.height / 2); await p.mouse.down(); await p.mouse.move(bx.x + bx.width - 30, bx.y + bx.height / 2, { steps: 12 }); await p.mouse.up(); await p.waitForTimeout(600);
+  const sel = await tabs.locator('[aria-selected=true]').innerText(); ok(/Ajustes/i.test(sel), 'arrastar não chegou à última aba: ' + sel);
+  const ex = await p.evaluate(() => document.querySelector('.tabs .lens')?.closest('.tabs') != null);
+  ok(ex, 'lente ausente'); await p.screenshot({ path: OUT + '/e10d-tabs.png' }); await ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** O que o formulário já tinha quando o usuário saiu para criar um lugar: volta tudo como estava. */
+  export type Keep = { title: string; notes: string; priority: Priority; due: string; useHours: boolean; fromN: number; toN: number; days: number[]; after: string; mustBeThere: boolean };
+</script>
+
 <script lang="ts">
   import { m as msg } from '../paraglide/messages.js';
   import type { Mission, PlaceDef, Priority } from './missions';
@@ -8,8 +13,8 @@
   import DateReel from './ui/DateReel.svelte';
 
   // Só o conteúdo: a folha (título, fechar, botões de baixo) vem de fora. Os botões de baixo enviam este form pelo id "mf".
-  type Props = { mission: Mission | null; preset?: string; missions: Mission[]; places: PlaceDef[]; onsave: (m: Mission) => void };
-  let { mission, preset = '', missions, places, onsave }: Props = $props();
+  type Props = { mission: Mission | null; preset?: string; keep?: Keep; missions: Mission[]; places: PlaceDef[]; onsave: (m: Mission) => void; onaddplace?: (k: Keep) => void };
+  let { mission, preset = '', keep, missions, places, onsave, onaddplace }: Props = $props();
 
   const pad = (n: number) => String(n).padStart(2, '0');
   const toInput = (ms: number) => {
@@ -22,27 +27,29 @@
   // então ler a prop uma vez é o que queremos; editar nunca muda o original até salvar.
   // svelte-ignore state_referenced_locally
   const m = mission;
+  // svelte-ignore state_referenced_locally
+  const k = keep;
   const hoursC = m?.conditions.find(c => c.kind === 'hours');
   const daysC = m?.conditions.find(c => c.kind === 'weekdays');
   const afterC = m?.conditions.find(c => c.kind === 'after');
   const atC = m?.conditions.find(c => c.kind === 'at');
 
-  let title = $state(m?.title ?? '');
-  let notes = $state(m?.notes ?? '');
+  let title = $state(k?.title ?? m?.title ?? '');
+  let notes = $state(k?.notes ?? m?.notes ?? '');
   // svelte-ignore state_referenced_locally
-  let placeId = $state(m?.placeId ?? preset);
-  let due = $state(toInput(m?.due ?? Math.ceil((Date.now() + 3 * 3.6e6) / 9e5) * 9e5));
-  let useHours = $state(!!hoursC);
-  let fromN = $state(hoursC?.kind === 'hours' ? hoursC.from : 8), toN = $state(hoursC?.kind === 'hours' ? hoursC.to : 18);
+  let placeId = $state(preset || (m?.placeId ?? ''));
+  let due = $state(k?.due ?? toInput(m?.due ?? Math.ceil((Date.now() + 3 * 3.6e6) / 9e5) * 9e5));
+  let useHours = $state(k?.useHours ?? !!hoursC);
+  let fromN = $state(k?.fromN ?? (hoursC?.kind === 'hours' ? hoursC.from : 8)), toN = $state(k?.toN ?? (hoursC?.kind === 'hours' ? hoursC.to : 18));
   const from = $derived(fromN), to = $derived(toN);
-  let days = $state<number[]>(daysC?.kind === 'weekdays' ? [...daysC.days] : []);
-  let after = $state(afterC?.kind === 'after' ? afterC.missionId : '');
-  let mustBeThere = $state(!!atC);
-  let priority = $state<Priority>(m?.priority ?? 2);
+  let days = $state<number[]>(k?.days ?? (daysC?.kind === 'weekdays' ? [...daysC.days] : []));
+  let after = $state(k?.after ?? (afterC?.kind === 'after' ? afterC.missionId : ''));
+  let mustBeThere = $state(k?.mustBeThere ?? !!atC);
+  let priority = $state<Priority>(k?.priority ?? m?.priority ?? 2);
   let bad = $state('');
   // Condições ficam fechadas: a maioria das missões não usa. Abrem sozinhas se a missão já tem alguma.
   // svelte-ignore state_referenced_locally
-  let more = $state(!!m?.conditions.length);
+  let more = $state(!!m?.conditions.length || !!k?.useHours || !!k?.days.length || !!k?.after);
 
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));
   // Frase do que está valendo, no lugar de um contador: "Libera seg, qua · 8h–18h · depois de “Pagar”".
@@ -52,6 +59,15 @@
     after ? msg.rules_after({ title: others.find(o => o.id === after)?.title ?? '?' }) : '',
     mustBeThere && placeId ? msg.rules_at({ name: places.find(p => p.id === placeId)?.name ?? msg.rules_place() }) : '',
   ].filter(Boolean).join(' · '));
+  // "Adicionar lugar" é a última opção da lista: escolher não muda o lugar, leva à folha de lugar novo e guarda o que já foi digitado.
+  const ADD = '__add__';
+  // svelte-ignore state_referenced_locally
+  let lastPlace = placeId;
+  $effect(() => {
+    if (placeId !== ADD) { lastPlace = placeId; return; }
+    placeId = lastPlace;
+    onaddplace?.({ title, notes, priority, due, useHours, fromN, toN, days: [...days], after, mustBeThere });
+  });
   const placeName = (id: string | null) => places.find(p => p.id === id)?.name;
   const toggle = (d: number) => (days = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort());
 
@@ -83,7 +99,7 @@
   </div>
   <!-- Lugar e prazo como linhas (rótulo à esquerda, valor à direita): mais calmo que dois campos empilhados. -->
   <div class="rows">
-    <GlassSelect label={msg.place_label()} bind:value={placeId} options={[{ value: '', label: msg.no_place() }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address }))]} />
+    <GlassSelect label={msg.place_label()} bind:value={placeId} options={[{ value: '', label: msg.no_place() }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address })), ...(onaddplace ? [{ value: ADD, label: msg.add_place_opt() }] : [])]} />
     <DateReel bind:value={due} />
   </div>
 

@@ -9,7 +9,6 @@
  "gps_ask": "Location not allowed yet",
  "gps_wait": "Looking for a GPS signal…",
  "gps_acc": "Accuracy {m} m",
- "area_info": "neighborhood with {b} buildings and {r} streets and paths",
  "gps_denied": "Location denied in browser settings",
  "gps_unavailable": "No GPS signal right now",
  "mail_ok_title": "Email confirmed",
@@ -406,5 +405,6 @@
  "send_failed_btn": "Failed, try again",
  "color_wheel": "Colour wheel: hue and intensity",
  "color_hex": "Current colour {hex}",
- "trail_move_aria": "Move stop"
+ "trail_move_aria": "Move stop",
+ "add_place_opt": "＋ Add a place"
 }

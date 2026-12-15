@@ -9,7 +9,6 @@
  "gps_ask": "Localização ainda não permitida",
  "gps_wait": "Procurando sinal de GPS…",
  "gps_acc": "Precisão de {m} m",
- "area_info": "bairro com {b} prédios e {r} ruas e caminhos",
  "gps_denied": "Localização negada nos ajustes do navegador",
  "gps_unavailable": "Sem sinal de GPS agora",
  "mail_ok_title": "E-mail confirmado",
@@ -406,5 +405,6 @@
  "send_failed_btn": "Falhou, tentar de novo",
  "color_wheel": "Roda de cores: matiz e intensidade",
  "color_hex": "Cor atual {hex}",
- "trail_move_aria": "Mover parada"
+ "trail_move_aria": "Mover parada",
+ "add_place_opt": "＋ Adicionar lugar"
 }
