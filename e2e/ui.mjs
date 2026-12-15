@@ -645,6 +645,36 @@ await t('UI 13c · tema claro: vidros nascem claros após recarregar e ao voltar
   const m = await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content); ok(m === '#f3f3f1', 'meta: ' + m);
   await p.screenshot({ path: OUT + '/e13c-light-back.png' }); await ctx.close();
 });
+await t('UI 14 · avisos de percurso: offline, GPS fraco, destino longe e chuva (clima simulado, nada sai para a rede)', async () => {
+  const farDef = { id: 'f', name: 'Niterói', iconName: 'house', icon: 'M2 2h20v20H2z', color: '#9b8cff' };
+  const seed = base({ 'bussola.lugares-defs.v1': [...defs, farDef], 'bussola.lugares.v1': { ...pos, f: { lat: me.latitude + 0.09, lon: me.longitude } },
+    'bussola.missoes.v1': [mk('a', 'Treino', 'g', 3, 2, 'active')] });
+  const { ctx, p } = await ctxWith(seed); await lembretes(ctx);
+  let rainMm = 0; await ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: rainMm } } }));
+  const adv = async () => (await p.locator('.advice').count()) ? await p.locator('.advice').getAttribute('data-advice') : '';
+  await p.goto(URL); await p.waitForTimeout(4000);
+  ok((await adv()) === '', 'aviso sem motivo: ' + await adv());
+  await ctx.setOffline(true); await p.evaluate(() => dispatchEvent(new Event('offline'))); await p.waitForTimeout(800);
+  ok((await adv()) === 'offline', 'offline: ' + await adv());
+  await p.screenshot({ path: OUT + '/e14-offline.png' });
+  await ctx.setOffline(false); await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForTimeout(800);
+  await ctx.setGeolocation({ ...me, accuracy: 250 }); await p.waitForTimeout(3000);
+  ok((await adv()) === 'gps_weak', 'gps fraco: ' + await adv());
+  await ctx.setGeolocation({ ...me, accuracy: 8 }); await p.waitForTimeout(3000);
+  ok((await adv()) === '', 'GPS normal ainda avisa: ' + await adv());
+  await ctx.close();
+  const b2 = await ctxWith({ ...seed, 'bussola.missoes.v1': [mk('b', 'Ir a Niterói', 'f', 3, 2, 'active')] }); await lembretes(b2.ctx);
+  rainMm = 1.6; await b2.ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: rainMm } } }));
+  await b2.p.goto(URL); await b2.p.waitForTimeout(4500);
+  const a2 = await b2.p.locator('.advice').getAttribute('data-advice'); ok(a2 === 'far', 'destino longe: ' + a2);
+  await b2.p.screenshot({ path: OUT + '/e14-far.png' }); await b2.ctx.close();
+  const b3 = await ctxWith(seed); await lembretes(b3.ctx);
+  await b3.ctx.route('**/api.open-meteo.com/**', r => r.fulfill({ json: { current: { precipitation: 2.4 } } }));
+  await b3.p.goto(URL); await b3.p.waitForTimeout(4500);
+  const a3 = await b3.p.locator('.advice').getAttribute('data-advice'); ok(a3 === 'rain', 'chuva: ' + a3);
+  const txt = await b3.p.locator('.advice').innerText(); ok(/chovendo/.test(txt), 'texto: ' + txt);
+  await b3.p.screenshot({ path: OUT + '/e14-rain.png' }); await b3.ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);

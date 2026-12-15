@@ -10,6 +10,8 @@
   import Compass, { type Spot } from './lib/Compass.svelte';
   import { delta, meters, norm, turnHint, distTo, bearingTo, toMeters, type Fix, type Pos } from './lib/geo';
   import { startGps, type GpsFix } from './lib/gps';
+  import { advise, type Advice } from './lib/advisories';
+  import { fetchRain } from './lib/weather';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
   import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadOwed, saveOwed, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
@@ -115,6 +117,11 @@
 
   let gps = $state<'ask' | 'wait' | 'on' | 'denied' | 'unavailable'>('ask');
   let fix = $state<GpsFix | null>(null);
+  let lastFixAt = $state<number | null>(null);
+  // Avisos de percurso: internet (online/lenta), chuva e o que o GPS está entregando.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
+  let net = $state<{ type?: string; rtt?: number }>({});
+  let rain = $state<number | null>(null);
   let anchor = $state<Fix | null>(null);
   let stored = $state<Record<string, Fix>>(Object.fromEntries(Object.entries(loadPlaces()).filter(([id]) => defs.some(d => d.id === id))));
   let area = $state<Area | null>(null);
@@ -214,6 +221,31 @@
     return () => t.forEach(clearTimeout);
   });
   $effect(() => setChrome(chromeColor(light, { map: mapOpen, dim: !!levelUp || !!(top && !wide && view === 'bussola') })));
+  $effect(() => {
+    const read = () => { const c = (navigator as unknown as { connection?: { effectiveType?: string; rtt?: number } }).connection; net = { type: c?.effectiveType, rtt: c?.rtt }; online = navigator.onLine !== false; };
+    read();
+    const c = (navigator as unknown as { connection?: EventTarget }).connection;
+    addEventListener('online', read); addEventListener('offline', read); c?.addEventListener('change', read);
+    return () => { removeEventListener('online', read); removeEventListener('offline', read); c?.removeEventListener('change', read); };
+  });
+  // Chuva: só consulta com missão sendo seguida e internet, a cada 10 min (e logo ao começar a seguir).
+  $effect(() => {
+    if (!active || !online || !anchor) { rain = null; return; }
+    const at = { lat: fix?.lat ?? anchor.lat, lon: fix?.lon ?? anchor.lon };
+    let live = true;
+    const run = () => fetchRain(at.lat, at.lon).then(v => { if (live) rain = v; });
+    void run(); const t = setInterval(run, 600000);
+    return () => { live = false; clearInterval(t); };
+  });
+  const advice = $derived(advise({ now, gps, acc: fix?.acc ?? null, lastFixAt, goalDistance: goal?.distance ?? null, online, netType: net.type, rtt: net.rtt, rain, following: !!active }));
+  const adviceText = (a: Advice) => ({
+    gps_lost: () => msg.advice_gps_lost({ n: a.n ?? 0 }), gps_weak: () => msg.advice_gps_weak({ n: a.n ?? 0 }), offline: () => msg.advice_offline(), slow: () => msg.advice_slow(),
+    far: () => msg.advice_far({ km: meters(a.n ?? 0) }), rain: () => msg.advice_rain(),
+  }[a.id]());
+  // Mostra o mais importante; avisa uma vez (toque de vibração leve) quando um novo aparece.
+  const adviceTop = $derived(advice[0] ?? null);
+  let seenAdvice = '';
+  $effect(() => { const id = adviceTop?.id ?? ''; if (id && id !== seenAdvice && adviceTop?.level === 'warn') navigator.vibrate?.(20); seenAdvice = id; });
   $effect(() => { if (top?.k === 'missions' && !shown.length) pop(); });
 
   onMount(() => {
@@ -299,7 +331,7 @@
 
   function onFix(f: GpsFix) {
     ensureArea(f);
-    fix = f; gps = 'on';
+    fix = f; gps = 'on'; lastFixAt = Date.now();
     const dt = lastFix ? (Date.now() - lastFix) / 1000 : 0; lastFix = Date.now();
     bias = sensor === 'on' && (f.speed ?? 0) >= MIN_SPEED ? learn(bias, raw, f.course, f.speed, f.acc) : decay(bias, dt);
     anchor ??= { lat: f.lat, lon: f.lon };
@@ -579,6 +611,9 @@
   {/if}
   {#if area}<p class="osm">{creditOf(area)}</p>{/if}
 </main>
+{#if adviceTop && !intro}
+  <aside class="advice" class:warn={adviceTop.level === 'warn'} role="status" aria-live="polite" data-advice={adviceTop.id}>{adviceText(adviceTop)}</aside>
+{/if}
 {/if}
 
 {#if top}
@@ -798,6 +833,8 @@
   i.wait { background: #c9a227; animation: blink 1.4s infinite; }
   i.bad { background: #ff5a5a; }
   @keyframes blink { 50% { opacity: .35; } }
+  .advice { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 86px); width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 9px 14px; border-radius: 16px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0004; pointer-events: none; backdrop-filter: blur(10px); }
+  .advice.warn { box-shadow: inset 0 0 0 1px #ffb02e88, 0 6px 20px #0004; }
   .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: #3a3a3a; pointer-events: none; }
 
   /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */

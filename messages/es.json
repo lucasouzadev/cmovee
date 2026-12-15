@@ -411,5 +411,11 @@
  "auto_title": "Completar al llegar",
  "auto_note": "La misión con lugar se completa sola cuando llegas y te quedas unos segundos. Funciona con la app abierta. Con el e-mail confirmado recibes un aviso de cada hecho: completada, abandono, retraso y ruta pendiente.",
  "n_auto_title": "Completada al llegar",
- "auto_aria": "Completar misiones al llegar"
+ "auto_aria": "Completar misiones al llegar",
+ "advice_gps_lost": "Sin señal de GPS hace {n} s. ¿Túnel o edificio alto? Se muestra la última posición conocida.",
+ "advice_gps_weak": "GPS débil (±{n} m). La posición puede saltar.",
+ "advice_offline": "Sin internet. El mapa solo muestra lo que ya cargó.",
+ "advice_slow": "Internet lenta. El mapa puede tardar en completarse.",
+ "advice_far": "Destino a {km}, fuera del alcance del mapa. La brújula indica la dirección.",
+ "advice_rain": "Está lloviendo en tu zona. Cuidado con el piso y la visibilidad."
 }

@@ -411,5 +411,11 @@
  "auto_title": "Concluir ao chegar",
  "auto_note": "A missão com lugar fecha sozinha quando você chega e fica alguns segundos. Funciona com o app aberto. Com e-mail confirmado, você recebe um aviso de cada fato: concluída, desistência, atraso e trilha pendente.",
  "n_auto_title": "Concluída ao chegar",
- "auto_aria": "Concluir missões ao chegar ao lugar"
+ "auto_aria": "Concluir missões ao chegar ao lugar",
+ "advice_gps_lost": "Sem sinal de GPS há {n} s. Túnel ou prédio alto? A posição mostrada é a última conhecida.",
+ "advice_gps_weak": "GPS fraco (±{n} m). A posição pode saltar.",
+ "advice_offline": "Sem internet. O mapa mostra só o que já carregou.",
+ "advice_slow": "Internet lenta. O mapa pode demorar a completar.",
+ "advice_far": "Destino a {km}, além do alcance do mapa. A bússola aponta a direção.",
+ "advice_rain": "Está chovendo na sua região. Atenção ao piso e à visibilidade."
 }
