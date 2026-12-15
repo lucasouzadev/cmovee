@@ -9,6 +9,8 @@ type Res = { status(n: number): Res; json(v: unknown): void; setHeader(k: string
 const FROM = 'Cmovee <contato@ponto.club>';
 const ALLOWED = [/^https:\/\/cmovee\.ponto\.club$/, /^https:\/\/cmovee[\w-]*\.vercel\.app$/, /^http:\/\/localhost:\d+$/];
 const MAX_ITEMS = 20;
+const MAX_CANCEL = 30;
+const RETRIES = 3;
 
 export default async function handler(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -18,11 +20,22 @@ export default async function handler(req: Req, res: Res) {
   if (!key) return res.status(503).json({ error: 'lembretes ainda não configurados' });
 
   const b = (typeof req.body === 'string' ? safe(req.body) : req.body) as { action?: string; email?: string; proof?: string; token?: string; items?: Item[]; cancel?: string[]; kind?: string; ref?: string; title?: string; place?: string; xp?: number; left?: number; next?: string; auto?: boolean } | undefined;
-  const call = (path: string, init: { body?: unknown; idem?: string } = {}) => fetch(`https://api.resend.com${path}`, {
+  const once = (path: string, init: { body?: unknown; idem?: string } = {}) => fetch(`https://api.resend.com${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.idem ? { 'Idempotency-Key': init.idem } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
+  // O Resend limita a 2 chamadas por segundo (429) e às vezes falha (5xx): tenta de novo com espera, até 3 vezes.
+  // Antes, um cancelamento recusado era ignorado e o e-mail "venceu" saía mesmo com a missão já concluída.
+  const call = async (path: string, init: { body?: unknown; idem?: string } = {}) => {
+    let r = await once(path, init);
+    for (let i = 1; i <= RETRIES && (r.status === 429 || r.status >= 500); i++) {
+      const wait = Math.min(2000, Number(r.headers?.get?.('retry-after')) * 1000 || 600 * i);
+      await new Promise(ok => setTimeout(ok, wait));
+      r = await once(path, init);
+    }
+    return r;
+  };
 
   // 1) Pedir confirmação: manda um link para o endereço. No máximo um por endereço por dia (chave de idempotência),
   //    então ninguém consegue usar isto para encher a caixa de outra pessoa.
@@ -57,8 +70,14 @@ export default async function handler(req: Req, res: Res) {
   }
 
   // 3) Cancelar: ids de e-mails agendados antes (só ids do formato do Resend).
-  const cancel = Array.isArray(b?.cancel) ? b!.cancel.filter(id => /^[\w-]{20,64}$/.test(id)).slice(0, 80) : [];
-  await Promise.all(cancel.map(id => call(`/emails/${id}/cancel`).catch(() => null)));
+  //    Um por vez (o limite do Resend é por segundo). 404/409/422 = já saiu ou já foi cancelado: não há o que repetir.
+  //    O que o Resend recusar por outro motivo volta em `failed`, e o app guarda para tentar de novo.
+  const cancel = Array.isArray(b?.cancel) ? b!.cancel.filter(id => /^[\w-]{20,64}$/.test(id)).slice(0, MAX_CANCEL) : [];
+  const failed: string[] = [];
+  for (const id of cancel) {
+    const r = await call(`/emails/${id}/cancel`).catch(() => null);
+    if (!r || !(r.ok || [404, 409, 422].includes(r.status))) failed.push(id);
+  }
 
   // 4) Agendar: só com a prova do e-mail (quem não confirmou não agenda nada).
   const email = String(b?.email ?? '').trim().toLowerCase();
@@ -81,7 +100,7 @@ export default async function handler(req: Req, res: Res) {
       if (ids.length) booked[it.missionId] = ids;
     }
   }
-  res.status(200).json({ booked, cancelled: cancel.length });
+  res.status(200).json({ booked, cancelled: cancel.length - failed.length, failed });
 }
 
 function safe(s: string) { try { return JSON.parse(s); } catch { return undefined; } }

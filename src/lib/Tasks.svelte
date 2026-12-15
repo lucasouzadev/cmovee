@@ -42,7 +42,7 @@
           <span><b>{m.title}</b><small>{on ? msg.following() : ''}{d?.name ?? msg.no_place()} · {#if off}<em class="why">{msg.why_missing({ what: missing(m, world).toLowerCase() })}</em>{:else}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em>{/if}</small></span>
           <span class="end" class:late={m.due < now}>{timeLeft(m.due, now)}</span>
         </button>
-        {#if !off}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+        {#if !off && m.placeId}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </div>
     {/snippet}
 

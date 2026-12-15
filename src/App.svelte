@@ -12,7 +12,7 @@
   import { startGps, type GpsFix } from './lib/gps';
   import { creditOf, loadArea, type Area } from './lib/osm';
   import { warmAhead } from './lib/tiles';
-  import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
+  import { loadAuto, saveAuto, loadSeen, saveSeen, loadAvatar, loadBooked, loadOwed, saveOwed, loadDefs, loadMail, mailActive, saveBooked, saveMail, loadMissions, loadName, loadPlaces, loadView, saveAvatar, saveDefs, saveMissions, saveName, savePlaces, saveView } from './lib/store';
   import { startCompass } from './lib/heading';
   import { apply, decay, learn, MIN_SPEED, NO_BIAS } from './lib/bias';
   import { buildGraph, findRoute, remaining, OFF_ROUTE, type Route } from './lib/route';
@@ -42,7 +42,7 @@
   import Toaster from './lib/ui/Toaster.svelte';
   import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
-  import { CHROME, setChrome } from './lib/chrome';
+  import { chromeColor, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { pending, validEmail, type Item } from './lib/reminders';
@@ -201,9 +201,9 @@
     const key = remindKey;
     const t = setTimeout(async () => {
       const [to, proof, items] = JSON.parse(key) as [string, string, Item[]];
-      const r = await syncReminders(validEmail(to) ? to : '', proof, items, loadBooked());
-      if (r) saveBooked(r);
-    }, 3000);
+      const r = await syncReminders(validEmail(to) ? to : '', proof, items, loadBooked(), fetch, loadOwed());
+      if (r) { saveBooked(r.booked); saveOwed(r.owed); }
+    }, 800);   // curto: concluir a missão tem que cancelar o "venceu" antes de qualquer fechar de app
     return () => clearTimeout(t);
   });
   $effect(() => saveAvatar(avatar));
@@ -213,7 +213,7 @@
     const t = [setTimeout(refreshGlass, 80), setTimeout(refreshGlass, 650)];
     return () => t.forEach(clearTimeout);
   });
-  $effect(() => setChrome(mapOpen || levelUp || (top && !wide && view === 'bussola') ? CHROME.dimmed : CHROME.base));
+  $effect(() => setChrome(chromeColor(light, { map: mapOpen, dim: !!levelUp || !!(top && !wide && view === 'bussola') })));
   $effect(() => { if (top?.k === 'missions' && !shown.length) pop(); });
 
   onMount(() => {

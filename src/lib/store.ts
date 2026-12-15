@@ -94,6 +94,9 @@ export const loadBooked = (): Record<string, { due: number; ids: string[] }> => 
   const v = read<Record<string, { due: number; ids: string[] }>>('bussola.lembretes.v1');
   return v && typeof v === 'object' ? v : {};
 };
+/** Cancelamentos que o Resend recusou: tentamos de novo na próxima sincronização. */
+export const loadOwed = (): string[] => { const v = read<string[]>('bussola.lembretes.devidos.v1'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; };
+export const saveOwed = (v: string[]) => write('bussola.lembretes.devidos.v1', v);
 export const saveBooked = (v: Record<string, { due: number; ids: string[] }>) => write('bussola.lembretes.v1', v);
 
 /** Já viu as boas-vindas? */

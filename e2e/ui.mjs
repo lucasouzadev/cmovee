@@ -62,7 +62,7 @@ await t('UI 2 · perfil: stats, 11 adesivos (4 ganhos), globo tramado, sem neon/
   ok(ink > 0.05 && ink < 0.7, 'densidade do cover: ' + ink.toFixed(2));
   await p.screenshot({ path: OUT + '/e2-profile.png' }); await ctx.close(); return 'cover ' + (ink * 100).toFixed(0) + '% tinta';
 });
-await t('UI 2a · foto no perfil: avatar em meio-tom legível; o cover vira o banner com a mesma foto', async () => {
+await t('UI 2a · foto no perfil: avatar em meio-tom na resolução do aparelho; o cover é só uma textura curta e esmaecida', async () => {
   const { ctx, p } = await ctxWith({}); await lembretes(ctx);
   const photo = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#789'; g.fillRect(0, 0, 300, 300);
     const gr = g.createRadialGradient(120, 130, 10, 150, 150, 100); gr.addColorStop(0, '#f2d0b0'); gr.addColorStop(1, '#8a5a3a'); g.fillStyle = gr; g.beginPath(); g.ellipse(150, 150, 80, 100, 0, 0, 7); g.fill();
@@ -608,6 +608,23 @@ await t('UI 12c · desligado: chegar não conclui nada e nenhum e-mail de fato �
   ok(await p.locator('.notice').count() === 0, 'concluiu sozinho com a opção desligada');
   ok(!calls.some(c => c.action === 'event'), 'e-mail de fato com a opção desligada');
   await ctx.close();
+});
+await t('UI 13a · missão sem lugar não tem "Seguir"; com lugar tem', async () => {
+  const seed = [mk('n', 'Sem lugar', null, 5, 2, 'open'), mk('o', 'Com lugar', 'h', 4, 2, 'open'), ...done, bonus];
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': seed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500); await p.locator('.tasks .row').first().click(); await p.waitForTimeout(600);
+  const rows = await p.locator('.tasks .item').evaluateAll(els => els.map(e => ({ t: e.innerText, go: !!e.querySelector('.go') })));
+  const sem = rows.find(r => /Sem lugar/.test(r.t)), com = rows.find(r => /Com lugar/.test(r.t));
+  ok(sem && !sem.go, 'missão sem lugar ainda tem Seguir'); ok(com && com.go, 'missão com lugar perdeu o Seguir'); await ctx.close();
+});
+await t('UI 13b · barras do sistema (theme-color e fundo da página) acompanham o tema claro e o escuro', async () => {
+  const get = p => p.evaluate(() => ({ meta: document.querySelector('meta[name="theme-color"]').content, bg: document.documentElement.style.backgroundColor }));
+  const lt = await ctxWith(base(), { colorScheme: 'light' }); await lt.p.goto(URL); await lt.p.waitForTimeout(2500);
+  const a = await get(lt.p); await lt.ctx.close();
+  const dk = await ctxWith(base(), { colorScheme: 'dark' }); await dk.p.goto(URL); await dk.p.waitForTimeout(2500);
+  const c = await get(dk.p); await dk.ctx.close();
+  ok(a.meta === '#f3f3f1', 'claro: ' + a.meta); ok(c.meta === '#0c0c0c', 'escuro: ' + c.meta);
+  ok(/243, 243, 241/.test(a.bg), 'fundo claro: ' + a.bg); ok(/12, 12, 12/.test(c.bg), 'fundo escuro: ' + c.bg);
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

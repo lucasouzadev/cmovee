@@ -49,13 +49,27 @@
   // Rota pelas ruas (o que falta andar), projetada pela mesma câmera da cidade do disco: a linha cai em cima das ruas 3D.
   // O resultado vem em px do canvas e é levado para o desenho (viewBox W×H) pela posição do canvas dentro da camada.
   let roadPts = $state(''), over = $state<SVGSVGElement>();
-  function drawRoad() {
-    if (!city || !over || !path || path.length < 2) { roadPts = ''; return; }
-    const o = over.getBoundingClientRect(), c = canvas.getBoundingClientRect(), k = W / o.width;
-    const pts = path.map(p => city!.project(p.x, p.y)).filter(q => q.front);
-    roadPts = pts.map(q => `${((c.left - o.left + q.x) * k).toFixed(1)},${((c.top - o.top + q.y) * k).toFixed(1)}`).join(' ');
+  // Onde o canvas fica dentro da camada: medido só quando o tamanho muda. Ler getBoundingClientRect a cada quadro forçava
+  // o navegador a refazer o layout em todo giro (era parte da "lentidão" da linha no celular).
+  let rel = { x: 0, y: 0, k: 1 };
+  function measureRoad() {
+    if (!over || !canvas) return;
+    const o = over.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+    rel = { x: c.left - o.left, y: c.top - o.top, k: W / (o.width || W) };
   }
-  $effect(() => { void path; void ready; drawRoad(); });
+  $effect(() => {
+    if (!over) return;
+    const ro = new ResizeObserver(() => { measureRoad(); drawRoad(); });
+    ro.observe(over); if (canvas) ro.observe(canvas);
+    return () => ro.disconnect();
+  });
+  function drawRoad() {
+    if (!city || !over || !path || path.length < 2) { if (roadPts) roadPts = ''; return; }
+    let out = '';
+    for (const p of path) { const q = city.project(p.x, p.y); if (q.front) out += `${((rel.x + q.x) * rel.k).toFixed(1)},${((rel.y + q.y) * rel.k).toFixed(1)} `; }
+    if (out !== roadPts) roadPts = out;
+  }
+  $effect(() => { void path; void ready; measureRoad(); drawRoad(); });
   // Lugares onde estou: ícones lado a lado logo abaixo da seta, sem arco nem linha.
   const hereSpots = $derived(spots.filter(s => s.place.distance <= HERE));
   const farSpots = $derived(spots.filter(s => s.place.distance > HERE));

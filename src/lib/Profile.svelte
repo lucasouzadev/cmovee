@@ -91,9 +91,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
 
-  <!-- Cover: o globo em meio-tom na cor do seu lugar favorito; com foto, o avatar vira o banner, no mesmo meio-tom. -->
+  <!-- Cover: só uma textura de meio-tom na cor do seu lugar favorito, curta e esmaecida; não cobre nada e a foto fica só no avatar. -->
   <div class="cover" aria-hidden="true">
-    <Halftone ink={inkOf} src={avatar} cell={2} pitch={3} gain={1.05} />
+    <Halftone ink={inkOf} cell={2} />
   </div>
 
   <main>
@@ -107,7 +107,7 @@
         {#snippet trigger({ toggle, open })}
           <button class="avatar" aria-label={msg.menu_label()} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
             <span class="face">
-              {#if avatar}<Halftone ink="#f1f1f1" paper="#141414" src={avatar} cell={1} pitch={3} gain={1.05} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
+              {#if avatar}<Halftone ink="#f1f1f1" paper="#141414" src={avatar} cell={1} pitch={2} gain={1.3} />{:else if initials}<b>{initials}</b>{:else}<i class="anon"><Icon name="footprints" /></i>{/if}
             </span>
             <em class="stk"><Sticker id={st.current > 0 ? 'streak3' : 'compass'} size={54} tilt={10} /></em>
           </button>
@@ -214,8 +214,8 @@
   .back { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Cover de ponta a ponta; o avatar sobe sobre a borda de baixo dele. */
-  .cover { position: relative; height: calc(210px + env(safe-area-inset-top)); overflow: hidden; background: var(--cover); }
-  .cover::after { content: ''; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+  .cover { position: relative; height: calc(120px + env(safe-area-inset-top)); overflow: hidden; opacity: .35; pointer-events: none; }
+  .cover::after { content: ''; position: absolute; inset: auto 0 0; height: 70%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
   main { --side: clamp(20px, 5vw, 32px); position: relative; max-width: 34rem; margin: -62px auto 0;
     padding: 0 max(var(--side), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
   main :global(.glabel) { margin-top: 30px; }

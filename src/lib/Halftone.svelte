@@ -14,10 +14,12 @@
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => mo.disconnect();
   });
+  const dpr = () => Math.min(3, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
   let box = $state({ w: 0, h: 0 });
   $effect(() => {
     if (!cv) return;
-    const ro = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width / cell), h = Math.round(e.contentRect.height / cell); if (w !== box.w || h !== box.h) box = { w, h }; });
+    // Foto: um pixel do canvas por pixel do APARELHO (antes era por pixel de CSS, e no iPhone 3× o avatar saía borrado).
+    const ro = new ResizeObserver(([e]) => { const d = src ? dpr() : 1, w = Math.round(e.contentRect.width * d / cell), h = Math.round(e.contentRect.height * d / cell); if (w !== box.w || h !== box.h) box = { w, h }; });
     ro.observe(cv.parentElement!);
     return () => ro.disconnect();
   });
@@ -28,7 +30,7 @@
     if (!src) { paintField(c, w, h, a.ink, { seed: a.seed, cx: a.cx, cy: a.cy }); return; }
     let gone = false;
     const img = new Image();
-    img.onload = () => { if (!gone) paintPhoto(c, w, h, img, { light: a.ink, dark: a.paper, gain: a.gain, pitch: a.pitch, invert: a.invert }); };
+    img.onload = () => { if (!gone) paintPhoto(c, w, h, img, { light: a.ink, dark: a.paper, gain: a.gain, pitch: a.pitch * dpr(), invert: a.invert }); };
     img.src = src;
     return () => { gone = true; };
   });

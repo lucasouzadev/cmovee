@@ -397,9 +397,15 @@ suite('lembretes', () => {
     const it = { missionId: 'a', title: 'a', due: NOW + 5 * H, priority: 2 as const };
     let sent: any = null;
     const ok = (async (_u: any, init: any) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ booked: { a: ['id1'] } }) }; }) as unknown as typeof fetch;
-    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ a: { due: it.due, ids: ['id1'] } });
+    expect(await syncReminders('a@b.co', 'prova', [it], {}, ok)).toEqual({ booked: { a: { due: it.due, ids: ['id1'] } }, owed: [] });
     expect(sent.items).toHaveLength(1); expect(sent.proof).toBe('prova');
-    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({});
+    expect(await syncReminders('', '', [it], { a: { due: it.due, ids: ['id1'] } }, ok)).toEqual({ booked: {}, owed: [] });
+    expect(sent.cancel).toEqual(['id1']);
+    // cancelamento recusado pelo Resend: o id continua devido e volta no próximo pedido
+    const bad = (async () => ({ ok: true, json: async () => ({ booked: {}, failed: ['id1'] }) })) as unknown as typeof fetch;
+    const r = await syncReminders('', '', [], { a: { due: it.due, ids: ['id1'] } }, bad);
+    expect(r).toEqual({ booked: {}, owed: ['id1'] });
+    await syncReminders('', '', [], {}, ok, r!.owed);
     expect(sent.cancel).toEqual(['id1']);
     expect(await syncReminders('a@b.co', 'prova', [it], {}, (async () => { throw new Error('rede'); }) as unknown as typeof fetch)).toBeNull();
   });
