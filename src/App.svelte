@@ -623,7 +623,7 @@
                 {#if off}<p class="cond">{msg.missing({ what: missing(m, world) })}</p>{/if}
                 <div class="acts tiles">
                   {#if !off}
-                    <button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? msg.stop() : msg.follow()}</button>
+                    {#if m.placeId || m.status === 'active'}<button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? msg.stop() : msg.follow()}</button>{/if}
                     <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />{msg.finish({ xp: xpFor(m, now) })}</button>
                   {/if}
                   <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label={msg.edit_aria({ title: m.title })}><Icon name="pencil-simple" />{msg.edit()}</button>
