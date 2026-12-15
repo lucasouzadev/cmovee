@@ -35,7 +35,7 @@
   import Sheet from './lib/Sheet.svelte';
   import Tasks from './lib/Tasks.svelte';
   import Trail from './lib/Trail.svelte';
-  import { applyTheme, initialLight, loadPref, savePref, type Pref } from './lib/theme';
+  import { applyTheme, chromeColor, initialLight, loadPref, savePref, setChrome, type Pref } from './lib/theme';
   import Morph from './lib/ui/Morph.svelte';
   import SlideConfirm from './lib/ui/SlideConfirm.svelte';
   import GlassDialog from './lib/ui/GlassDialog.svelte';
@@ -45,7 +45,6 @@
   import Toaster from './lib/ui/Toaster.svelte';
   import Onboarding from './lib/Onboarding.svelte';
   import LevelUp from './lib/LevelUp.svelte';
-  import { chromeColor, setChrome } from './lib/chrome';
   import { compassCapable } from './lib/profile';
   import { levelOf, missedXp, titleOf, totalXp } from './lib/game';
   import { pending, validEmail, type Item } from './lib/reminders';
@@ -62,7 +61,8 @@
   let tasksOpen = $state(false);
   let themePref = $state<Pref>(loadPref());
   let light = $state(initialLight());   // tema resolvido (claro?): o mapa 3D e a bússola trocam de paleta
-  $effect(() => { const p = themePref; savePref(p); return applyTheme(p, v => (light = v)); });
+  // As barras já saem na cor certa (folha aberta escurece, mapa é escuro) quando o tema muda: nada de um quadro na cor base.
+  $effect(() => { const p = themePref; savePref(p); return applyTheme(p, v => (light = v), l => untrack(() => barColor(l))); });
   let seenLight: boolean | undefined;
   $effect(() => { const l = light; if (seenLight !== undefined && seenLight !== l) remeasureGlass(); seenLight = l; });
   // iOS rola a página por baixo (teclado, foco): o <main> é fixo e a rolagem do documento volta a zero, senão a bússola sai do centro.
@@ -221,7 +221,8 @@
     const t = [setTimeout(refreshGlass, 80), setTimeout(refreshGlass, 650)];
     return () => t.forEach(clearTimeout);
   });
-  $effect(() => setChrome(chromeColor(light, { map: mapOpen, dim: !!levelUp || !!(top && !wide && view === 'bussola') })));
+  const barColor = (l: boolean) => chromeColor(l, { map: mapOpen, dim: !!levelUp || !!(top && !wide && view === 'bussola') });
+  $effect(() => setChrome(barColor(light)));
   $effect(() => {
     const read = () => { const c = (navigator as unknown as { connection?: { effectiveType?: string; rtt?: number } }).connection; net = { type: c?.effectiveType, rtt: c?.rtt }; online = navigator.onLine !== false; };
     read();

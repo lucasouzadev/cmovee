@@ -28,8 +28,9 @@ import { readFileSync } from 'node:fs';
 // Cores dos rótulos do mapa e do aviso de atenção: variáveis por tema em app.css, legíveis sobre o fundo de cada tema.
 suite('cores do mapa por tema (lote 6, M4)', () => {
   const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
-  const vars = (sel: string) => { const m = new RegExp(sel.replace(/[[\]'()]/g, '\\$&') + '\\{([^}]*)\\}').exec(css); return Object.fromEntries([...(m?.[1] ?? '').matchAll(/--([\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()])); };
-  const dark = vars(':root'), light = { ...dark, ...vars(":root[data-theme='light']") };
+  const vars = (sel: string): Record<string, string> => { const m = new RegExp(sel.replace(/[[\]'()]/g, '\\$&') + '\\{([^}]*)\\}').exec(css); return Object.fromEntries([...(m?.[1] ?? '').matchAll(/--([\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()])); };
+  // --bg vem de theme.ts (BASE), posto no <head> pelo build
+  const dark: Record<string, string> = { ...vars(':root'), bg: BASE.dark }, light: Record<string, string> = { ...dark, ...vars(":root[data-theme='light']"), bg: BASE.light };
   const lum = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const [nome, t] of [['escuro', dark], ['claro', light]] as const) {
@@ -42,4 +43,61 @@ suite('cores do mapa por tema (lote 6, M4)', () => {
       expect(ratio(t.warn, t.bg)).toBeGreaterThanOrEqual(3);
     });
   }
+});
+
+import { runInNewContext } from 'node:vm';
+import { applyTheme, BASE, bootScript, chromeColor, THEME_KEY, themeHead } from './theme';
+
+// M5: chave, cores base e regra de resolução vêm de theme.ts; index.html, app.css e chrome.ts não repetem.
+suite('tema em uma fonte (lote 6, M5)', () => {
+  /** Página falsa, só com o que o tema toca: <html>, a meta theme-color, localStorage e matchMedia. */
+  function page(stored: unknown, systemLight: boolean) {
+    let meta = { name: 'theme-color', content: '', getAttribute(k: string) { return k === 'content' ? this.content : null; }, setAttribute(_: string, v: string) { this.content = v; }, replaceWith(m: any) { meta = m; } };
+    const listeners: (() => void)[] = [];
+    const doc = {
+      documentElement: { dataset: {} as Record<string, string>, style: { backgroundColor: '' } },
+      querySelector: () => meta, createElement: () => ({ name: '', content: '', getAttribute(k: string) { return k === 'content' ? this.content : null; } }), head: { append() {} },
+    };
+    const env = { document: doc, localStorage: { getItem: (k: string) => (k === THEME_KEY && stored !== undefined ? JSON.stringify(stored) : null) },
+      matchMedia: () => ({ matches: systemLight, addEventListener: (_: string, f: () => void) => listeners.push(f), removeEventListener() {} }) };
+    return { env, doc, meta: () => meta };
+  }
+  it('o script do <head> resolve como resolve(): escolha fixa vence o sistema; sem escolha, segue o sistema', () => {
+    for (const [stored, sys, want] of [['light', false, 'light'], ['dark', true, 'dark'], [undefined, true, 'light'], ['auto', false, 'dark']] as const) {
+      const p = page(stored, sys);
+      runInNewContext(bootScript(), p.env);
+      expect(p.doc.documentElement.dataset.theme).toBe(want);
+      expect(p.doc.documentElement.style.backgroundColor).toBe(BASE[want]);
+      expect(p.meta().content).toBe(BASE[want]);
+    }
+  });
+  it('o <head> gerado leva a meta, as cores base (--bg) e o script; as cores saem de BASE', () => {
+    const h = themeHead();
+    expect(h).toContain(`<meta name="theme-color" content="${BASE.dark}">`);
+    expect(h).toContain(`--bg:${BASE.dark}`); expect(h).toContain(`--bg:${BASE.light}`);
+    expect(h).toContain(bootScript());
+  });
+  it('barras do sistema na cor base de cada tema', () => {
+    expect(chromeColor(false, {})).toBe(BASE.dark);
+    expect(chromeColor(true, {})).toBe(BASE.light);
+  });
+  it('applyTheme põe data-theme, avisa `light` e pinta as barras juntos', () => {
+    const p = page('light', false);
+    Object.assign(globalThis, p.env);
+    let got: boolean | null = null;
+    const stop = applyTheme('light', l => { got = l; });
+    expect(p.doc.documentElement.dataset.theme).toBe('light');
+    expect(got).toBe(true);
+    expect(p.meta().content).toBe(BASE.light);
+    expect(p.doc.documentElement.style.backgroundColor).toBe(BASE.light);
+    stop();
+    for (const k of Object.keys(p.env)) delete (globalThis as any)[k];
+  });
+  it('nenhum outro arquivo repete as cores base nem a chave do tema', () => {
+    const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+    for (const f of ['../../index.html', '../app.css', '../App.svelte']) {
+      const s = read(f).replace(/color: #0c0c0c|stroke: #0c0c0c|solid #0c0c0c/g, '');   // tinta escura sobre o amarelo não é a cor base
+      expect(s, f).not.toMatch(new RegExp(`${BASE.dark}|${BASE.light}|${THEME_KEY.replace(/\./g, '\\.')}`, 'i'));
+    }
+  });
 });
