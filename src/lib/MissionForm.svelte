@@ -51,6 +51,16 @@
   // svelte-ignore state_referenced_locally
   let more = $state(!!m?.conditions.length || !!k?.useHours || !!k?.days.length || !!k?.after);
 
+  // O essencial é o título e o lugar. Notas, prioridade, prazo e condições ficam em "Mais opções", fechado ao criar; abre ao editar.
+  // svelte-ignore state_referenced_locally
+  let extra = $state(!!m || !!k);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const dueText = $derived.by(() => {
+    const d = new Date(due); if (!Number.isFinite(d.getTime())) return '';
+    const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+    return `${days === 0 ? msg.today() : days === 1 ? msg.tomorrow() : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  });
+  const extraHint = $derived([PRIORITIES.find(x => x.p === priority)?.label, dueText, notes.trim() ? '✎' : ''].filter(Boolean).join(' · '));
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));
   // Frase do que está valendo, no lugar de um contador: "Libera seg, qua · 8h–18h · depois de “Pagar”".
   const rule = $derived([
@@ -88,36 +98,42 @@
 <form id="mf" class="form" novalidate onsubmit={e => { e.preventDefault(); save(); }}>
   <!-- svelte-ignore a11y_autofocus -->
   <input class="title" bind:value={title} autofocus={!m} maxlength="80" placeholder={msg.form_what_ph()} aria-label={msg.form_title_aria()} />
-  <textarea bind:value={notes} rows="2" maxlength="300" placeholder={msg.form_notes_ph()} aria-label={msg.form_notes_aria()}></textarea>
-  <span class="glabel">{msg.priority()}</span>
-  <div class="prio chips" role="radiogroup" aria-label={msg.priority()}>
-    {#each PRIORITIES as x}
-      <button type="button" class="chip" role="radio" aria-checked={priority === x.p} class:on={priority === x.p} data-p={x.p} onclick={() => (priority = x.p)}>
-        {x.label}<small>{x.xp} XP</small>
-      </button>
-    {/each}
-  </div>
-  <!-- Lugar e prazo como linhas (rótulo à esquerda, valor à direita): mais calmo que dois campos empilhados. -->
+  <!-- Lugar como linha (rótulo à esquerda, valor à direita): mais calmo que um campo empilhado. -->
   <div class="rows">
     <GlassSelect label={msg.place_label()} bind:value={placeId} options={[{ value: '', label: msg.no_place() }, ...places.filter(p => !p.until || p.id === placeId).map(p => ({ value: p.id, label: p.name, color: p.color, sub: p.address })), ...(onaddplace ? [{ value: ADD, label: msg.add_place_opt() }] : [])]} />
-    <DateReel bind:value={due} />
   </div>
 
-  <GlassAccordion title={msg.conditions()} hint={rule ? msg.rules_lead({ rules: rule }) : msg.always_open()} bind:open={more}>
-    <div class="conds">
-      <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}</label>
-      <GlassSlider bind:lo={fromN} bind:hi={toN} min={0} max={24} label={msg.from_aria()} labelHi={msg.to_aria()} format={h => `${h}h`} disabled={!useHours} />
-      <p class="span" aria-hidden="true">{fromN}h – {toN}h</p>
-      <div class="days" role="group" aria-label={msg.weekdays_aria()}>
-        {#each DAYS as d, i}
-          <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
+  <GlassAccordion title={msg.more_options()} hint={extraHint} bind:open={extra}>
+    <div class="extra">
+      <DateReel bind:value={due} />
+      <textarea bind:value={notes} rows="2" maxlength="300" placeholder={msg.form_notes_ph()} aria-label={msg.form_notes_aria()}></textarea>
+      <span class="glabel">{msg.priority()}</span>
+      <div class="prio chips" role="radiogroup" aria-label={msg.priority()}>
+        {#each PRIORITIES as x}
+          <button type="button" class="chip" role="radio" aria-checked={priority === x.p} class:on={priority === x.p} data-p={x.p} onclick={() => (priority = x.p)}>
+            {x.label}<small>{x.xp} XP</small>
+          </button>
         {/each}
       </div>
-      <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, o seletor nem aparece. -->
-      {#if others.length}
-        <GlassSelect label={msg.after_label()} bind:value={after} options={[{ value: '', label: msg.any_time() }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
-      {/if}
-      <label class="check sw"><span>{msg.there_only()}{#if !placeId}<small class="hint">{msg.pick_place_above()}</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
+
+      <GlassAccordion title={msg.conditions()} hint={rule ? msg.rules_lead({ rules: rule }) : msg.always_open()} bind:open={more}>
+        <div class="conds">
+          <label class="check"><input class="cb" type="checkbox" bind:checked={useHours} />{msg.only_between()}</label>
+          <GlassSlider bind:lo={fromN} bind:hi={toN} min={0} max={24} label={msg.from_aria()} labelHi={msg.to_aria()} format={h => `${h}h`} disabled={!useHours} />
+          <p class="span" aria-hidden="true">{fromN}h – {toN}h</p>
+          <div class="days" role="group" aria-label={msg.weekdays_aria()}>
+            {#each DAYS as d, i}
+              <button type="button" class:on={days.includes(i)} aria-pressed={days.includes(i)} onclick={() => toggle(i)}>{d}</button>
+            {/each}
+          </div>
+          <!-- Encadear só faz sentido com outra missão aberta; sem nenhuma, o seletor nem aparece. -->
+          {#if others.length}
+            <GlassSelect label={msg.after_label()} bind:value={after} options={[{ value: '', label: msg.any_time() }, ...others.map(o => ({ value: o.id, label: o.title, sub: placeName(o.placeId), color: places.find(p => p.id === o.placeId)?.color }))]} />
+          {/if}
+          <label class="check sw"><span>{msg.there_only()}{#if !placeId}<small class="hint">{msg.pick_place_above()}</small>{/if}</span><input class="switch" type="checkbox" role="switch" bind:checked={mustBeThere} disabled={!placeId} /></label>
+        </div>
+      </GlassAccordion>
+
     </div>
   </GlassAccordion>
 
@@ -147,6 +163,7 @@
   label.check.sw { justify-content: space-between; flex-wrap: nowrap; }
   label.check.sw small { display: block; }
   .span { margin: 0; text-align: center; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .extra { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 4px; }
   .conds { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }
