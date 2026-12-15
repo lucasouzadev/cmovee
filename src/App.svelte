@@ -471,13 +471,17 @@
   function fly(node: HTMLElement) {
     const to = document.querySelector('.me-btn')?.getBoundingClientRect();
     const from = document.querySelector('.notice')?.getBoundingClientRect();
-    if (!to || !from) return;
+    if (!to || !from) { queueMicrotask(() => (flyXp = null)); return; }
     const x0 = from.left + 64, y0 = from.top + from.height / 2, x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
-    node.animate([
+    const a = node.animate([
       { transform: `translate(${x0}px, ${y0}px) scale(.6)`, opacity: 0 },
       { transform: `translate(${(x0 + x1) / 2}px, ${y0 + 90}px) scale(1.15)`, opacity: 1, offset: 0.45 },
       { transform: `translate(${x1}px, ${y1}px) scale(.3)`, opacity: 0.2 },
-    ], { duration: 900, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
+    ], { duration: 900, easing: 'cubic-bezier(.5,0,.3,1)' });
+    // Acabou: o "+30" sai do DOM (antes ficava parado em cima do avatar, com fill: forwards). Ele também tem data-glass-skip:
+    // o vidro nunca o fotografa, então não há o que refazer (refazer a página toda custava um engasgo justo nessa hora).
+    const done = () => { flyXp = null; };
+    a.finished.then(done, done);
   }
 
   // Conteúdo da folha desliza ao entrar/voltar de sub-folha, curto e suave.
@@ -732,7 +736,7 @@
 
 <Toaster {notes} onclose={hush} />
 {#if flyXp}
-  {#key flyXp.n}<b class="xpfly" use:fly aria-hidden="true">+{flyXp.xp}</b>{/key}
+  {#key flyXp.n}<b class="xpfly" data-glass-skip use:fly aria-hidden="true">+{flyXp.xp}</b>{/key}
 {/if}
 {#if levelUp}
   <LevelUp level={levelUp} onclose={() => (levelUp = null)} />

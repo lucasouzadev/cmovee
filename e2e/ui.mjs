@@ -47,7 +47,9 @@ await t('UI 1b · onboarding: "Pular" leva à bússola e lembra a escolha', asyn
 
 // ---------- 2. perfil ----------
 const done = Array.from({ length: 9 }, (_, i) => mk('x' + i, 'Feita ' + i, ['w', 'h', 'g'][i % 3], 0, 2, 'done', { doneAt: Date.now() - i * D - 36e5, xp: 25, due: Date.now() - i * D }));
-const trailSeed = [mk('a', 'Reunião com o time', 'w', 3, 3, 'active', { step: 1 }), mk('b', 'Treino de pernas', 'g', 5, 2, 'open', { step: 2 }), mk('c', 'Comprar frutas', 'm', 8, 1, 'open'), mk('d', 'Pagar a conta de luz', 'h', -2, 2, 'open'), ...done];
+// Um bônus antigo deixa o XP em 300 (nível 3 vai até 449): concluir +60 nos testes não sobe de nível, e o aviso de nível não cobre a tela no meio do teste.
+const bonus = mk('xb', 'Bônus antigo', 'w', 0, 2, 'done', { doneAt: Date.now() - 9 * D, xp: 75, due: Date.now() - 9 * D });
+const trailSeed = [mk('a', 'Reunião com o time', 'w', 3, 3, 'active', { step: 1 }), mk('b', 'Treino de pernas', 'g', 5, 2, 'open', { step: 2 }), mk('c', 'Comprar frutas', 'm', 8, 1, 'open'), mk('d', 'Pagar a conta de luz', 'h', -2, 2, 'open'), ...done, bonus];
 await t('UI 2 · perfil: stats, 11 adesivos (4 ganhos), globo tramado, sem neon/anel/barra', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForTimeout(3000);
@@ -541,6 +543,34 @@ await t('UI 10d · abas do Perfil: arrastar leva a lente até a aba, e o texto n
   const sel = await tabs.locator('[aria-selected=true]').innerText(); ok(/Ajustes/i.test(sel), 'arrastar não chegou à última aba: ' + sel);
   const ex = await p.evaluate(() => document.querySelector('.tabs .lens')?.closest('.tabs') != null);
   ok(ex, 'lente ausente'); await p.screenshot({ path: OUT + '/e10d-tabs.png' }); await ctx.close();
+});
+
+// ---------- 11. QA etapa 3: vidro sem imagem presa e folhas com teclado ----------
+await t('UI 11a · o "+XP" que voa até o avatar sai do DOM no fim (não fica preso no vidro)', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .pin[aria-label^="Trabalho"]').click(); await p.waitForTimeout(700);
+  await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(300);
+  ok(await p.locator('.xpfly').count() === 1, 'sem +XP voando');
+  ok(await p.locator('.xpfly').getAttribute('data-glass-skip') !== null, '+XP sem data-glass-skip');
+  await p.waitForTimeout(1500);
+  ok(await p.locator('.xpfly').count() === 0, '+XP ficou preso no DOM');
+  await ctx.close();
+});
+await t('UI 11b · teclado: a folha sobe acima dele e cabe no que sobra da tela', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  await ctx.addInitScript(() => { const f = new EventTarget(); f.height = innerHeight; f.offsetTop = 0; f.width = innerWidth; Object.defineProperty(window, 'visualViewport', { value: f, configurable: true }); window.__kb = h => { f.height = h; f.dispatchEvent(new Event('resize')); }; });
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(700);
+  const full = await p.locator('.sheet').boundingBox();
+  await p.evaluate(() => window.__kb(844 - 336)); await p.waitForTimeout(700);   // teclado de ~336 px
+  const r = await p.locator('.sheet').boundingBox();
+  ok(r.y + r.height <= 844 - 336 + 1, 'folha ainda sob o teclado: base ' + (r.y + r.height));
+  ok(r.y >= 0, 'folha saiu pelo topo: ' + r.y);
+  await p.screenshot({ path: OUT + '/e11b-keyboard.png' });
+  await p.evaluate(() => window.__kb(844)); await p.waitForTimeout(700);
+  const back = await p.locator('.sheet').boundingBox(); ok(Math.abs(back.y + back.height - (full.y + full.height)) < 3, 'folha não voltou: ' + (back.y + back.height) + ' vs ' + (full.y + full.height));
+  await ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
