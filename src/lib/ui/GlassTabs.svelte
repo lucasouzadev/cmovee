@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { glass } from '../glass/action';
 
   // Abas com lente de vidro que viaja até a aba escolhida (GlassTabs da biblioteca, em Svelte, no mesmo motor).
@@ -12,9 +13,10 @@
     if (!b) return;
     const next = { x: b.offsetLeft, w: b.offsetWidth };
     if (ready && next.x !== at.x) { moving = true; clearTimeout(timer); timer = setTimeout(() => (moving = false), 260); }
-    at = next;
+    if (next.x !== at.x || next.w !== at.w) at = next;   // objeto novo a cada medida refazia o efeito sem parar (effect_update_depth_exceeded)
   }
-  $effect(() => { void value; measure(); ready = true; });
+  // Só `value` dispara a medida: measure() lê e escreve `at` e `ready`, e dentro do efeito isso o fazia depender do que ele mesmo muda.
+  $effect(() => { void value; untrack(() => { measure(); ready = true; }); });
   $effect(() => { const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect(); });
 
   // Arrastar: segurar e deslizar leva a lente de aba em aba (não só o toque). A escolha segue o dedo; o toque simples também cai aqui.
