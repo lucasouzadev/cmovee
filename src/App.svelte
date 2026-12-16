@@ -728,7 +728,7 @@
           <button class="row" onclick={() => push({ k: 'pWhere', target: d.id })}><i><Icon name="map-pin" /></i><span><b>{msg.head_where()}</b><small>{d.address ?? msg.pos_saved()}</small></span><span class="end"><span class="chev"></span></span></button>
         </div>
         <div class="group gap">
-          <button class="row danger" style="--c:#ff6b6b" onclick={() => (sure = { k: 'place', id: d.id, name: d.name })}><i><Icon name="trash" /></i><span><b>{msg.remove_place()}</b></span><span class="end"></span></button>
+          <button class="row danger" style="--c:var(--bad)" onclick={() => (sure = { k: 'place', id: d.id, name: d.name })}><i><Icon name="trash" /></i><span><b>{msg.remove_place()}</b></span><span class="end"></span></button>
         </div>
       {/if}
 
@@ -832,7 +832,7 @@
   .me-btn .track { stroke: transparent; }
   .me-btn .fill { stroke: var(--home); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
   .me-btn img, .me-btn span { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
-  .me-btn span { display: grid; place-items: center; background: #262626; font-size: 15px; font-weight: 600; color: var(--ink2); }
+  .me-btn span { display: grid; place-items: center; background: #262626; font-size: 15px; font-weight: 600; color: #cfcfcf; }   /* disco escuro nos dois temas: iniciais claras fixas */
   .me-btn .anon { padding: 10px; color: var(--dim); background: none; }
   .me-btn .anon :global(svg) { width: 100%; height: 100%; }
   .me-btn b { position: absolute; right: -4px; bottom: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--home); color: #111; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 3px var(--bg); }
@@ -840,16 +840,18 @@
   i.wait { background: #c9a227; animation: blink 1.4s infinite; }
   i.bad { background: #ff5a5a; }
   @keyframes blink { 50% { opacity: .35; } }
-  .advice { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 86px); width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 9px 14px; border-radius: 16px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0004; pointer-events: none; backdrop-filter: blur(10px); }
+  /* O aviso é da bússola: no mesmo nível dos botões dela (z 1), por baixo de cortina, folha, mapa e diálogo. Com z 30 ele ficava por cima da folha
+     quando ela subia até ele (aparelho baixo, folha cheia) e escondia "Voltar", "Fechar" e o título. */
+  .advice { position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 86px); width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 9px 14px; border-radius: 16px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0004; pointer-events: none; backdrop-filter: blur(10px); }
   .advice.warn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 53%, transparent), 0 6px 20px #0004; }
-  .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: #3a3a3a; pointer-events: none; }
+  .osm { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10px; color: var(--faint); pointer-events: none; }
 
   /* Pílula principal: escura com fio fino; a cor entra só no ícone (o lugar que você segue). */
   .pill { position: fixed; z-index: 1; left: 50%; bottom: calc(max(6svh, 40px) + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; width: max-content; min-width: 200px; max-width: calc(100vw - 32px); padding: 0 28px 0 22px; border-radius: 29px;
     background: var(--surf); color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .3s; }
   .pill:active { transform: scale(.96); }
   .pill > span { overflow: hidden; min-width: 0; }
-  .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c); }
+  .pill i { width: 22px; height: 22px; flex: none; display: block; color: var(--c-ink, var(--c)); }
   .pill .plus { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--home); color: #111; }
   .pill.goal { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
   .pill.arrived { animation: glow 1.6s ease-in-out 3; }
@@ -858,7 +860,7 @@
   .invite { position: fixed; z-index: 2; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom) * .3); max-width: 560px; margin: 0 auto; padding: 26px 20px 18px; border-radius: 30px;
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); animation: up .45s cubic-bezier(.2,.9,.3,1.05); }
   @keyframes up { from { transform: translateY(110%); } }
-  .invite i { display: block; width: 28px; height: 28px; margin-bottom: 14px; color: var(--home); }
+  .invite i { display: block; width: 28px; height: 28px; margin-bottom: 14px; color: var(--home-ink); }
   .invite h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
   .invite p { margin: 8px 0 20px; font-size: 15px; font-weight: 400; color: var(--dim); }
   .invite .btn { width: 100%; }
@@ -869,12 +871,12 @@
   .mission.isOpen .row:active { background: none; }
   .row i.off { opacity: .45; }
   .row em { font-style: normal; }
-  .row em[data-p='3'] { color: #ff7a6b; } .row em[data-p='2'] { color: #d9b54a; }
+  .row em[data-p='3'] { color: var(--bad); } .row em[data-p='2'] { color: var(--prio-mid); }
   .more { padding: 0 10px 10px 50px; display: flex; flex-direction: column; gap: 4px; animation: open .28s cubic-bezier(.2,.8,.2,1); }
   @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
   .notes { font-size: 15px; font-weight: 400; color: var(--ink2); margin-bottom: 4px; }
   .cond { font-size: 14px; font-weight: 400; color: var(--dim); }
-  .cond.ok { color: #c9c9c9; }
+  .cond.ok { color: var(--ink2); }
   .acts { margin: 10px 0 0 -40px; }
 
   .status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 400; color: var(--dim); }
@@ -885,14 +887,14 @@
   .empty .btn { width: 100%; }
   /* Topo do lugar: ícone solto na cor do lugar, endereço embaixo. Sem caixa, sem brilho. */
   .hero { display: flex; align-items: center; gap: 14px; padding: 2px 0 18px; }
-  .hero i { flex: none; width: 34px; height: 34px; color: var(--c); }
+  .hero i { flex: none; width: 34px; height: 34px; color: var(--c-ink, var(--c)); }
   .hero p { font-size: 14px; font-weight: 400; color: var(--dim); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .gap { margin-top: 10px; }
   .val { max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .sw { width: 20px !important; height: 20px !important; border-radius: 50%; background: var(--s); }
-  .row.need small { color: #d9b54a; }
+  .row.need small { color: var(--prio-mid); }
   .who { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
-  .tile { flex: none; width: 50px; height: 50px; padding: 12px; border-radius: 14px; color: var(--c); background: var(--fill); }
+  .tile { flex: none; width: 50px; height: 50px; padding: 12px; border-radius: 14px; color: var(--c-ink, var(--c)); background: var(--fill); }
   .big { font-size: 19px; font-weight: 600; min-height: 50px; }
   .full { width: 100%; }
 
