@@ -56,7 +56,7 @@
 
 <style>
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-  .grid button { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 4px 8px; border-radius: 18px; background: rgb(var(--w) / 0.04); color: var(--c, var(--ink)); box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s, background .15s, transform .12s; }
+  .grid button { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 4px 8px; border-radius: 18px; background: rgb(var(--w) / 0.04); color: var(--c-ink, var(--c, var(--ink))); box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s, background .15s, transform .12s; }
   .grid button :global(svg) { width: 26px; height: 26px; flex: none; }
   .grid button:active { transform: scale(.94); }
   .grid button small { font-size: 11px; color: var(--dim); }

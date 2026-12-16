@@ -30,7 +30,7 @@
 </script>
 
 <button class="veil" onclick={onclose} transition:fadeBg aria-label={msg.close()}></button>
-<div class="card" role="alertdialog" aria-label={msg.lv_aria({ level })} transition:pop>
+<div class="card on-dark" role="alertdialog" aria-label={msg.lv_aria({ level })} transition:pop>
   <div class="ring">
     <svg viewBox="0 0 160 160" aria-hidden="true">
       <circle cx="80" cy="80" r="70" class="track" />

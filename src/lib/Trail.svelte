@@ -76,13 +76,13 @@
   .stop.on { background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
   .stop .row { padding-right: 154px; }
   .stop i.off { opacity: .45; }
-  .n { font-size: 15px; font-weight: 700; color: var(--c); }
+  .n { font-size: 15px; font-weight: 700; color: var(--c-ink, var(--c)); }
   .mv { position: absolute; right: 52px; top: 50%; margin-top: -15px; display: flex; }
   .mv :global(.bg) { height: 30px; }
   .mv button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--dim); }
   .mv button:disabled { opacity: .25; }
   .mv svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c); }
+  .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c-ink, var(--c)); }
   .go :global(svg) { width: 20px; height: 20px; }
   .go.on { background: var(--c); color: #0c0c0c; }
   .quick { display: grid; gap: 10px; }
