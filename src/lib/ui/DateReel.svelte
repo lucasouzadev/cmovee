@@ -54,7 +54,7 @@
   .field-row { border-bottom: 1px solid var(--line); }
   .drow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; font-size: 16px; color: var(--ink); }
   .val { min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--fill); font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink); }
-  .val[aria-expanded='true'] { color: var(--home); }
+  .val[aria-expanded='true'] { color: var(--home-ink); }
   .reel { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; margin-bottom: 10px; }
   /* Faixa da escolha: uma lente clara atrás do centro das rodas. */
   .band { position: absolute; left: 0; right: 0; top: 50%; height: 38px; margin-top: -19px; border-radius: 12px; background: rgb(var(--w) / 0.07); box-shadow: inset 0 0 0 1px rgb(var(--w) / 0.06); pointer-events: none; }

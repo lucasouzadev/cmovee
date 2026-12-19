@@ -19,7 +19,7 @@
   import { glass } from './glass/action';
   import { glassDirty, glassHold } from './glass/dirty';
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
-  import { blendHex, mixHex } from './tint';
+  import { blendHex, inkOn, mixHex } from './tint';
   import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig } from './mapView';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
@@ -65,6 +65,9 @@
   // Tema: a paleta do mapa acompanha o app (antes do bairro, que é montado já com a cor certa).
   $effect(() => { if (ready && kept && kept.bright !== bright) { kept.bright = bright; city?.setTheme(bright); } });
   // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
+  // Quanto o chip "onde estou" ocupa do topo (muda com o bairro, a rua e a área segura do aparelho): os pinos de borda começam abaixo dele.
+  $effect(() => { panelTop = panelEl ? panelEl.offsetTop : Infinity; });
+  $effect(() => { void where.bairro; void where.perto; whereBottom = whereEl ? whereEl.offsetTop + whereEl.offsetHeight : 0; });
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
   // Ilhas: lugares fora do bairro (até 4 km, os 6 mais perto) ganham ~250 m de mapa em volta.
@@ -290,6 +293,13 @@
   // Pino fora da tela fica preso na borda, menor, para você saber para que lado está.
   // "Fora" = atrás da câmera ou além do cartão; aí o lugar vem da direção (ux, uy) a partir do centro, não da projeção.
   const EDGE = 34;
+  /** Folga entre o chip "onde estou" e o centro de um pino de borda (meio disco de 30 px, mais ar). */
+  const WHERE_ROOM = 26;
+  let whereEl = $state<HTMLElement>();
+  let whereBottom = $state(0);
+  // Painel do lugar aberto ocupa o rodapé; em tela baixa ele cobria o pino escolhido. O topo dele vira o limite de baixo dos pinos.
+  let panelEl = $state<HTMLElement>();
+  let panelTop = $state(Infinity);
   type Box = { l: number; r: number; t: number; b: number };
   // Onde a semirreta que sai de c na direção u bate na caixa, e em que lado.
   const ray = (c: { x: number; y: number }, ux: number, uy: number, box: Box) => {
@@ -327,7 +337,8 @@
 
   const clampPin = (p: { id: string; x: number; y: number; front: boolean; ux: number; uy: number; d: number; reach: number }) => {
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
-    const box = { l: EDGE, r: w - EDGE, t: EDGE + 70, b: h - EDGE - 60 };   // longe dos botões de cima e da faixa de baixo
+    // longe dos botões de cima, do chip "onde estou" (um pino de borda parado sob ele ficava escondido) e da faixa de baixo
+    const box = { l: EDGE, r: w - EDGE, t: Math.max(EDGE + 70, whereBottom + WHERE_ROOM), b: Math.min(h - EDGE - 60, panelTop - 52) };
     const out = p.d > p.reach * FAR_K || !p.front || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
     if (!out) {
       const x = Math.min(box.r, Math.max(box.l, p.x)), y = Math.min(box.b, Math.max(box.t, p.y));
@@ -442,7 +453,7 @@
       {/if}
     </svg>
     {#if where.bairro}
-      <div class="where" role="status"><b>{where.bairro}</b>{#if where.perto}<small>{where.perto}</small>{/if}</div>
+      <div class="where" role="status" bind:this={whereEl}><b>{where.bairro}</b>{#if where.perto}<small>{where.perto}</small>{/if}</div>
     {/if}
     {#each names as n (n.k + n.t)}
       <span class="nm {n.k}" style="left:{n.x}px;top:{n.y}px" aria-hidden="true">{n.t}</span>
@@ -452,7 +463,7 @@
       {@const at = layout.get(pin.id)}
       {#if p && at}
         {#if at.mode !== 'hidden'}
-        <button class="pin" class:on={picked === p.id} class:chip={at.mode === 'edge'} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--a:{Math.atan2(at.ux, -at.uy)}rad"
+        <button class="pin" class:on={picked === p.id} class:chip={at.mode === 'edge'} class:quiet={!withMissions(p.id)} class:done={isDone(p.id)} style="left:{at.x}px;top:{at.y}px;color:{p.color};--on:{inkOn(p.color)};--a:{Math.atan2(at.ux, -at.uy)}rad"
           onclick={() => tapPin(p, at.edge)} aria-label="{p.name}, {meters(p.distance)}{isDone(p.id) ? msg.pin_done() : ''}">
           {#if at.mode === 'edge'}
             <span class="dot" aria-hidden="true"><i>{#if isDone(p.id)}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{:else}<Icon d={p.icon} />{/if}</i></span>
@@ -510,7 +521,7 @@
   </div>
 
   {#if sel}
-    <div class="panel" transition:rise style="--c:{sel.color}">
+    <div class="panel" bind:this={panelEl} transition:rise style="--c:{sel.color}">
       <div class="head">
         <i><Icon d={sel.icon} /></i>
         <div><b>{sel.name}</b><small>{meters(sel.distance)} daqui</small></div>
@@ -599,7 +610,7 @@
   .nm.via { font-size: 9.5px; font-weight: 500; opacity: .55; }
   .pin { position: absolute; width: 48px; height: 56px; margin: -52px 0 0 -24px; display: grid; place-items: start center; z-index: 1; transform-origin: 50% 92%; transition: transform .2s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
   .drop { position: absolute; left: 6px; top: 2px; width: 36px; height: 47px; overflow: visible; filter: drop-shadow(0 3px 5px #0009); }
-  .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 1px #0006); }
+  .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: var(--on, #fff);   /* tinta que contrasta com a cor do lugar */ filter: drop-shadow(0 1px 1px #0006); }
   .pin i svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   /* Pinos sempre opacos: o estado vem da cor, não de transparência. */
   .pin.quiet .drop { filter: saturate(.7) drop-shadow(0 3px 5px #0009); }
@@ -652,14 +663,14 @@
   .far button { color: #f4f4f4; flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px 0 10px; border-radius: 23px;
     background: #0d0d0dd9; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); text-align: left; }
   .far button.quiet { box-shadow: inset 0 0 0 1px #ffffff1f; }
-  .far i { width: 22px; height: 22px; color: var(--c); }
+  .far i { width: 22px; height: 22px; color: var(--c-ink, var(--c)); }
   .far b { display: block; font-size: 13px; font-weight: 600; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .far small { display: block; font-size: 11px; color: #b4b4b4; font-variant-numeric: tabular-nums; }
   .panel { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; max-height: 55%; overflow-y: auto; padding: 16px 16px 10px; border-radius: 36px; color: var(--ink); /* 44 do cartão − 8 de folga: curvas concêntricas */
     background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
   .head { display: grid; grid-template-columns: 40px 1fr 40px; gap: 12px; align-items: center; padding: 0 0 8px 4px; }
-  .late { color: #ff7a6b; }
-  .head i { width: 40px; height: 40px; padding: 6px; color: var(--c); }
+  .late { color: var(--bad); }
+  .head i { width: 40px; height: 40px; padding: 6px; color: var(--c-ink, var(--c)); }
   .head b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
   .head small { font-size: 13px; color: var(--dim); }
   .x { width: 32px; height: 32px; justify-self: end; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--ink2); }
@@ -670,7 +681,7 @@
   .acts .chip { flex: 1 1 0; max-width: 190px; justify-content: center; }
   .mt b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mt small { display: block; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mt [data-p='3'] { color: #ff7a7a; } .mt [data-p='2'] { color: #e8c24a; }
+  .mt [data-p='3'] { color: var(--bad); } .mt [data-p='2'] { color: var(--prio-mid); }
   .m .chip { min-height: 40px; padding: 0 14px; font-size: 14px; }
   .lock { width: 20px; height: 20px; color: var(--faint); }
   .new { width: 100%; margin: 8px 0 6px; }

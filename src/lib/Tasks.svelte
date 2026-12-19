@@ -97,16 +97,16 @@
   .item .row { padding-right: 58px; }
   .item .row .end { font-size: 13px; }
   .row i.off { opacity: .45; }
-  .row small em { font-style: normal; } small em[data-p='3'] { color: #ff7a7a; } small em[data-p='2'] { color: #e8c24a; }
-  .end.late { color: #ff7a6b; }
-  .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c); }
+  .row small em { font-style: normal; } small em[data-p='3'] { color: var(--bad); } small em[data-p='2'] { color: var(--prio-mid); }
+  .end.late { color: var(--bad); }
+  .go { position: absolute; right: 8px; top: 50%; width: 38px; height: 38px; margin-top: -19px; display: grid; place-items: center; border-radius: 50%; background: var(--fill2); color: var(--c-ink, var(--c)); }
   .go :global(svg) { width: 20px; height: 20px; }
   .go.on { background: var(--c); color: #0c0c0c; }
-  .n { font-size: 15px; font-weight: 700; color: var(--c); }
-  .trail-link { margin: 0 -10px; color: var(--home); }
+  .n { font-size: 15px; font-weight: 700; color: var(--c-ink, var(--c)); }
+  .trail-link { margin: 0 -10px; color: var(--home-ink); }
   .trail-link b { color: var(--ink); }
   .go:active { transform: scale(.94); }
-  .row.done { opacity: .6; }
+  .row.done { opacity: .75; }
   .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }
   .why { color: var(--dim); }
 </style>
