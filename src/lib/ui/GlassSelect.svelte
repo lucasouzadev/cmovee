@@ -61,5 +61,5 @@
   [role='option'].on { background: transparent; }
   [role='option'] b { display: block; font-size: 15px; font-weight: 500; color: var(--ink); }
   [role='option'] small { display: block; font-size: 12px; color: var(--dim); }
-  [role='option'] svg { width: 18px; height: 18px; fill: none; stroke: var(--home); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  [role='option'] svg { width: 18px; height: 18px; fill: none; stroke: var(--home-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 </style>

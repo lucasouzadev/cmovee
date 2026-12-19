@@ -39,7 +39,7 @@
   .skip { position: absolute; top: 16px; right: 18px; color: var(--dim); font-size: 14px; padding: 6px; }
   .step { min-height: 190px; animation: in .35s cubic-bezier(.2,.8,.2,1); }
   @keyframes in { from { transform: translateX(18px); opacity: 0; } }
-  .step i { display: block; width: 36px; height: 36px; margin-bottom: 18px; color: var(--home); }
+  .step i { display: block; width: 36px; height: 36px; margin-bottom: 18px; color: var(--home-ink); }
   h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; margin-bottom: 10px; }
   p { font-size: 16px; line-height: 1.45; font-weight: 400; color: var(--dim); }
   .go { width: 100%; }

@@ -37,8 +37,8 @@
   .act { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 22px 0 16px; border-radius: 24px; background: var(--fill2); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.01em; transition: transform .2s cubic-bezier(.2,1.4,.4,1), color .3s; }
   .act:active { transform: scale(.97); }
   .act:focus-visible { outline: 2px solid rgb(var(--w) / .5); outline-offset: 2px; }
-  .act.ok { color: var(--home); }
-  .act.bad { color: #ff7a6b; }
+  .act.ok { color: var(--home-ink); }
+  .act.bad { color: var(--bad); }
   .act.pulse { animation: swell .6s cubic-bezier(.2,1.3,.4,1); }
   @keyframes swell { 40% { transform: scale(1.04); } }
   .ico { width: 22px; height: 22px; flex: none; }

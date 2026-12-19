@@ -58,7 +58,7 @@
   /* Raio dos botões = 38 do painel − 22 de folga + o que falta para a cápsula: cápsula de 48px. */
   .foot button { height: 48px; border-radius: 24px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
   .main { background: var(--fill2); color: var(--ink); }
-  .main.destructive { color: #ff5a5f; }
+  .main.destructive { color: var(--bad); }
   .quiet { color: var(--dim); }
   .foot button:focus-visible { outline: 2px solid rgb(var(--w) / .5); outline-offset: -2px; }
   .foot button:active { transform: scale(.97); }

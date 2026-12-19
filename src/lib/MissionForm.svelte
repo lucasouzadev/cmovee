@@ -167,5 +167,5 @@
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; min-height: 40px; border-radius: 20px; background: var(--field); color: var(--dim); font-size: 13px; }
   .days button.on { background: var(--ink); color: var(--surf); }
-  .bad { color: #ff7a7a; font-size: 14px; }
+  .bad { color: var(--bad); font-size: 14px; }
 </style>

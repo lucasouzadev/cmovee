@@ -29,3 +29,16 @@ export function arcGlow(pins: { color: string; d: number }[], span = 24, reach =
     .filter(p => p.w > 0.06)
     .sort((a, b) => a.t - b.t);
 }
+
+const lum = (c: [number, number, number]) => {
+  const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Razão de contraste WCAG entre duas cores #rrggbb. */
+export const contrastHex = (a: string, b: string) => {
+  const la = lum(rgb(a)), lb = lum(rgb(b));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+};
+/** Tinta do ícone dentro do pino do lugar: branca enquanto passar de 3:1 (como sempre foi), escura quando a cor é clara demais.
+ *  Branco fixo sumia no amarelo e no laranja (1,4 a 2:1). */
+export const inkOn = (color: string) => (contrastHex('#ffffff', color) >= 3 ? '#ffffff' : '#111111');

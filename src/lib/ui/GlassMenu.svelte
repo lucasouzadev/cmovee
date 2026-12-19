@@ -48,7 +48,7 @@
     border-radius: 22px; background: #262626e8; -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 14px 40px #000a; display: grid; }
   button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: 16px; font-size: 16px; font-weight: 500; text-align: left; color: var(--ink); white-space: nowrap; }
   button:hover, button:focus-visible { background: rgb(var(--w) / 0.08); outline: 0; }
-  button.danger { color: #ff7a6b; }
+  button.danger { color: var(--bad); }
   i { width: 20px; height: 20px; color: var(--ink2); display: grid; }
   @media (prefers-reduced-motion: reduce) { .menu { transition: none; } }
 </style>

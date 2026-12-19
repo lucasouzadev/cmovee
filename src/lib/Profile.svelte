@@ -136,7 +136,7 @@
       <button class="row" onclick={ontasks}>
         <i><Icon name="check" /></i>
         <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? msg.see_follow() : msg.create_one()}</small></span>
-        <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="color:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
+        <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="--c:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
       </button>
     </div>
 
@@ -223,8 +223,8 @@
   header { display: grid; justify-items: center; }
   .avatar { position: relative; width: 112px; height: 112px; display: grid; place-items: center; cursor: pointer; }
   .face { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #141414; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--bg); }
-  .face b { font-size: 36px; font-weight: 600; color: var(--ink2); }
-  .face .anon { width: 44px; height: 44px; color: var(--faint); }
+  .face b { font-size: 36px; font-weight: 600; color: #cfcfcf; }   /* o disco é escuro nos dois temas */
+  .face .anon { width: 44px; height: 44px; color: #707070; }
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   .avatar:focus-visible { outline: 2px solid rgb(var(--w) / .53); outline-offset: 4px; border-radius: 50%; }
   .avatar:active .face { transform: scale(.96); }
@@ -245,11 +245,11 @@
   .bar { height: 10px; margin-top: 12px; border-radius: 2px; background: var(--dot); overflow: hidden; }
   .bar i { position: relative; display: block; height: 100%; background: var(--home); transition: width .9s cubic-bezier(.2,.8,.2,1); }
   .bar i::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 10px; background: repeating-conic-gradient(var(--bg) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
-  p.lost { margin: 8px 0 0; font-size: 12px; color: #ff7a6b; }
+  p.lost { margin: 8px 0 0; font-size: 12px; color: var(--bad); }
   .tasks { margin-top: 8px; }
   .tasks .row > i { color: var(--ink); }
   .minis { display: flex; gap: 6px; }
-  .minis i { display: block; width: 18px; height: 18px; }
+  .minis i { display: block; width: 18px; height: 18px; color: var(--c-ink, var(--c)); }
 
   /* Prateleira de adesivos: soltos e sobrepostos, como numa folha; rola de lado. */
   .shelf { display: flex; margin: 8px calc(-1 * var(--side)) 0; padding: 14px var(--side) 10px; overflow-x: auto; overflow-y: visible; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: var(--side); }
@@ -265,7 +265,7 @@
 
   .mail { width: 100%; margin-top: 8px; }
   .mailbtn { width: 100%; margin-top: 8px; }
-  .note.bad { color: #ff7a6b; }
+  .note.bad { color: var(--bad); }
   .note { margin-top: 8px; font-size: 12px; font-weight: 400; color: var(--faint); }
 
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 112px; padding-top: 10px; }
