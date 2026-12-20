@@ -23,6 +23,7 @@ const defs = [
   { id: 'f', name: 'Niterói', iconName: 'house', icon: '@', color: '#9b8cff' }].map(d => ({ ...d, icon: phos(d.iconName) }));
 const pos = { w: { lat: me.latitude - 0.002, lon: me.longitude }, h: { lat: me.latitude + 0.0006, lon: me.longitude }, g: { lat: me.latitude + 0.002, lon: me.longitude + 0.001 }, m: { lat: me.latitude, lon: me.longitude + 0.004 }, f: { lat: me.latitude + 0.09, lon: me.longitude } };
 const mk = (id, title, placeId, hours, priority, status, extra = {}) => ({ id, title, notes: '', placeId, due: Date.now() + hours * 36e5, conditions: [], status, priority, ...extra });
+const NE = [0.040, 0.044, 0.048, 0.052, 0.056, 0.060, 0.064];   // longitudes ao nordeste (lat +0,1): ângulos variados até a quina
 const base = (extra = {}) => ({ 'bussola.vista.v1': 'bussola', 'bussola.intro.v1': true, 'bussola.nome.v1': 'Mira Kim', 'bussola.lugares-defs.v1': defs, 'bussola.lugares.v1': pos, ...extra });
 const done = Array.from({ length: 6 }, (_, i) => mk('x' + i, 'Feita ' + i, ['w', 'h', 'g'][i % 3], 0, 2, 'done', { doneAt: Date.now() - i * D - 36e5, xp: 25, due: Date.now() - i * D }));
 const many = [mk('a', 'Reunião com o time', 'w', 3, 3, 'open', { notes: 'Levar o relatório e a planilha de custos.', conditions: [{ kind: 'weekdays', days: [1, 2, 3, 4, 5] }] }), mk('b', 'Treino de pernas', 'g', 5, 2, 'open', { step: 1 }), mk('c', 'Comprar frutas', 'm', 8, 1, 'open', { step: 2 }), mk('d', 'Pagar a conta de luz', 'h', -2, 2, 'open'), ...done];
@@ -98,6 +99,19 @@ const scenarios = [
       if (!at(c => c.y < 0.3)) out.push('nenhum indicador na faixa de cima');
       if (!at(c => c.x < 0.2)) out.push('nenhum indicador na borda esquerda');
       if (!at(c => c.x > 0.8)) out.push('nenhum indicador na borda direita');
+      return out;
+    } },
+  // O traço de borda anda pelo contorno arredondado: lugares ao nordeste em ângulos variados; um deles cai na quina e o traço curva (caixa com largura E altura),
+  // e nenhum sai do cartão.
+  { name: 'mapa: arco de proximidade no canto curvo', seed: base({ 'bussola.lugares.v1': { ...pos, ...Object.fromEntries(NE.map((lon, i) => ['ne' + i, { lat: me.latitude + 0.1, lon: me.longitude + lon }])) },
+      'bussola.lugares-defs.v1': [...defs, ...NE.map((_, i) => ({ ...defs[0], id: 'ne' + i, name: 'Longe NE' + i }))],
+      'bussola.missoes.v1': NE.map((_, i) => mk('fne' + i, 'Longe NE' + i, 'ne' + i, 6, 1, 'open', { due: Date.now() + 3600e3 })) }), scope: CARD, go: mapOpen,
+    after: async p => {
+      const rs = await p.locator('.card svg.over path.rim').evaluateAll(els => els.map(e => { const b = e.getBBox(), c = e.ownerSVGElement.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, cw: c.width, ch: c.height }; }));
+      if (!rs.length) return ['não apareceu nenhum traço de borda para lugares fora da vista'];
+      const out = [];
+      if (rs.some(r => r.x < 0 || r.y < 0 || r.x + r.w > r.cw || r.y + r.h > r.ch)) out.push('um traço sai do cartão');
+      if (!rs.some(r => r.w > 14 && r.h > 14)) out.push('nenhum traço curva no canto: ' + rs.map(r => `${r.w.toFixed(0)}×${r.h.toFixed(0)}`).join(', '));
       return out;
     } },
   { name: 'mapa: pino aberto (painel do lugar)', seed: base({ 'bussola.missoes.v1': many }), scope: CARD, go: async p => { await mapOpen(p); await click(p, p.locator('.card .pin').first(), 900); } },
