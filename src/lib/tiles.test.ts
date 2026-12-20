@@ -55,6 +55,13 @@ describe('blocos de mapa', () => {
     expect(isPlaceClass('bus')).toBe(false); expect(isPlaceClass('bicycle_parking')).toBe(false);
     expect(isPlaceClass('hospital')).toBe(true); expect(isPlaceClass('restaurant')).toBe(true);
   });
+  test('zonas de uso do solo viram chão com tom (residencial, comercial, escola…)', () => {
+    const sp = parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 900);
+    expect(sp.zones.length).toBeGreaterThan(5);
+    expect(merge([sp], mid(paulista), 0, 900).zones?.length).toBeLessThanOrEqual(300);
+    const br = parseTile(load('barra-14-6219-9266.mvt'), barra, mid(barra), 3000);
+    expect(br.zones.length).toBeGreaterThan(0);
+  });
   test('visão cresce com a velocidade: a pé 400 m, carro até 2,5 km', () => {
     expect(visionAhead(null)).toBe(400); expect(visionAhead(1.4)).toBe(400); expect(visionAhead(8)).toBe(360 < 400 ? 400 : 360);
     expect(visionAhead(14)).toBe(630); expect(visionAhead(100)).toBe(2500);
@@ -63,7 +70,7 @@ describe('blocos de mapa', () => {
     const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 550);
     const a = merge([p, p], c, 0), b = merge([p], c, 0);
     expect(a.buildings.length).toBe(b.buildings.length);
-    expect(a.buildings.length).toBeLessThanOrEqual(1800);
+    expect(a.buildings.length).toBeLessThanOrEqual(3000);
     const d = a.buildings.map(x => Math.hypot(...x.ring[0]));
     expect([...d].sort((x, y) => x - y)).toEqual(d);   // mais perto primeiro
   });

@@ -14,7 +14,7 @@ import { RING_MIN } from './ring';
 export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_URL ?? 'https://mapa.ponto.club/sudeste.pmtiles');
 export const Z = 14;
 export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
-const MAX = 1800;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
+const MAX = 3000;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
 const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
 
@@ -44,6 +44,8 @@ export function tilesAround(c: Fix, radius = TILE_RADIUS, z = Z): Tile[] {
 // ---------------------------------------------------------------- conversão: bloco vetorial → Area
 const ROAD_W: Record<string, number> = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, minor: 6, service: 3.5, busway: 5, raceway: 8 };
 const RIVER_W: Record<string, number> = { river: 9, canal: 9, stream: 3 };
+// Zonas de uso do solo: chão com tom próprio, para o bairro não ser um vazio liso onde o OSM não tem prédio.
+const ZONE = new Set(['residential', 'commercial', 'retail', 'industrial', 'school', 'university', 'college', 'hospital', 'military', 'railway', 'quarry', 'construction', 'garages']);
 const GREEN = new Set(['park', 'garden', 'playground', 'cemetery', 'village_green', 'recreation_ground']);
 /** Classes de `poi` que valem um nome na tela (OpenMapTiles). O resto (ponto de ônibus, bicicletário, abrigo…) é ruído. */
 const PLACE = new Set(['hospital', 'school', 'college', 'university', 'library', 'museum', 'attraction', 'theme_park', 'stadium', 'sports_centre', 'pitch', 'swimming', 'park',
@@ -59,8 +61,8 @@ function heightOf(h: unknown, seed: number) {
   return Math.min(150, Math.max(3, m));
 }
 
-type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'pitches' | 'names'>>;
-export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], pitches: [], names: [] });
+type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'zones' | 'pitches' | 'names'>>;
+export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], zones: [], pitches: [], names: [] });
 
 /**
  * Um bloco (MVT já descomprimido) → peças do bairro em metros, relativas a `center`. Só fica o que está a
@@ -121,6 +123,7 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     if (f.type !== 3) return;
     const c = String(p.class);
     if (GREEN.has(c)) out.parks.push(...polys(f));
+    else if (ZONE.has(c)) out.zones.push(...polys(f));
     else if (c === 'pitch' || c === 'track' || c === 'stadium') out.pitches.push(...polys(f));
   });
   // Nomes: o que diz ao usuário "isto aqui é a praia / o morro / o bairro", mesmo onde o mapa é só chão.
@@ -184,6 +187,7 @@ export function merge(parts: Parts[], center: Fix, at = Date.now(), radius = TIL
     parks: cap(dedupe(all.parks, rk), dist, 400),
     sand: cap(dedupe(all.sand, rk), dist, 200),
     lots: cap(dedupe(all.lots, rk), dist, 200),
+    zones: cap(dedupe(all.zones, rk), dist, 300),
     pitches: cap(dedupe(all.pitches, rk), dist, 300),
     names: pickNames(all.names),
     trees: [],   // o bloco não traz árvores soltas; árvores aparecem só nos bairros vindos da Overpass

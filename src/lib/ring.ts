@@ -5,8 +5,9 @@
 // Lugares salvos fora do anel continuam como ilhas (islands.ts).
 // Sem importações: as regras daqui servem a App, tiles, islands e advisories sem puxar o leitor de blocos.
 
-/** Raio do anel a pé ou parado (m): o bairro de sempre. A bússola mostra ~215 m, então sobra margem. */
-export const RING_MIN = 550;
+/** Raio do anel a pé ou parado (m). Era 550; subiu para 700 no lote 7 para o mapa não terminar tão perto (QA: "muito espaço vazio").
+ *  Medido (scripts/medir-quadros.mjs, CPU 4×): arrastar −2 a −3 quadros e +5 MB de memória. A bússola mostra ~215 m. */
+export const RING_MIN = 700;
 /** Raio máximo do anel (m): acima disso o limite de prédios corta e o custo de montar só cresce (medição no RJ). */
 export const RING_MAX = 1000;
 /** Ilhas só até esta distância do anel (mais longe, arrastar até lá não faz sentido). */

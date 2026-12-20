@@ -15,7 +15,7 @@ export type Area = {
   roads: { pts: Ring; w: number }[];
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
-  paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; pitches?: Ring[];
+  paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; zones?: Ring[]; pitches?: Ring[];
   names?: Label[];
 };
 
