@@ -3,8 +3,8 @@ import { areaFromTiles, tilesOn } from './tiles';
 
 /** Bairro em metros, relativo a `center`. x = leste, y = norte. */
 export type Ring = [number, number][];
-/** Nome escrito no mapa: bairro, água, parque, morro ou avenida. `x`,`y` em metros a partir de `center`. */
-export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via'; x: number; y: number };
+/** Nome escrito no mapa: bairro, água, parque, morro, avenida, rua pequena ou estabelecimento. `x`,`y` em metros a partir de `center`. */
+export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via' | 'rua' | 'lugar'; x: number; y: number };
 
 export type Area = {
   info?: string;
@@ -15,7 +15,7 @@ export type Area = {
   roads: { pts: Ring; w: number }[];
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
-  paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; pitches?: Ring[];
+  paths?: Ring[]; trees?: [number, number][]; sand?: Ring[]; lots?: Ring[]; zones?: Ring[]; pitches?: Ring[];
   names?: Label[];
 };
 

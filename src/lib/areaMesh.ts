@@ -141,9 +141,10 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
   };
   const basic = (c: number) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
   const thin = (g: THREE.BufferGeometry, color: number, opacity: number) => g.getAttribute('position').count && group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
-  const sand = area.sand ?? [], lots = area.lots ?? [], pitches = area.pitches ?? [], paths = area.paths ?? [], trees = area.trees ?? [];
+  const zones = area.zones ?? [], sand = area.sand ?? [], lots = area.lots ?? [], pitches = area.pitches ?? [], paths = area.paths ?? [], trees = area.trees ?? [];
 
   // Chão: areia, parques, estacionamentos e quadras, cada um num tom; contornos finos separam um do outro.
+  put(zones.map(r => flat(r, 0.002)), basic(paint('zone')));   // por baixo de tudo: só dá tom ao chão
   put(sand.map(r => flat(r, 0.003)), basic(paint('sand')));
   put(area.parks.map(r => flat(r, 0.004)), basic(paint('park')));
   put(lots.map(r => flat(r, 0.005)), basic(paint('lot')));

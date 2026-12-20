@@ -216,7 +216,7 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   ok(await p.getByText('crie outra missão primeiro').count() === 0, 'explicação do encadeamento ainda aparece');
   ok((await p.locator('.acc .acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
-  await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
+  await p.locator('label.check:has(input.cb) input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
   const r = await p.locator('.acc .acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
 });
@@ -687,6 +687,19 @@ await t('UI 14a · GPS esperando (ponto piscando na folha de Lugares): parado, o
   await p.evaluate(() => { window.__soiled = []; }); await p.waitForTimeout(2000);
   const got = await p.evaluate(() => window.__soiled); await ctx.close();
   ok(got.length === 0, `${got.length} avisos: ${[...new Set(got)].join(', ')}`);
+});
+await t('UI 15a · missão programada: em espera com a hora, e libera sozinha quando chega', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [mk('s', 'Treinar', 'g', 5, 2, 'open', { startAt: Date.now() + 16000 })] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  await p.locator('.tasks .row').first().click(); await p.waitForTimeout(700);
+  const why = await p.locator('.why').first().innerText(); ok(/come[çc]a/i.test(why) && /\d{1,2}:\d{2}/.test(why), 'sem a hora de começar: ' + why);
+  ok(await p.locator('.row i.off').count() === 1, 'missão agendada deveria estar em espera (cadeado)');
+  await p.waitForTimeout(17000);
+  ok(await p.locator('.why').count() === 0, 'continuou em espera depois da hora: ' + await p.locator('.why').allInnerTexts());
+  // O aviso "Hora de começar" aparece (6 s) quando startAt chega com o app aberto.
+  const avisos = await p.locator('.notice').allInnerTexts();
+  ok(avisos.some(x => /Hora de começar|Perto de/.test(x)), 'faltou o aviso na hora marcada; vi: ' + JSON.stringify(avisos));
+  await ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

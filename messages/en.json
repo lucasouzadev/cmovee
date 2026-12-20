@@ -417,5 +417,13 @@
  "advice_offline": "No internet. The map only shows what has already loaded.",
  "advice_slow": "Slow internet. The map may take a while to fill in.",
  "advice_far": "Destination {km} away, beyond the map's reach. The compass shows the direction.",
- "advice_rain": "It is raining where you are. Watch the ground and visibility."
+ "advice_rain": "It is raining where you are. Watch the ground and visibility.",
+ "starts_at": "Starts {when}",
+ "form_start_on": "Schedule a start",
+ "form_start_hint": "Waits until then, then joins the compass",
+ "form_start_err": "The start must be before the deadline.",
+ "n_start_title": "Time to start",
+ "n_near_title": "Near {place}",
+ "n_near_body": "{title} can start now.",
+ "form_start_label": "Starts at"
 }

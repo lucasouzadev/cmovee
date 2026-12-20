@@ -53,7 +53,7 @@
   import { confirmToken, notifyEvent, syncReminders } from './lib/remindersSync';
   import type { EventInfo, EventKind } from './lib/reminders';
   import { BASIC } from './lib/iconsBasic';
-  import { ARRIVED, DWELL, arrivedNow, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, trailOf, endOfDay, purgeToday, type Mission, type PlaceDef, type World } from './lib/missions';
+  import { ARRIVED, DWELL, arrivedNow, startAlerts, HERE, PRIORITIES, describe, locked, met, timeLeft, uid, xpFor, quitXp, missing, rulesSummary, trailAdd, trailDrop, trailMove, trailNext, trailOf, endOfDay, purgeToday, type Mission, type PlaceDef, type World } from './lib/missions';
   import { locate, start as origin } from './lib/mock';
 
   let missions = $state(loadMissions() ?? []);
@@ -454,6 +454,21 @@
   }
   // O instante do toque é a identidade do aviso: ligar, desligar e ligar de novo na mesma hora manda os três.
   const setAuto = (v: boolean) => { auto = v; notify(v ? 'auto_on' : 'auto_off', {}, String(Date.now())); };
+  // Missão programada: avisa (toast + vibração) quando a hora chega e quando você chega perto do lugar, uma vez cada.
+  const alerted = new Set<string>();
+  $effect(() => {
+    void now;
+    const list = startAlerts(missions, world, alerted);
+    untrack(() => {
+      for (const { m, kind } of list) {
+        const p = def(m.placeId);
+        navigator.vibrate?.([30, 50, 30]);
+        say(kind === 'near' && p
+          ? { title: msg.n_near_title({ place: p.name }), body: msg.n_near_body({ title: m.title }), icon: p.icon, color: p.color }
+          : { title: msg.n_start_title(), body: m.title, icon: p?.icon, color: p?.color }, 6000);
+      }
+    });
+  });
   const inside = new Map<string, number>();   // desde quando cada missão está dentro do raio
   $effect(() => {
     void now;

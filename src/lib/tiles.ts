@@ -14,7 +14,7 @@ import { RING_MIN } from './ring';
 export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_URL ?? 'https://mapa.ponto.club/sudeste.pmtiles');
 export const Z = 14;
 export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
-const MAX = 1800;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
+const MAX = 3000;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
 const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
 
@@ -44,7 +44,14 @@ export function tilesAround(c: Fix, radius = TILE_RADIUS, z = Z): Tile[] {
 // ---------------------------------------------------------------- conversão: bloco vetorial → Area
 const ROAD_W: Record<string, number> = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, minor: 6, service: 3.5, busway: 5, raceway: 8 };
 const RIVER_W: Record<string, number> = { river: 9, canal: 9, stream: 3 };
+// Zonas de uso do solo: chão com tom próprio, para o bairro não ser um vazio liso onde o OSM não tem prédio.
+const ZONE = new Set(['residential', 'commercial', 'retail', 'industrial', 'school', 'university', 'college', 'hospital', 'military', 'railway', 'quarry', 'construction', 'garages']);
 const GREEN = new Set(['park', 'garden', 'playground', 'cemetery', 'village_green', 'recreation_ground']);
+/** Classes de `poi` que valem um nome na tela (OpenMapTiles). O resto (ponto de ônibus, bicicletário, abrigo…) é ruído. */
+const PLACE = new Set(['hospital', 'school', 'college', 'university', 'library', 'museum', 'attraction', 'theme_park', 'stadium', 'sports_centre', 'pitch', 'swimming', 'park',
+  'restaurant', 'fast_food', 'cafe', 'bar', 'beer', 'bakery', 'ice_cream', 'grocery', 'shop', 'clothing_store', 'pharmacy', 'doctors', 'bank', 'fuel', 'cinema', 'theatre', 'lodging',
+  'place_of_worship', 'police', 'town_hall', 'post', 'railway', 'office', 'cemetery', 'zoo', 'aquarium', 'harbour', 'ferry_terminal', 'gym', 'fitness_centre']);
+export const isPlaceClass = (c: string) => PLACE.has(c);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Altura: o bloco traz `render_height`; sem dado no OSM ele vem 5 (padrão) ou 0, então varia de forma estável. */
@@ -54,8 +61,8 @@ function heightOf(h: unknown, seed: number) {
   return Math.min(150, Math.max(3, m));
 }
 
-type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'pitches' | 'names'>>;
-export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], pitches: [], names: [] });
+type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'zones' | 'pitches' | 'names'>>;
+export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], zones: [], pitches: [], names: [] });
 
 /**
  * Um bloco (MVT já descomprimido) → peças do bairro em metros, relativas a `center`. Só fica o que está a
@@ -116,26 +123,34 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     if (f.type !== 3) return;
     const c = String(p.class);
     if (GREEN.has(c)) out.parks.push(...polys(f));
+    else if (ZONE.has(c)) out.zones.push(...polys(f));
     else if (c === 'pitch' || c === 'track' || c === 'stadium') out.pitches.push(...polys(f));
   });
   // Nomes: o que diz ao usuário "isto aqui é a praia / o morro / o bairro", mesmo onde o mapa é só chão.
   const BAIRRO = new Set(['suburb', 'quarter', 'neighbourhood', 'village', 'hamlet', 'town', 'city', 'island']);
   const VIA = new Set(['motorway', 'trunk', 'primary', 'secondary']);
+  const RUA = new Set(['tertiary', 'minor', 'service', 'living_street', 'pedestrian']);
   const nameOf = (p: Record<string, number | string | boolean>) => {
     const n = p['name:pt'] ?? p.name;
     return typeof n === 'string' && n.length > 1 && n.length <= 40 ? n : '';
   };
-  const label = (k: Label['k'], f: VectorTileFeature, t: string) => {
+  const label = (k: Label['k'], f: VectorTileFeature, t: string, reach = Math.max(radius, NAME_R)) => {
     const g = f.loadGeometry().filter(l => l.length)[0];
     if (!g) return;
     const q = g[Math.floor(g.length / 2)], [x, y] = pt(f.extent, q.x, q.y);
-    if (Math.hypot(x, y) <= Math.max(radius, NAME_R)) out.names.push({ t, k, x, y });
+    if (Math.hypot(x, y) <= reach) out.names.push({ t, k, x, y });
   };
   each('place', (f, p) => { const n = nameOf(p); if (n && BAIRRO.has(String(p.class))) label('bairro', f, n); });
   each('water_name', (f, p) => { const n = nameOf(p); if (n) label('agua', f, n); });
   each('park', (f, p) => { const n = nameOf(p); if (n && f.type === 1) label('verde', f, n); });
   each('mountain_peak', (f, p) => { const n = nameOf(p); if (n) label('morro', f, n); });
-  each('transportation_name', (f, p) => { const n = nameOf(p); if (n && f.type === 2 && VIA.has(String(p.class)) && p.brunnel !== 'tunnel') label('via', f, n); });
+  each('transportation_name', (f, p) => {
+    const n = nameOf(p), c = String(p.class);
+    if (!n || f.type !== 2 || p.brunnel === 'tunnel') return;
+    if (VIA.has(c)) label('via', f, n); else if (RUA.has(c)) label('rua', f, n, radius);
+  });
+  // Estabelecimentos: só o que ajuda a se orientar. Ponto de ônibus, bicicletário e banco de praça são ruído.
+  each('poi', (f, p) => { const n = nameOf(p); if (n && f.type === 1 && isPlaceClass(String(p.class))) label('lugar', f, n, radius); });
   return out;
 }
 
@@ -146,6 +161,16 @@ function dedupe<T>(list: T[], key: (v: T) => string): T[] {
   return list.filter(v => { const k = key(v); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 const rk = (r: Ring) => `${r.length}:${r[0][0]},${r[0][1]}`;
+
+/** Teto de nomes por tipo: ruas e lugares são muitos e, juntos, expulsariam bairro e avenida da lista (cada tipo tem a sua cota). */
+const NAME_CAP: Record<Label['k'], number> = { bairro: 60, agua: 60, verde: 60, morro: 60, via: 60, rua: 80, lugar: 120 };
+function pickNames(all: Label[]): Label[] {
+  const by = new Map<Label['k'], Label[]>();
+  for (const n of dedupe(all, n => `${n.k}:${n.t}`).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))) {
+    const l = by.get(n.k) ?? []; if (l.length < NAME_CAP[n.k]) { l.push(n); by.set(n.k, l); }
+  }
+  return [...by.values()].flat();
+}
 
 /** Junta as peças de vários blocos, tira repetidas e deixa só as mais perto de você, dentro do limite. */
 export function merge(parts: Parts[], center: Fix, at = Date.now(), radius = TILE_RADIUS): Area {
@@ -162,8 +187,9 @@ export function merge(parts: Parts[], center: Fix, at = Date.now(), radius = TIL
     parks: cap(dedupe(all.parks, rk), dist, 400),
     sand: cap(dedupe(all.sand, rk), dist, 200),
     lots: cap(dedupe(all.lots, rk), dist, 200),
+    zones: cap(dedupe(all.zones, rk), dist, 300),
     pitches: cap(dedupe(all.pitches, rk), dist, 300),
-    names: dedupe(all.names, n => `${n.k}:${n.t}`).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).slice(0, 60),
+    names: pickNames(all.names),
     trees: [],   // o bloco não traz árvores soltas; árvores aparecem só nos bairros vindos da Overpass
   };
 }

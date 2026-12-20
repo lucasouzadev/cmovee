@@ -417,5 +417,13 @@
  "advice_offline": "Sin internet. El mapa solo muestra lo que ya cargó.",
  "advice_slow": "Internet lenta. El mapa puede tardar en completarse.",
  "advice_far": "Destino a {km}, fuera del alcance del mapa. La brújula indica la dirección.",
- "advice_rain": "Está lloviendo en tu zona. Cuidado con el piso y la visibilidad."
+ "advice_rain": "Está lloviendo en tu zona. Cuidado con el piso y la visibilidad.",
+ "starts_at": "Empieza {when}",
+ "form_start_on": "Programar inicio",
+ "form_start_hint": "Espera hasta esa hora y entonces entra en la brújula",
+ "form_start_err": "El inicio debe ser antes del plazo.",
+ "n_start_title": "Hora de empezar",
+ "n_near_title": "Cerca de {place}",
+ "n_near_body": "{title} ya puede empezar.",
+ "form_start_label": "Empieza a las"
 }

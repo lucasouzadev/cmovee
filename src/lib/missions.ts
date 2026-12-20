@@ -1,5 +1,6 @@
 import { m as msg } from '../paraglide/messages.js';
 import { BASE_XP } from './xp.js';
+import { dayLabel } from './dayLabel';
 
 // Posição em metros (x leste, y norte) a partir de um ponto de origem. Hoje a minha posição é
 // simulada; no GPS (fase 3) o mesmo modelo recebe latitude/longitude convertidas para metros.
@@ -17,6 +18,8 @@ export type Condition =
 export type Mission = {
   id: string; title: string; notes: string;
   placeId: string | null; due: number;
+  /** Hora de começar (missão programada: "academia às 15h"). Antes dela a missão fica agendada, fora da bússola e da trilha. Sem valor = vale já. */
+  startAt?: number;
   conditions: Condition[]; status: 'open' | 'active' | 'done';
   doneAt?: number; // quando foi concluída; o perfil usa isto no diário
   /** Fechada por desistência (status 'done' + quit): não conta conquista nem dias seguidos. */
@@ -75,7 +78,7 @@ export function describe(c: Condition, w: World): string {
   }
 }
 
-export const locked = (m: Mission, w: World) => !m.conditions.every(c => met(c, w));
+export const locked = (m: Mission, w: World) => isScheduled(m, w.now.getTime()) || !m.conditions.every(c => met(c, w));
 
 /** Até esta distância do lugar, desistir ainda vale metade do XP: você foi até lá. */
 export const NEAR_QUIT = 150;
@@ -84,7 +87,12 @@ export const quitXp = (m: Pick<Mission, 'priority' | 'due'>, distance: number | 
   distance !== undefined && distance <= NEAR_QUIT ? Math.round(xpFor(m, at) / 2) : 0;
 
 /** Primeira condição que ainda falta, em palavras ("Entre 8h e 18h"), para dizer por que a missão está bloqueada. */
-export const missing = (m: Mission, w: World) => { const c = m.conditions.find(c => !met(c, w)); return c ? describe(c, w) : ''; };
+export const missing = (m: Mission, w: World) => {
+  if (isScheduled(m, w.now.getTime())) return msg.starts_at({ when: startText(m.startAt!, w.now.getTime()) });
+  const c = m.conditions.find(c => !met(c, w)); return c ? describe(c, w) : '';
+};
+/** "Hoje, 15:00" / "Amanhã, 08:30": mesmo texto do resumo do prazo no formulário. */
+export const startText = (t: number, now: number) => { const d = new Date(t); return `${dayLabel(t, now)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /** Resumo das condições numa frase: "Libera seg, qua · 8h–18h · depois de “Pagar”". */
 export function rulesSummary(cs: Condition[], w: World) {
@@ -120,6 +128,13 @@ export function arrivedNow(ms: Mission[], w: World, acc: number): Mission[] {
   return ms.filter(m => m.status !== 'done' && !!m.placeId && !locked(m, w) && (w.places.find(p => p.id === m.placeId)?.distance ?? Infinity) <= ARRIVED && (!m.step || m === head));
 }
 
+/** Ainda não chegou a hora de começar: a missão aparece só em Tarefas, com a hora. */
+export const isScheduled = (m: Pick<Mission, 'startAt' | 'status'>, now: number) => m.status !== 'done' && m.startAt !== undefined && m.startAt > now;
+/** A lista sem as agendadas: é o que a bússola, o mapa e a trilha enxergam. */
+export const withoutScheduled = <T extends Pick<Mission, 'startAt' | 'status'>>(ms: T[], now: number) => ms.filter(m => !isScheduled(m, now));
+/** Quanto falta (ms) para começar; 0 se já começou ou não tem hora. */
+export const startsIn = (m: Pick<Mission, 'startAt'>, now: number) => Math.max(0, (m.startAt ?? 0) - now);
+
 /** Fim do dia de `t` (23:59:59.999 local). */
 export const endOfDay = (t: number) => new Date(t).setHours(23, 59, 59, 999);
 /** Lugares "só de hoje" vencidos e sem missão aberta saem da lista. */
@@ -138,4 +153,25 @@ export function timeLeft(due: number, now: number) {
     : min < 1440 ? (min % 60 ? msg.t_hm({ h: Math.floor(min / 60), m: min % 60 }) : msg.t_h({ h: Math.floor(min / 60) }))
     : msg.t_d({ n: Math.floor(min / 1440) });
   return due < now ? msg.t_late({ t }) : t;
+}
+
+/** Perto o bastante do lugar para o app avisar "já pode começar" (m). Maior que ARRIVED: é um aviso, não uma chegada. */
+export const NEAR_START = 300;
+/** Passada esta janela da hora marcada, o aviso 'é hora' já não serve (ex.: reabriu o app à noite): não repete. */
+const START_WINDOW = 30 * 60e3;
+export type StartAlert = { m: Mission; kind: 'start' | 'near' };
+/** Avisos de missão programada com o app aberto: um "é hora" quando startAt chega e um "perto" quando, já na hora,
+ *  você chega perto do lugar. `seen` guarda o que já foi dito ('id:start' / 'id:near') para não repetir a cada tick. */
+export function startAlerts(ms: Mission[], w: World, seen: Set<string>): StartAlert[] {
+  const t = w.now.getTime(), out: StartAlert[] = [];
+  for (const m of ms) {
+    if (m.status === 'done' || m.startAt === undefined || m.startAt > t) continue;
+    const dist = m.placeId ? w.places.find(p => p.id === m.placeId)?.distance : undefined;
+    if (dist !== undefined && dist <= NEAR_START) {
+      // Já está perto na hora: um aviso só ("perto"), sem o "é hora" antes dele.
+      seen.add(`${m.id}:start`);
+      if (!seen.has(`${m.id}:near`)) { seen.add(`${m.id}:near`); out.push({ m, kind: 'near' }); }
+    } else if (!seen.has(`${m.id}:start`)) { seen.add(`${m.id}:start`); if (t - m.startAt <= START_WINDOW) out.push({ m, kind: 'start' }); }
+  }
+  return out;
 }

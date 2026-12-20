@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** O que o formulário já tinha quando o usuário saiu para criar um lugar: volta tudo como estava. */
-  export type Keep = { title: string; notes: string; priority: Priority; due: string; useHours: boolean; fromN: number; toN: number; days: number[]; after: string; mustBeThere: boolean };
+  export type Keep = { title: string; notes: string; priority: Priority; due: string; useHours: boolean; fromN: number; toN: number; days: number[]; after: string; mustBeThere: boolean; useStart: boolean; start: string };
 </script>
 
 <script lang="ts">
@@ -40,6 +40,10 @@
   // svelte-ignore state_referenced_locally
   let placeId = $state(preset || (m?.placeId ?? ''));
   let due = $state(k?.due ?? toInput(m?.due ?? Math.ceil((Date.now() + 3 * 3.6e6) / 9e5) * 9e5));
+  // Missão programada: a hora de começar. Desligado = vale já (como sempre foi).
+  const nextHalf = () => Math.ceil((Date.now() + 20 * 6e4) / 18e5) * 18e5;
+  let useStart = $state(k?.useStart ?? m?.startAt !== undefined);
+  let start = $state(k?.start ?? toInput(m?.startAt ?? nextHalf()));
   let useHours = $state(k?.useHours ?? !!hoursC);
   let fromN = $state(k?.fromN ?? (hoursC?.kind === 'hours' ? hoursC.from : 8)), toN = $state(k?.toN ?? (hoursC?.kind === 'hours' ? hoursC.to : 18));
   const from = $derived(fromN), to = $derived(toN);
@@ -59,7 +63,8 @@
     const d = new Date(due); if (!Number.isFinite(d.getTime())) return '';
     return `${dayLabel(d.getTime())}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
-  const extraHint = $derived([PRIORITIES.find(x => x.p === priority)?.label, dueText, notes.trim() ? '✎' : ''].filter(Boolean).join(' · '));
+  const startText = $derived.by(() => { const d = new Date(start); return useStart && Number.isFinite(d.getTime()) ? `${msg.starts_at({ when: `${dayLabel(d.getTime())}, ${pad(d.getHours())}:${pad(d.getMinutes())}` })}` : ''; });
+  const extraHint = $derived([PRIORITIES.find(x => x.p === priority)?.label, startText, dueText, notes.trim() ? '✎' : ''].filter(Boolean).join(' · '));
   const others = $derived(missions.filter(x => x.id !== m?.id && x.status !== 'done'));
   // Frase do que está valendo, no lugar de um contador: "Libera seg, qua · 8h–18h · depois de “Pagar”".
   const rule = $derived([
@@ -75,7 +80,7 @@
   $effect(() => {
     if (placeId !== ADD) { lastPlace = placeId; return; }
     placeId = lastPlace;
-    onaddplace?.({ title, notes, priority, due, useHours, fromN, toN, days: [...days], after, mustBeThere });
+    onaddplace?.({ title, notes, priority, due, useStart, start, useHours, fromN, toN, days: [...days], after, mustBeThere });
   });
   const placeName = (id: string | null) => places.find(p => p.id === id)?.name;
   const toggle = (d: number) => (days = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort());
@@ -85,12 +90,15 @@
     const when = new Date(due).getTime();
     if (!t) { bad = msg.form_title_err(); return; }
     if (!Number.isFinite(when)) { bad = msg.form_deadline_err(); return; }
+    const begin = useStart ? new Date(start).getTime() : undefined;
+    if (begin !== undefined && !Number.isFinite(begin)) { bad = msg.form_deadline_err(); return; }
+    if (begin !== undefined && begin >= when) { bad = msg.form_start_err(); return; }
     const conditions: Mission['conditions'] = [];
     if (useHours) conditions.push({ kind: 'hours', from, to });
     if (days.length) conditions.push({ kind: 'weekdays', days });
     if (after) conditions.push({ kind: 'after', missionId: after });
     if (mustBeThere && placeId) conditions.push({ kind: 'at', placeId });
-    onsave({ ...(m ?? { status: 'open' as const }), id: m?.id ?? uid(), title: t, notes: notes.trim(), placeId: placeId || null, due: when, conditions, priority, step: m?.step });
+    onsave({ ...(m ?? { status: 'open' as const }), id: m?.id ?? uid(), title: t, notes: notes.trim(), placeId: placeId || null, due: when, startAt: begin, conditions, priority, step: m?.step });
   }
 </script>
 
@@ -104,6 +112,8 @@
 
   <GlassAccordion title={msg.more_options()} hint={extraHint} bind:open={extra}>
     <div class="extra">
+      <label class="check sw"><span>{msg.form_start_on()}<small class="hint">{msg.form_start_hint()}</small></span><input class="switch" type="checkbox" role="switch" bind:checked={useStart} /></label>
+      {#if useStart}<DateReel bind:value={start} label={msg.form_start_label()} />{/if}
       <DateReel bind:value={due} />
       <textarea bind:value={notes} rows="2" maxlength="300" placeholder={msg.form_notes_ph()} aria-label={msg.form_notes_aria()}></textarea>
       <span class="glabel">{msg.priority()}</span>
