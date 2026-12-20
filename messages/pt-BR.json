@@ -424,5 +424,6 @@
  "form_start_err": "O início precisa ser antes do prazo.",
  "n_start_title": "Hora de começar",
  "n_near_title": "Perto de {place}",
- "n_near_body": "{title} já pode começar."
+ "n_near_body": "{title} já pode começar.",
+ "form_start_label": "Começa às"
 }

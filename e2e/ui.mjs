@@ -688,6 +688,16 @@ await t('UI 14a · GPS esperando (ponto piscando na folha de Lugares): parado, o
   const got = await p.evaluate(() => window.__soiled); await ctx.close();
   ok(got.length === 0, `${got.length} avisos: ${[...new Set(got)].join(', ')}`);
 });
+await t('UI 15a · missão programada: em espera com a hora, e libera sozinha quando chega', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [mk('s', 'Treinar', 'g', 5, 2, 'open', { startAt: Date.now() + 16000 })] })); await lembretes(ctx);
+  await p.goto(URL); await p.waitForTimeout(2500);
+  await p.locator('.tasks .row').first().click(); await p.waitForTimeout(700);
+  const why = await p.locator('.why').first().innerText(); ok(/come[çc]a/i.test(why) && /\d{1,2}:\d{2}/.test(why), 'sem a hora de começar: ' + why);
+  ok(await p.locator('.row i.off').count() === 1, 'missão agendada deveria estar em espera (cadeado)');
+  await p.waitForTimeout(17000);
+  ok(await p.locator('.why').count() === 0, 'continuou em espera depois da hora: ' + await p.locator('.why').allInnerTexts());
+  await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);

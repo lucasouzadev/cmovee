@@ -424,5 +424,6 @@
  "form_start_err": "The start must be before the deadline.",
  "n_start_title": "Time to start",
  "n_near_title": "Near {place}",
- "n_near_body": "{title} can start now."
+ "n_near_body": "{title} can start now.",
+ "form_start_label": "Starts at"
 }
