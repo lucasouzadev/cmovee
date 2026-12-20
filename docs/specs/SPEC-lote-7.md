@@ -68,3 +68,6 @@ E2E:    npm run e2e        Visual: npm run e2e:layout  Jornada: node e2e/jornada
 - Densidade e nomes custam memória e quadros/s em celular fraco → medir primeiro, orçamento por distância.
 - Rótulos de rua em 3D com inclinação: legibilidade → fatia própria com captura.
 - E-mail na hora marcada não prova proximidade → texto do e-mail não promete isso.
+
+## Seguimento (fora deste lote)
+- **Aviso com o app fechado (notificação local + localização em segundo plano):** exige configurar plugin(s) do Capacitor (o projeto só tem `@capacitor/core` e `android` hoje, sem plugin de notificação/geolocalização). Dono pediu para guardar como seguimento da issue; entra só em lote próprio, com aprovação da dependência.

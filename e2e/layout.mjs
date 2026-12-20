@@ -83,6 +83,21 @@ const scenarios = [
   // --- mapa ---
   { name: 'mapa: aberto', seed: base({ 'bussola.missoes.v1': many }), scope: CARD, go: mapOpen },
   { name: 'mapa: seguindo missão longe', seed: base({ 'bussola.missoes.v1': far }), scope: CARD, go: mapOpen },
+  // O indicador de borda dá a volta inteira: lugares longe ao norte, leste, sul e oeste caem cada um na sua borda (o de baixo nunca aparecia).
+  { name: 'mapa: pinos longe nos quatro lados', seed: base({ 'bussola.lugares.v1': { ...pos, n: { lat: me.latitude + 0.05, lon: me.longitude }, e: { lat: me.latitude, lon: me.longitude + 0.05 }, s: { lat: me.latitude - 0.05, lon: me.longitude }, o: { lat: me.latitude, lon: me.longitude - 0.05 } },
+      'bussola.lugares-defs.v1': [...defs, ...['n', 'e', 's', 'o'].map(id => ({ ...defs[0], id, name: 'Longe ' + id.toUpperCase() }))],
+      'bussola.missoes.v1': [...['n', 'e', 's', 'o'].map(id => mk('f' + id, 'Longe ' + id, id, 6, 2, 'open'))] }), scope: CARD, go: mapOpen,
+    after: async p => {
+      const box = await p.locator('.card canvas').first().boundingBox(); if (!box) return ['o mapa não apareceu'];
+      const chips = await p.locator('.card .pin.chip').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, t: e.getAttribute('aria-label') }; }));
+      const at = (f) => chips.filter(c => f({ x: (c.x - box.x) / box.width, y: (c.y - box.y) / box.height })).length;
+      const out = [];
+      if (!at(c => c.y > 0.7)) out.push('nenhum indicador na metade de baixo: o de um lugar ao sul deveria ficar na borda de baixo');
+      if (!at(c => c.y < 0.3)) out.push('nenhum indicador na faixa de cima');
+      if (!at(c => c.x < 0.2)) out.push('nenhum indicador na borda esquerda');
+      if (!at(c => c.x > 0.8)) out.push('nenhum indicador na borda direita');
+      return out;
+    } },
   { name: 'mapa: pino aberto (painel do lugar)', seed: base({ 'bussola.missoes.v1': many }), scope: CARD, go: async p => { await mapOpen(p); await click(p, p.locator('.card .pin').first(), 900); } },
   // --- momentos ---
   { name: 'subir de nível: cartão', seed: base({ 'bussola.missoes.v1': [mk('a', 'Pão', 'm', 5, 1, 'open'), mk('xb', 'Bônus', 'w', 0, 2, 'done', { doneAt: Date.now() - D, xp: 99, due: Date.now() - D })] }), scope: ['.card:not([role=dialog])'], go: async p => { await openMenu(p); await expand(p); await click(p, p.locator('.mission.isOpen .btn-done'), 600); await p.waitForSelector('text=Continuar'); await tick(p, 1500); } },
@@ -109,6 +124,7 @@ async function run({ sc, size, theme, name }) {
     await p.goto(URL); await tick(p, 4000);
     await sc.go?.(p, ctx);
     const issues = await audit(p, { scope: sc.scope, theme, skip: sc.skip });
+    for (const what of (await sc.after?.(p)) ?? []) issues.push({ kind: 'regra', level: 'erro', what, ids: [] });
     if (errs.length) issues.push({ kind: 'js', level: 'erro', what: 'erro de JavaScript: ' + errs[0], ids: [] });
     if (issues.length) await annotate(p, issues, `${OUT}/${name.replace(/[^\w]+/g, '-')}.png`);
     results.push({ name, issues, ok: !issues.some(i => i.level === 'erro') });
