@@ -305,17 +305,20 @@
   let panelTop = $state(Infinity);
   const ray = rayToBox;
   // Nomes na tela: o mais importante primeiro (bairro, água, morro, parque, avenida); um nome que cai em cima de outro já escrito some.
-  const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4 };
+  const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4, lugar: 5, rua: 6 };
+  // Quantos de cada tipo cabem na tela: rua e lugar são muitos e não podem tomar o lugar de bairro, água e avenida.
+  const SHOW_MAX: Record<Label['k'], number> = { bairro: 3, agua: 3, morro: 2, verde: 3, via: 3, lugar: 5, rua: 5 };
   const SEE = 900, NGAP = 84;
   function placeNames(c: NonNullable<typeof city>, v: Pos) {
     const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância
-    const out: Label[] = [];
+    const out: Label[] = [], count: Partial<Record<Label['k'], number>> = {};
     for (const n of all) {
+      if ((count[n.k] ?? 0) >= SHOW_MAX[n.k]) continue;
       const q = c.project(n.x, n.y);
       if (!q.front || q.x < 24 || q.x > (canvas?.clientWidth ?? 0) - 24 || q.y < 90 || q.y > (canvas?.clientHeight ?? 0) - 120) continue;
       if (out.some(o => Math.abs(o.x - q.x) < NGAP * (o.t.length + n.t.length) / 24 && Math.abs(o.y - q.y) < 16)) continue;
-      out.push({ t: n.t, k: n.k, x: q.x, y: q.y });
-      if (out.length >= 9) break;
+      out.push({ t: n.t, k: n.k, x: q.x, y: q.y }); count[n.k] = (count[n.k] ?? 0) + 1;
+      if (out.length >= 14) break;
     }
     return out;
   }
@@ -325,7 +328,7 @@
     let bairro = '', perto = '', db = 1500, dp = 350;
     for (const n of pool) {
       const d = distTo(n, v);
-      if (n.k === 'bairro') { if (d < db) { db = d; bairro = n.t; } } else if (n.k !== 'via' && d < dp) { dp = d; perto = n.t; }
+      if (n.k === 'bairro') { if (d < db) { db = d; bairro = n.t; } } else if (n.k !== 'via' && n.k !== 'rua' && n.k !== 'lugar' && d < dp) { dp = d; perto = n.t; }
     }
     return where.bairro === bairro && where.perto === perto ? where : { bairro, perto };
   }
@@ -606,6 +609,8 @@
   .nm.agua { font-style: italic; color: var(--map-water); }
   .nm.verde, .nm.morro { color: var(--map-green); }
   .nm.via { font-size: 9.5px; font-weight: 500; opacity: .55; }
+  .nm.rua { font-size: 9px; font-weight: 500; opacity: .5; letter-spacing: .02em; }
+  .nm.lugar { font-size: 10px; font-weight: 600; opacity: .8; }
   .pin { position: absolute; width: 48px; height: 56px; margin: -52px 0 0 -24px; display: grid; place-items: start center; z-index: 1; transform-origin: 50% 92%; transition: transform .2s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
   .drop { position: absolute; left: 6px; top: 2px; width: 36px; height: 47px; overflow: visible; filter: drop-shadow(0 3px 5px #0009); }
   .pin i { position: relative; margin-top: 9px; width: 18px; height: 18px; color: var(--on, #fff);   /* tinta que contrasta com a cor do lugar */ filter: drop-shadow(0 1px 1px #0006); }

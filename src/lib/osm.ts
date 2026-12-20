@@ -3,8 +3,8 @@ import { areaFromTiles, tilesOn } from './tiles';
 
 /** Bairro em metros, relativo a `center`. x = leste, y = norte. */
 export type Ring = [number, number][];
-/** Nome escrito no mapa: bairro, água, parque, morro ou avenida. `x`,`y` em metros a partir de `center`. */
-export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via'; x: number; y: number };
+/** Nome escrito no mapa: bairro, água, parque, morro, avenida, rua pequena ou estabelecimento. `x`,`y` em metros a partir de `center`. */
+export type Label = { t: string; k: 'bairro' | 'agua' | 'verde' | 'morro' | 'via' | 'rua' | 'lugar'; x: number; y: number };
 
 export type Area = {
   info?: string;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test, afterEach } from 'vitest';
-import { areaFromTiles, visionAhead, latAt, lonAt, merge, parseTile, tileOf, tilesAround, useTileGetter } from './tiles';
+import { areaFromTiles, isPlaceClass, visionAhead, latAt, lonAt, merge, parseTile, tileOf, tilesAround, useTileGetter } from './tiles';
 
 const load = (n: string) => new Uint8Array(readFileSync(new URL(`./tiles-fixtures/${n}`, import.meta.url)));
 const paulista = { z: 14, x: 6068, y: 9295 }, barra = { z: 14, x: 6219, y: 9266 };
@@ -36,6 +36,24 @@ describe('blocos de mapa', () => {
     for (const n of m) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(3000);
     const sp = merge([parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 900)], mid(paulista), 0, 900).names ?? [];
     expect(sp.some(n => n.k === 'via')).toBe(true);
+  });
+  test('nomes: ruas pequenas e estabelecimentos aparecem, sem afogar bairros e avenidas', () => {
+    const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 900);
+    const m = merge([p], c, 0, 900).names ?? [];
+    const ruas = m.filter(n => n.k === 'rua'), lugares = m.filter(n => n.k === 'lugar');
+    expect(ruas.length).toBeGreaterThan(10);              // minor/tertiary/service, não só as avenidas
+    expect(lugares.length).toBeGreaterThan(10);           // academia, farmácia, restaurante…
+    expect(ruas.length).toBeLessThanOrEqual(80); expect(lugares.length).toBeLessThanOrEqual(120);
+    expect(m.some(n => n.k === 'via')).toBe(true);        // avenidas continuam
+    expect(m.some(n => n.k === 'bairro')).toBe(true);     // e bairros não foram expulsos pelo volume
+    for (const n of lugares) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(900);
+    expect(new Set(m.map(n => `${n.k}:${n.t}`)).size).toBe(m.length);
+  });
+  test('nomes de lugar: só o que ajuda a se orientar (sem ponto de ônibus nem bicicletário)', () => {
+    const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 900);
+    expect(p.names.filter(n => n.k === 'lugar').length).toBeGreaterThan(0);
+    expect(isPlaceClass('bus')).toBe(false); expect(isPlaceClass('bicycle_parking')).toBe(false);
+    expect(isPlaceClass('hospital')).toBe(true); expect(isPlaceClass('restaurant')).toBe(true);
   });
   test('visão cresce com a velocidade: a pé 400 m, carro até 2,5 km', () => {
     expect(visionAhead(null)).toBe(400); expect(visionAhead(1.4)).toBe(400); expect(visionAhead(8)).toBe(360 < 400 ? 400 : 360);
