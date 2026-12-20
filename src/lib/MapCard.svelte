@@ -13,6 +13,7 @@
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
   import { distTo, glide, meters, type Pos } from './geo';
+  import { placeAlong, rimLength, rimParam, rimPath } from './rim';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
   import SlideConfirm from './ui/SlideConfirm.svelte';
@@ -68,6 +69,14 @@
   // Bairro novo: só reconstrói se mudou desde a última vez que este mapa o montou.
   // Quanto o chip "onde estou" ocupa do topo (muda com o bairro, a rua e a área segura do aparelho): os pinos de borda começam abaixo dele.
   $effect(() => { panelTop = panelEl ? panelEl.offsetTop : Infinity; });
+  // Controles do topo (voltar, norte, recentrar) e o chip "onde estou": o pino de borda desvia deles em vez de ficar escondido embaixo.
+  let blocks = $state<{ l: number; t: number; r: number; b: number }[]>([]);
+  function measure() {
+    if (!card) return;
+    const o = card.getBoundingClientRect();
+    blocks = [...card.querySelectorAll('.top button, .where')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
+  }
+  $effect(() => { void where.bairro; void where.perto; void canvas; requestAnimationFrame(measure); });
   $effect(() => { void where.bairro; void where.perto; whereBottom = whereEl ? whereEl.offsetTop + whereEl.offsetHeight : 0; });
   $effect(() => { if (ready && kept && kept.area !== area) { kept.area = area; city?.setArea(area); } });
 
@@ -296,6 +305,10 @@
   // Pino fora da tela fica preso na borda, menor, para você saber para que lado está.
   // "Fora" = atrás da câmera ou além do cartão; aí o lugar vem da direção (ux, uy) a partir do centro, não da projeção.
   const EDGE = 34;
+  /** Raio do canto do cartão (CSS .card), o do traço e o do chip derivam dele. */
+  const CARD_R = 44;
+  /** Afastamento do centro do chip até a borda do cartão, e meia largura / meia altura dele (para desviar de controles e de outros chips). */
+  const CHIP_IN = 38, CHIP_W = 34, CHIP_H = 31;
   /** Folga entre o chip "onde estou" e o centro de um pino de borda (meio disco de 30 px, mais ar). */
   const WHERE_ROOM = 26;
   let whereEl = $state<HTMLElement>();
@@ -355,17 +368,34 @@
     const list = pins.map(p => {
       const c = clampPin(p), place = places.find(x => x.id === p.id);
       const mode = pinMode({ distance: place?.distance ?? Infinity, arrivedHere: here?.id === p.id, d: p.d, reach: p.reach, onScreen: !c.edge });
-      return { id: p.id, ux: p.ux, uy: p.uy, mode, ...c };
+      return { id: p.id, ux: p.ux, uy: p.uy, mode, d: p.d, fixed: false, ...c };
     });
     const shown = list.filter(a => a.mode !== 'hidden');   // pino escondido não empurra os outros
+    // Pino fora da vista anda pelo contorno arredondado do cartão, todo ele (cantos curvos incluídos), como o anel da bússola.
+    // O lugar pedido é onde a direção dele cruza o contorno; se ali há um controle ou outro chip, escorrega até o ponto livre mais perto.
+    {
+      const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
+      if (w && h) {
+        const g = { w, h, inset: CHIP_IN, radius: CHIP_IN + CARD_R };
+        const bottom = Math.min(h - EDGE - 60, panelTop - 52);
+        const c = { x: Math.min(w - CHIP_IN, Math.max(CHIP_IN, cen.x)), y: Math.min(h - CHIP_IN, Math.max(CHIP_IN, cen.y)) };
+        const box = { l: CHIP_IN, r: w - CHIP_IN, t: CHIP_IN, b: h - CHIP_IN };
+        const outs = shown.filter(a => a.out).sort((a, b) => a.d - b.d);   // o mais perto tem a vez primeiro
+        const wants = outs.map(a => ({ id: a.id, s: rimParam(g, ray(c, a.ux, a.uy, box)) }));
+        const free = (q: { x: number; y: number }) => q.y <= bottom && !blocks.some(r => q.x > r.l - CHIP_W && q.x < r.r + CHIP_W && q.y > r.t - CHIP_H && q.y < r.b + CHIP_H);
+        const put = placeAlong(g, wants, free, (a, b) => Math.abs(a.x - b.x) < CHIP_W * 2 && Math.abs(a.y - b.y) < CHIP_H * 2);
+        for (const a of outs) { const q = put.get(a.id)!; a.x = q.x; a.y = q.y; a.edge = true; a.fixed = true; }
+      }
+    }
     for (let pass = 0; pass < 4; pass++) {
       for (const a of shown) {
+        if (a.fixed) continue;
         if (mine.front) {
           const dx = a.x - mine.x, dy = a.y - mine.y, d = Math.hypot(dx, dy);
           if (d < KEEP) { const ux = d > 2 ? dx / d : 0, uy = d > 2 ? dy / d : 1; a.x = mine.x + ux * KEEP; a.y = mine.y + uy * KEEP; }
         }
         for (const b of shown) {
-          if (a === b) continue;
+          if (a === b || b.fixed) continue;
           // O chip de borda é alto (bolinha + distância embaixo): empilhado na vertical pede mais folga que lado a lado.
           const dx = b.x - a.x, dy = (b.y - a.y) * GAP_SQUASH, d = Math.hypot(dx, dy);
           if (d >= GAP) continue;
@@ -376,30 +406,31 @@
     }
     // O afastamento pode empurrar um chip de borda para fora da tela (o "5,1 km" de um chip largo passava da borda): volta para dentro.
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
-    if (w && h) for (const a of shown) if (a.edge) { a.x = Math.min(w - EDGE - 6, Math.max(EDGE + 6, a.x)); a.y = Math.min(h - EDGE, Math.max(EDGE, a.y)); }
+    if (w && h) for (const a of shown) if (a.edge && !a.fixed) { a.x = Math.min(w - EDGE - 6, Math.max(EDGE + 6, a.x)); a.y = Math.min(h - EDGE, Math.max(EDGE, a.y)); }
     for (const a of list) out.set(a.id, a);
     return out;
   });
   // Arcos de borda, como os da bússola: pino com missão fora da tela ganha um traço colado na borda do cartão,
   // no ponto em que a direção dele cruza a borda; o comprimento cresce com a urgência (arcSpan, em graus → px).
   // Só para lugares realmente fora da vista, e na direção real deles (a mesma do pino na borda).
-  const RIM = 7, CORNER = 48, PX_PER_DEG = 5;
+  // O traço anda pelo contorno arredondado do cartão (rim.ts): passa pelos quatro cantos curvos, como o anel da bússola,
+  // em vez de parar a 48 px de cada canto numa reta.
+  const RIM = 7, PX_PER_DEG = 5;
   const rims = $derived.by(() => {
     const lay = layout;   // lido antes de tudo: é ele que faz isto ser refeito (o canvas não é reativo)
     const w = canvas?.clientWidth ?? 0, h = canvas?.clientHeight ?? 0;
     if (!w || !h) return [];
-    const out: { id: string; color: string; off: boolean; x1: number; y1: number; x2: number; y2: number }[] = [];
-    const c = { x: Math.min(w - CORNER, Math.max(CORNER, cen.x)), y: Math.min(h - CORNER, Math.max(CORNER, cen.y)) };
+    const g = { w, h, inset: RIM, radius: CARD_R };
+    const out: { id: string; color: string; off: boolean; d: string }[] = [];
+    const c = { x: Math.min(w - RIM, Math.max(RIM, cen.x)), y: Math.min(h - RIM, Math.max(RIM, cen.y)) };
     for (const p of vis) {
       const at = lay.get(p.id);
       if (!at?.out || !withMissions(p.id)) continue;
       const ms = missions.filter(m => m.status !== 'done' && m.placeId === p.id);
-      const half = (arcSpan(due(p.id), now) * PX_PER_DEG) / 2;
+      const half = Math.min((arcSpan(due(p.id), now) * PX_PER_DEG) / 2, rimLength(g) / 2 - 1);
+      // Onde a direção dele cruza a caixa do traço; dali, o ponto mais perto do contorno arredondado.
       const hit = ray(c, at.ux, at.uy, { l: RIM, r: w - RIM, t: RIM, b: h - RIM });
-      const vert = hit.side === 'l' || hit.side === 'r', len = vert ? h : w;
-      const mid = Math.min(len - CORNER - half, Math.max(CORNER + half, vert ? hit.y : hit.x));
-      const seg = vert ? { x1: hit.x, y1: mid - half, x2: hit.x, y2: mid + half } : { x1: mid - half, y1: hit.y, x2: mid + half, y2: hit.y };
-      out.push({ id: p.id, color: p.color, off: ms.every(m => locked(m, world)), ...seg });
+      out.push({ id: p.id, color: p.color, off: ms.every(m => locked(m, world)), d: rimPath(g, rimParam(g, hit), half) });
     }
     return out;
   });
@@ -442,7 +473,7 @@
     <svg class="over" aria-hidden="true">
       <defs><linearGradient id="pin-shade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38" /><stop offset=".45" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#000" stop-opacity=".35" /></linearGradient></defs>
       {#each rims as r (r.id)}
-        <line class="rim" class:off={r.off} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} style="stroke:{r.color}" />
+        <path class="rim" class:off={r.off} d={r.d} style="stroke:{r.color}" />
       {/each}
       {#if pick}
         <!-- marcando um ponto: sem rota nem guia, só o mapa e os pinos de referência -->
@@ -598,8 +629,8 @@
   .road-core { fill: none; stroke: rgb(var(--w) / 0.69); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .5 8; }
   line.route { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; opacity: .9; }
   line.route.soft { opacity: .5; }
-  line.rim { stroke-width: 6; stroke-linecap: round; opacity: .9; }
-  line.rim.off { opacity: .35; }
+  path.rim { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+  path.rim.off { opacity: .35; }
   /* Ponta da gota no lugar exato; alvo de toque de 48px. */
   .where { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 78px); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; max-width: 60%; padding: 5px 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg, #000) 62%, transparent); backdrop-filter: blur(8px); pointer-events: none; z-index: 2; text-align: center; }
   .where b { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); }
