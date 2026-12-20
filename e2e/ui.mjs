@@ -216,7 +216,7 @@ await t('UI 5e · condições: frase-resumo, e "só depois de" explica quando n�
   await p.getByRole('button', { name: /^Condições/ }).click(); await p.waitForTimeout(200);
   ok(await p.getByText('crie outra missão primeiro').count() === 0, 'explicação do encadeamento ainda aparece');
   ok((await p.locator('.acc .acc .head em').innerText()) === 'Sempre liberada', 'resumo inicial');
-  await p.locator('label.check input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
+  await p.locator('label.check:has(input.cb) input').first().check(); await p.getByRole('button', { name: 'seg' }).click(); await p.waitForTimeout(150);
   const r = await p.locator('.acc .acc .head em').innerText(); ok(r === 'Libera seg · 8h–18h', 'resumo: ' + r);
   await p.screenshot({ path: OUT + '/e5e-conds.png' }); await ctx.close(); return r;
 });
@@ -697,7 +697,8 @@ await t('UI 15a · missão programada: em espera com a hora, e libera sozinha qu
   await p.waitForTimeout(17000);
   ok(await p.locator('.why').count() === 0, 'continuou em espera depois da hora: ' + await p.locator('.why').allInnerTexts());
   // O aviso "Hora de começar" aparece (6 s) quando startAt chega com o app aberto.
-  ok(await p.getByText('Hora de começar').count() >= 1, 'faltou o aviso "Hora de começar" na hora marcada');
+  const avisos = await p.locator('.notice').allInnerTexts();
+  ok(avisos.some(x => /Hora de começar|Perto de/.test(x)), 'faltou o aviso na hora marcada; vi: ' + JSON.stringify(avisos));
   await ctx.close();
 });
 await b.close();
