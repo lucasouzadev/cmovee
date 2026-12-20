@@ -35,6 +35,18 @@ describe('api/lembretes', () => {
     const b = JSON.parse(calls[0].init.body);
     expect(b.to).toEqual(['a@b.co']); expect(b.scheduled_at).toMatch(/Z$/);
   });
+  test('missão programada: agenda três e-mails (início, 1 h antes, prazo), o primeiro na hora de começar', async () => {
+    process.env.RESEND_API_KEY = 'k';
+    let n = 0; const calls: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: any) => { calls.push({ url, init }); return { ok: true, json: async () => ({ id: `id-${++n}-xxxxxxxxxxxxxxxxxxxx` }) }; }));
+    const startAt = Date.now() + 2 * 3600e3;
+    const r = await run({ email: 'A@b.co', proof: proofOfA(), items: [{ ...item, startAt }] });
+    expect(r.out.booked.m1).toHaveLength(3);
+    const bodies = calls.map(c => JSON.parse(c.init.body));
+    expect(bodies[0].subject).toMatch(/^Hora de começar: Pagar/);
+    expect(bodies[0].scheduled_at).toBe(new Date(startAt).toISOString());
+    expect(calls[0].init.headers['Idempotency-Key']).toMatch(/^start:/);
+  });
   test('e-mail inválido: 400; cancelar só aceita ids no formato do Resend', async () => {
     process.env.RESEND_API_KEY = 'k';
     const f = vi.fn(async () => ({ ok: true, json: async () => ({}) })); vi.stubGlobal('fetch', f);

@@ -11,26 +11,28 @@ export const LEAD = 3600e3;
 export const HORIZON = 29 * 864e5;
 const MIN = 60e3;
 
-export type Kind = 'soon' | 'late';
+export type Kind = 'start' | 'soon' | 'late';
 export type Slot = { kind: Kind; at: number };
 /** `gen` sobe a cada cancelamento da missão: entra na chave de idempotência, então remarcar cria e-mails novos
  *  em vez de o Resend devolver os ids dos que acabaram de ser cancelados. */
-export type Item = { missionId: string; title: string; due: number; place?: string; priority: 1 | 2 | 3; gen?: number };
+export type Item = { missionId: string; title: string; due: number; startAt?: number; place?: string; priority: 1 | 2 | 3; gen?: number };
 /** Formato dos ids do Resend: o que não casa nem vai ao servidor nem é aceito por ele. */
 export const RESEND_ID = /^[\w-]{20,64}$/;
 
 /** Quando mandar para um prazo: só o que ainda está no futuro (≥ 1 min) e dentro do horizonte do Resend. */
-export function slots(due: number, now: number): Slot[] {
+export function slots(due: number, now: number, startAt?: number): Slot[] {
   const out: Slot[] = [];
-  for (const s of [{ kind: 'soon' as const, at: due - LEAD }, { kind: 'late' as const, at: due }])
+  // Início programado: um aviso na hora de começar (só se vier antes do prazo). O e-mail não sabe onde você está: só diz que chegou a hora.
+  const begin = startAt !== undefined && startAt < due ? [{ kind: 'start' as const, at: startAt }] : [];
+  for (const s of [...begin, { kind: 'soon' as const, at: due - LEAD }, { kind: 'late' as const, at: due }])
     if (s.at >= now + MIN && s.at <= now + HORIZON) out.push(s);
   return out;
 }
 
 /** Missões que merecem lembrete: abertas ou em andamento, com prazo ainda por vir. */
 export function pending(ms: Mission[], names: (id: string | null) => string | undefined, now: number): Item[] {
-  return ms.filter(m => m.status !== 'done' && m.due > now && slots(m.due, now).length)
-    .map(m => ({ missionId: m.id, title: m.title, due: m.due, place: names(m.placeId), priority: m.priority }));
+  return ms.filter(m => m.status !== 'done' && m.due > now && slots(m.due, now, m.startAt).length)
+    .map(m => ({ missionId: m.id, title: m.title, due: m.due, startAt: m.startAt, place: names(m.placeId), priority: m.priority }));
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -48,6 +50,7 @@ export const toTz = (v: unknown) => {
 
 type Tx = {
   open: string; stop: string;
+  start: (t: string) => string; startBody: (hour: string, place: string) => string;
   soon: (t: string) => string; late: (t: string) => string;
   soonBody: (hour: string, place: string) => string; lateBody: (hour: string, place: string, xp: number) => string;
   autoOn: [string, string]; autoOff: [string, string];
@@ -59,6 +62,7 @@ type Tx = {
 const TX: Record<Lang, Tx> = {
   'pt-BR': {
     open: 'Abrir o Cmovee', stop: 'Para parar de receber, apague o e-mail no seu Perfil.',
+    start: t => `Hora de começar: ${t}`, startBody: (h, p) => `Sua missão está programada para ${h}${p ? `, em ${p}` : ''}. Ela já está liberada no app.`,
     soon: t => `Vence em 1 hora: ${t}`, late: t => `Prazo vencido: ${t}`,
     soonBody: (h, p) => `Sua missão vence às ${h}${p ? `, em ${p}` : ''}. Concluir a tempo dá +20% de XP.`,
     lateBody: (h, p, xp) => `O prazo era ${h}${p ? `, em ${p}` : ''}. Você perde ${xp} XP, mas ainda pode concluir a missão.`,
@@ -73,6 +77,7 @@ const TX: Record<Lang, Tx> = {
   },
   en: {
     open: 'Open Cmovee', stop: 'To stop receiving these, remove your e-mail in your Profile.',
+    start: t => `Time to start: ${t}`, startBody: (h, p) => `Your mission is scheduled for ${h}${p ? `, at ${p}` : ''}. It is now unlocked in the app.`,
     soon: t => `Due in 1 hour: ${t}`, late: t => `Deadline passed: ${t}`,
     soonBody: (h, p) => `Your mission is due at ${h}${p ? `, at ${p}` : ''}. Finishing on time gives +20% XP.`,
     lateBody: (h, p, xp) => `It was due at ${h}${p ? `, at ${p}` : ''}. You lose ${xp} XP, but you can still complete the mission.`,
@@ -87,6 +92,7 @@ const TX: Record<Lang, Tx> = {
   },
   es: {
     open: 'Abrir Cmovee', stop: 'Para dejar de recibirlos, borra el correo en tu Perfil.',
+    start: t => `Hora de empezar: ${t}`, startBody: (h, p) => `Tu misión está programada para las ${h}${p ? `, en ${p}` : ''}. Ya está liberada en la app.`,
     soon: t => `Vence en 1 hora: ${t}`, late: t => `Plazo vencido: ${t}`,
     soonBody: (h, p) => `Tu misión vence a las ${h}${p ? `, en ${p}` : ''}. Terminar a tiempo da +20% de XP.`,
     lateBody: (h, p, xp) => `El plazo era a las ${h}${p ? `, en ${p}` : ''}. Pierdes ${xp} XP, pero aún puedes completar la misión.`,
@@ -112,10 +118,12 @@ function wrap(headline: string, body: string, lang: Lang) {
   return { subject: headline, text, html };
 }
 
-export function emailFor(kind: Kind, it: Pick<Item, 'title' | 'place' | 'priority' | 'due'>, tz = 'America/Sao_Paulo', lang: Lang = 'pt-BR') {
+export function emailFor(kind: Kind, it: Pick<Item, 'title' | 'place' | 'priority' | 'due' | 'startAt'>, tz = 'America/Sao_Paulo', lang: Lang = 'pt-BR') {
   const t = TX[lang];
   const title = clip(it.title.replace(/\s+/g, ' ').trim(), 80), place = it.place ? clip(it.place.trim(), 40) : '';
-  const hour = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(it.due);
+  const fmt = (v: number) => new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(v);
+  const hour = fmt(it.due);
+  if (kind === 'start') return wrap(t.start(title), t.startBody(fmt((it as { startAt?: number }).startAt ?? it.due), place), lang);
   return kind === 'soon' ? wrap(t.soon(title), t.soonBody(hour, place), lang) : wrap(t.late(title), t.lateBody(hour, place, missedXp(it)), lang);
 }
 
@@ -157,7 +165,7 @@ export const validEmail = (s: string) => s.length <= 120 && /^[^\s@]+@[^\s@]+\.[
 /** Ids de e-mail agendados por missão, guardados no aparelho para poder cancelar.
  *  `sig` resume o que o e-mail diz (título, lugar, prioridade): mudou, refaz. `gen` sobe a cada cancelamento.
  *  Entrada sem ids é uma marca: guarda a geração depois de cancelar, para remarcar não repetir a chave antiga. */
-export type Booked = Record<string, { due: number; ids: string[]; gen?: number; sig?: string }>;
+export type Booked = Record<string, { due: number; start?: number; ids: string[]; gen?: number; sig?: string }>;
 
 /** Resumo curto (FNV-1a) do conteúdo do lembrete; igual no navegador e no servidor. */
 export function contentSig(it: Pick<Item, 'title' | 'place' | 'priority'>) {
@@ -172,10 +180,10 @@ export function plan(items: Item[], booked: Booked, now = Date.now()) {
   const cancel: string[] = [], keep: Booked = {};
   for (const [id, b] of Object.entries(booked)) {
     const it = live.get(id);
-    if (b.ids.length && it && it.due === b.due && b.sig === contentSig(it)) { keep[id] = b; continue; }
+    if (b.ids.length && it && it.due === b.due && it.startAt === b.start && b.sig === contentSig(it)) { keep[id] = b; continue; }
     cancel.push(...b.ids);
     // A marca vive enquanto a missão existe ou o prazo antigo ainda pode voltar (desfazer a conclusão).
-    if (it || b.due > now) keep[id] = { due: b.due, ids: [], gen: (b.gen ?? 0) + (b.ids.length ? 1 : 0), sig: b.sig };
+    if (it || b.due > now) keep[id] = { due: b.due, start: b.start, ids: [], gen: (b.gen ?? 0) + (b.ids.length ? 1 : 0), sig: b.sig };
   }
   const schedule = items.filter(i => !keep[i.missionId]?.ids.length).map(i => ({ ...i, gen: keep[i.missionId]?.gen ?? 0 }));
   return { schedule, cancel, keep };

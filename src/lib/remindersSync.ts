@@ -20,7 +20,7 @@ export async function syncReminders(email: string, proof: string, items: Item[],
     if (!r.ok) return null;
     const j = (await r.json()) as { booked?: Record<string, string[]>; failed?: string[] };
     const out: Booked = { ...keep };
-    for (const it of schedule) { const ids = j.booked?.[it.missionId]; if (ids?.length) out[it.missionId] = { due: it.due, ids, gen: it.gen ?? 0, sig: contentSig(it) }; }
+    for (const it of schedule) { const ids = j.booked?.[it.missionId]; if (ids?.length) out[it.missionId] = { due: it.due, start: it.startAt, ids, gen: it.gen ?? 0, sig: contentSig(it) }; }
     // Só o que o servidor tentou (os primeiros 30) e falhou, mais o que nem coube nesse pedido, continua devido.
     const failed = new Set(j.failed ?? []);
     return { booked: out, owed: all.filter((id, i) => failed.has(id) || i >= CANCEL_PER_CALL) };

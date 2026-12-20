@@ -42,3 +42,39 @@ describe('agendada = em espera, como uma condição (a bússola, o mapa e a tril
     expect(locked(mk('a'), world([]))).toBe(false);
   });
 });
+
+// --- e-mail na hora de começar ---
+import { contentSig, emailFor, pending, plan, slots } from './reminders';
+
+describe('lembrete de início (missão programada)', () => {
+  const D = 864e5;
+  test('slots: com startAt no futuro entra o aviso "start" antes dos de prazo, em ordem de hora', () => {
+    expect(slots(now + 6 * H, now, now + 2 * H).map(s => s.kind)).toEqual(['start', 'soon', 'late']);
+    expect(slots(now + 6 * H, now, now + 2 * H)[0].at).toBe(now + 2 * H);
+  });
+  test('slots: sem startAt, startAt vencido, depois do prazo ou além do horizonte do Resend não agenda início', () => {
+    expect(slots(now + 6 * H, now).map(s => s.kind)).toEqual(['soon', 'late']);
+    expect(slots(now + 6 * H, now, now - H).map(s => s.kind)).toEqual(['soon', 'late']);
+    expect(slots(now + 6 * H, now, now + 7 * H).map(s => s.kind)).toEqual(['soon', 'late']);
+    expect(slots(now + 40 * D, now, now + 35 * D)).toEqual([]);
+  });
+  test('e-mail do início: assunto e texto nos três idiomas, sem prometer proximidade', () => {
+    const it = { title: 'Academia', place: 'Smart Fit', priority: 2 as const, due: now + 5 * H };
+    expect(emailFor('start', it, 'America/Sao_Paulo', 'pt-BR').subject).toBe('Hora de começar: Academia');
+    expect(emailFor('start', it, 'America/Sao_Paulo', 'en').subject).toBe('Time to start: Academia');
+    expect(emailFor('start', it, 'America/Sao_Paulo', 'es').subject).toBe('Hora de empezar: Academia');
+    const t = emailFor('start', it, 'America/Sao_Paulo', 'pt-BR').text;
+    expect(t).toMatch(/Smart Fit/); expect(t).not.toMatch(/perto|chegou/i);
+  });
+  test('pending leva o startAt; plan reagenda quando o início muda e mantém quando não muda', () => {
+    const m: Mission = { ...mk('a', { startAt: now + 2 * H }) };
+    const [i] = pending([m], () => undefined, now);
+    expect(i.startAt).toBe(now + 2 * H);
+    const booked = { a: { due: i.due, start: i.startAt, ids: ['x'.repeat(24)], sig: contentSig(i) } };
+    expect(plan([i], booked, now)).toMatchObject({ cancel: [], schedule: [] });
+    const moved = plan([{ ...i, startAt: now + 3 * H }], booked, now);
+    expect(moved.cancel).toEqual(['x'.repeat(24)]); expect(moved.schedule).toHaveLength(1);
+    const dropped = plan([{ ...i, startAt: undefined }], booked, now);
+    expect(dropped.cancel).toHaveLength(1);
+  });
+});

@@ -124,14 +124,15 @@ export default async function handler(req: Req, res: Res) {
       if (typeof it?.missionId !== 'string' || typeof it.title !== 'string' || !Number.isFinite(it.due)) continue;
       const gen = Number.isInteger(it.gen) && it.gen! >= 0 ? it.gen : 0;
       const ids: string[] = [];
-      for (const s of slots(it.due, now)) {
-        const m = emailFor(s.kind, { title: it.title, place: it.place, priority: it.priority === 1 || it.priority === 3 ? it.priority : 2, due: it.due }, tz, lang);
+      const startAt = Number.isFinite(it.startAt) ? it.startAt : undefined, plan = slots(it.due, now, startAt);
+      for (const s of plan) {
+        const m = emailFor(s.kind, { title: it.title, place: it.place, priority: it.priority === 1 || it.priority === 3 ? it.priority : 2, due: it.due, startAt }, tz, lang);
         const body = { from: FROM, to: [email], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text, scheduled_at: new Date(s.at).toISOString() };
         const r = await call('/emails', { idem: `${s.kind}:g${gen}:${digest(body)}:${it.missionId.slice(0, 40)}`, body });
         const j = (await r.json().catch(() => ({}))) as { id?: string };
         if (r.ok && j.id) ids.push(j.id);
       }
-      if (ids.length === slots(it.due, now).length) booked[it.missionId] = ids;
+      if (ids.length === plan.length) booked[it.missionId] = ids;
       // Metade agendada fica fora de `booked`: o app pede de novo e a mesma chave devolve o id que já existe.
     }
   }
