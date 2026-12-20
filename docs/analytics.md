@@ -13,7 +13,7 @@ Nunca sai do aparelho: título ou nota de missão, nome de lugar, coordenadas, e
 | `reminder_scheduled` | o app pediu lembretes ao servidor | `ok` (bool), `missions` (quantas) |
 | `observability_test` | só fora de production, com `?obs-test=1` | — |
 
-Todo evento leva `app_env` (`production` \| `preview`) e `release` (`cmovee-web@<versão>+<sha>`).
+Todo evento leva `app` (`cmovee`), `app_env` (`production` \| `preview`) e `release` (`cmovee-web@<versão>+<sha>`). O PostHog é um projeto único para os 5 apps (o plano permite 1 projeto): filtre sempre por `app`.
 
 ## Sentry
 - `cmovee-web`: erros não tratados do app, tracing (só `/api` recebe cabeçalho de trace) e logs.
