@@ -696,6 +696,8 @@ await t('UI 15a · missão programada: em espera com a hora, e libera sozinha qu
   ok(await p.locator('.row i.off').count() === 1, 'missão agendada deveria estar em espera (cadeado)');
   await p.waitForTimeout(17000);
   ok(await p.locator('.why').count() === 0, 'continuou em espera depois da hora: ' + await p.locator('.why').allInnerTexts());
+  // O aviso "Hora de começar" aparece (6 s) quando startAt chega com o app aberto.
+  ok(await p.getByText('Hora de começar').count() >= 1, 'faltou o aviso "Hora de começar" na hora marcada');
   await ctx.close();
 });
 await b.close();

@@ -43,9 +43,10 @@ Motivo: o arco é defeito visível e isolado; nomes e densidade mexem no mesmo m
 
 ### mission-schedule
 - `Mission.startAt?: number` ("começa às"). Criar/editar missão com data e hora de início, além do prazo (`due`).
-- Antes de `startAt` a missão fica "agendada": fora da bússola/trilha, aparece em Tarefas com a hora. Em `startAt` entra na bússola/trilha.
+- Antes de `startAt` a missão fica "em espera" (a mesma trava das condições, com cadeado): aparece em Tarefas com "começa hoje às HH:MM" e a bússola/mapa/trilha/chegada automática a ignoram. Em `startAt` libera sozinha. (Decisão de implementação: reaproveitar o estado "locked" em vez de esconder a missão.)
+- Com o app aberto: toast + vibração em `startAt` ("Hora de começar") e, já na hora, ao chegar a ≤300 m do lugar ("Perto de X"); uma vez cada, e sem repetir se o app foi reaberto mais de 30 min depois da hora.
 - Aviso ao chegar perto: com o app aberto, toast + vibração (mesmo raio das condições de chegada que já existem).
-- Aviso por e-mail (decisão sua): reaproveita `reminders` (Resend) na hora `startAt`; usuário sem e-mail confirmado não recebe, sem erro. E-mail não sabe de proximidade: avisa que está na hora.
+- Aviso por e-mail (decisão sua): reaproveita `reminders` (Resend): um terceiro slot `start` (além de "em breve"/"atrasada") enviado em `startAt`, reagendado se `startAt` mudar; usuário sem e-mail confirmado não recebe, sem erro. E-mail não sabe de proximidade: avisa que está na hora.
 - Fuso e idioma como nos lembretes atuais; reprogramar ou concluir cancela o e-mail pendente.
 - Testes: regra pura (`agendada`/`ativa` por horário), migração de missões antigas sem `startAt`, `reminders` com hora, cenário e2e com relógio simulado.
 

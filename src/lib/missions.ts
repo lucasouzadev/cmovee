@@ -154,3 +154,24 @@ export function timeLeft(due: number, now: number) {
     : msg.t_d({ n: Math.floor(min / 1440) });
   return due < now ? msg.t_late({ t }) : t;
 }
+
+/** Perto o bastante do lugar para o app avisar "já pode começar" (m). Maior que ARRIVED: é um aviso, não uma chegada. */
+export const NEAR_START = 300;
+/** Passada esta janela da hora marcada, o aviso 'é hora' já não serve (ex.: reabriu o app à noite): não repete. */
+const START_WINDOW = 30 * 60e3;
+export type StartAlert = { m: Mission; kind: 'start' | 'near' };
+/** Avisos de missão programada com o app aberto: um "é hora" quando startAt chega e um "perto" quando, já na hora,
+ *  você chega perto do lugar. `seen` guarda o que já foi dito ('id:start' / 'id:near') para não repetir a cada tick. */
+export function startAlerts(ms: Mission[], w: World, seen: Set<string>): StartAlert[] {
+  const t = w.now.getTime(), out: StartAlert[] = [];
+  for (const m of ms) {
+    if (m.status === 'done' || m.startAt === undefined || m.startAt > t) continue;
+    const dist = m.placeId ? w.places.find(p => p.id === m.placeId)?.distance : undefined;
+    if (dist !== undefined && dist <= NEAR_START) {
+      // Já está perto na hora: um aviso só ("perto"), sem o "é hora" antes dele.
+      seen.add(`${m.id}:start`);
+      if (!seen.has(`${m.id}:near`)) { seen.add(`${m.id}:near`); out.push({ m, kind: 'near' }); }
+    } else if (!seen.has(`${m.id}:start`)) { seen.add(`${m.id}:start`); if (t - m.startAt <= START_WINDOW) out.push({ m, kind: 'start' }); }
+  }
+  return out;
+}

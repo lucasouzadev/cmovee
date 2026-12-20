@@ -78,3 +78,27 @@ describe('lembrete de início (missão programada)', () => {
     expect(dropped.cancel).toHaveLength(1);
   });
 });
+
+import { startAlerts, NEAR_START } from './missions';
+describe('startAlerts — aviso com o app aberto', () => {
+  const base = { id: 'a', title: 'Academia', status: 'open', priority: 2, conditions: [], placeId: 'g', startAt: 1000 } as any;
+  const w = (now: number, dist: number) => ({ missions: [], places: [{ id: 'g', distance: dist }], now: new Date(now) }) as any;
+  test('antes da hora não avisa nada', () => expect(startAlerts([base], w(900, 10), new Set())).toEqual([]));
+  test('na hora e longe: avisa "start" uma vez', () => {
+    const seen = new Set<string>();
+    expect(startAlerts([base], w(1000, NEAR_START + 500), seen).map(a => a.kind)).toEqual(['start']);
+    expect(startAlerts([base], w(1001, NEAR_START + 500), seen)).toEqual([]);
+  });
+  test('depois da hora, ao chegar perto: avisa "near" uma vez', () => {
+    const seen = new Set<string>();
+    startAlerts([base], w(1000, 2000), seen);
+    expect(startAlerts([base], w(1005, NEAR_START - 1), seen).map(a => a.kind)).toEqual(['near']);
+    expect(startAlerts([base], w(1006, 5), seen)).toEqual([]);
+  });
+  test('hora marcada há horas (reabriu o app): não avisa', () => {
+    expect(startAlerts([base], w(1000 + 3 * 3.6e6, 5000), new Set())).toEqual([]);
+  });
+  test('missão concluída ou sem startAt não avisa', () => {
+    expect(startAlerts([{ ...base, status: 'done' }, { ...base, startAt: undefined }], w(2000, 5), new Set())).toEqual([]);
+  });
+});
