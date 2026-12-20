@@ -1,5 +1,6 @@
 // Fala com api/lembretes.ts: agenda o que falta e cancela o que mudou. Falhou? Não muda nada, tenta na próxima.
 import { getLocale } from '../paraglide/runtime.js';
+import { track } from './observability/analytics';
 import { contentSig, plan, RESEND_ID, type Booked, type EventInfo, type EventKind, type Item } from './reminders';
 
 /** Idioma e fuso de quem usa: o servidor escreve o e-mail e a hora neles. */
@@ -17,6 +18,7 @@ export async function syncReminders(email: string, proof: string, items: Item[],
   if (!schedule.length && !all.length) return { booked: keep, owed: [] };
   try {
     const r = await post('/api/lembretes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, proof, items: schedule, cancel: all, ...loc }) });
+    if (schedule.length) track('reminder_scheduled', { ok: r.ok, missions: schedule.length });
     if (!r.ok) return null;
     const j = (await r.json()) as { booked?: Record<string, string[]>; failed?: string[] };
     const out: Booked = { ...keep };
@@ -24,7 +26,10 @@ export async function syncReminders(email: string, proof: string, items: Item[],
     // Só o que o servidor tentou (os primeiros 30) e falhou, mais o que nem coube nesse pedido, continua devido.
     const failed = new Set(j.failed ?? []);
     return { booked: out, owed: all.filter((id, i) => failed.has(id) || i >= CANCEL_PER_CALL) };
-  } catch { return null; }
+  } catch {
+    if (schedule.length) track('reminder_scheduled', { ok: false, missions: schedule.length });
+    return null;
+  }
 }
 
 const send = async (body: unknown, post: typeof fetch) => {

@@ -21,14 +21,18 @@
     "@fontsource/reenie-beanie": "^5.3.1",
     "@mapbox/vector-tile": "^3.0.0",
     "@phosphor-icons/core": "^2.1.1",
+    "@sentry/node": "11.28.0",
+    "@sentry/svelte": "11.28.0",
     "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",
+    "posthog-js": "1.467.2",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1",
     "@inlang/paraglide-js": "^3.5.1",
     "@inlang/plugin-message-format": "^4.6.4",
+    "@sentry/vite-plugin": "11.28.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
