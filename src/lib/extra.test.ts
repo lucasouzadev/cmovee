@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
-import { buildings } from './areaMesh';
 import { areaFromTiles, dropCovered, EXTRA_MAX, latAt, lonAt, parseTile, useTileGetter } from './tiles';
 
 // Bloco real da base combinada (Google + Microsoft + OSM, VIDA, ODbL) em Jacarepaguá: 2070 pegadas.
@@ -51,18 +50,5 @@ describe('prédios extras (segunda fonte)', () => {
     const a = await areaFromTiles(c, undefined, 700);
     expect(a).not.toBeNull();
     expect(a!.credit).toBe('OpenMapTiles');
-  });
-});
-
-describe('prédio extra é desenhado mais barato', () => {
-  const ring = [[0, 0], [20, 0], [20, 20], [0, 20]] as [number, number][];
-  test('sem contorno em linha e sem janelas acesas; a parede e o teto continuam', () => {
-    const cheio = buildings([{ ring, h: 40 }]), lite = buildings([{ ring, h: 40, lite: true }]);
-    expect(cheio.lines.length).toBeGreaterThan(0); expect(cheio.lit.length).toBeGreaterThan(0);
-    expect(lite.lines.length).toBe(0); expect(lite.lit.length).toBe(0);
-    expect(lite.pos.length).toBe(cheio.pos.length); expect(lite.roofs.length).toBe(1);
-  });
-  test('o parser marca as pegadas da segunda fonte como lite; o OSM não', () => {
-    expect(parseTile(extra, t, mid, 900, 'extra').buildings.every(b => b.lite === true)).toBe(true);
   });
 });

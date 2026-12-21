@@ -109,7 +109,7 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     for (let i = 0; i < l.length; i++) {
       const f = l.feature(i), p = f.properties;
       if (f.type !== 3 || !extraTrusted(p)) continue;
-      for (const r of polys(f)) out.buildings.push({ ring: r, h: heightOf(undefined, Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))), lite: true });
+      for (const r of polys(f)) out.buildings.push({ ring: r, h: heightOf(undefined, Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))) });
     }
     return out;
   }
@@ -183,7 +183,7 @@ function dedupe<T>(list: T[], key: (v: T) => string): T[] {
 }
 const rk = (r: Ring) => `${r.length}:${r[0][0]},${r[0][1]}`;
 
-type Bld = { ring: Ring; h: number; lite?: boolean };
+type Bld = { ring: Ring; h: number };
 const bbox = (r: Ring) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of r) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return { a, b, c, d }; };
 const centroid = (r: Ring): [number, number] => [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length];
 function inside(pt: [number, number], r: Ring) {

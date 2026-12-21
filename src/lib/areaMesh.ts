@@ -100,7 +100,7 @@ function outline(rings: Ring[], y: number) {
 }
 
 /** Prédios: paredes com janelas (UV em metros), teto plano claro e contorno nas quinas. */
-export function buildings(list: Area['buildings']) {
+function buildings(list: Area['buildings']) {
   const pos: number[] = [], uv: number[] = [], col: number[] = [], lines: number[] = [], lit: number[] = [];
   const roofs: THREE.BufferGeometry[] = [];
   const top = CAP * S * RISE * 0.8, c = new THREE.Color(), WALL_TOP = wallTop(), WALL_BASE = wallBase();
@@ -117,9 +117,9 @@ export function buildings(list: Area['buildings']) {
       const u0 = u / BAY, u1 = (u + len) / BAY, v1 = hm / FLOOR;
       const UV = [[u0, 0], [u1, 0], [u1, v1], [u0, v1]];
       for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...P[j]); uv.push(...UV[j]); col.push(...shade(P[j][1])); }
-      if (!b.lite) lines.push(ax * S, H, -ay * S, bx * S, H, -by * S, ax * S, 0, -ay * S, ax * S, H, -ay * S);
+      lines.push(ax * S, H, -ay * S, bx * S, H, -by * S, ax * S, 0, -ay * S, ax * S, H, -ay * S);
       // Algumas janelas acesas (posição estável: depende do prédio e da parede). Detalhe de desenho, não dado.
-      if (!b.lite) for (let f = 1; f < Math.floor(hm / FLOOR); f++) for (let w = 0; w < Math.floor(len / BAY); w++) {
+      for (let f = 1; f < Math.floor(hm / FLOOR); f++) for (let w = 0; w < Math.floor(len / BAY); w++) {
         if (((k * 73 + i * 31 + f * 17 + w * 7) % 23) !== 0) continue;
         const t = (w + 0.5) * BAY / len, fy = (f + 0.5) * FLOOR * S * RISE;
         lit.push((ax + (bx - ax) * t) * S, fy, -(ay + (by - ay) * t) * S);
