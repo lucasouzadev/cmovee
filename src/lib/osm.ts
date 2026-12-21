@@ -11,7 +11,8 @@ export type Area = {
   center: Fix; at: number;           // `at`: quando foi baixado (ms)
   radius?: number;                   // metros de dado ao redor de `center` (Overpass: 300; blocos: 550)
   credit?: string;                   // fonte extra exigida pela licença (blocos: OpenMapTiles)
-  buildings: { ring: Ring; h: number }[];
+  /** `lite`: pegada de satélite (segunda fonte), desenhada mais barata: sem janelas acesas e sem contorno em linha. */
+  buildings: { ring: Ring; h: number; lite?: boolean }[];
   roads: { pts: Ring; w: number }[];
   water: Ring[]; rivers: { pts: Ring; w: number }[]; parks: Ring[];
   // Detalhes reais que enchem o vazio onde o OSM tem poucos prédios (versão 3 do cache).
