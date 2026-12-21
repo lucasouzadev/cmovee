@@ -65,6 +65,8 @@ function heightOf(h: unknown, seed: number) {
 
 /** Pegada da segunda fonte que vale desenhar: não é cópia do OSM (já temos o nosso, mais novo), tem confiança e não é um barraco minúsculo. */
 const EXTRA_MIN_CONF = 0.7, EXTRA_MIN_AREA = 12;
+/** Quantas pegadas extras entram por bairro (as mais perto). Desenhar milhares custa quadros no celular; medido em docs/specs/medidas-mapa-extra.md. */
+export const EXTRA_MAX = Number(import.meta.env.VITE_EXTRA_MAX ?? 1000);
 const extraTrusted = (p: Record<string, number | string | boolean>) =>
   p.bf_source !== 'osm' && (typeof p.confidence !== 'number' || p.confidence >= EXTRA_MIN_CONF) && (typeof p.area_in_meters !== 'number' || p.area_in_meters >= EXTRA_MIN_AREA);
 
@@ -326,7 +328,8 @@ export async function areaFromTiles(center: Fix, signal?: AbortSignal, radius = 
   if (extraOn()) {
     const ex = await Promise.all(want.map(t => tileData(t, signal, true).catch(() => null)));
     const osm = parts.flatMap(p => p.buildings);
-    const add = dropCovered(ex.flatMap((d, i) => (d ? parseTile(d, want[i], center, radius, 'extra').buildings : [])), osm);
+    const add = dropCovered(ex.flatMap((d, i) => (d ? parseTile(d, want[i], center, radius, 'extra').buildings : [])), osm)
+      .sort((a, b) => dist(a.ring) - dist(b.ring)).slice(0, EXTRA_MAX);
     if (add.length) { parts.push({ ...emptyParts(), buildings: add }); more = add.length; }
   }
   const area = merge(parts, center, Date.now(), radius);

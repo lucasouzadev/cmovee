@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
-import { areaFromTiles, dropCovered, latAt, lonAt, parseTile, useTileGetter } from './tiles';
+import { areaFromTiles, dropCovered, EXTRA_MAX, latAt, lonAt, parseTile, useTileGetter } from './tiles';
 
 // Bloco real da base combinada (Google + Microsoft + OSM, VIDA, ODbL) em Jacarepaguá: 2070 pegadas.
 const extra = new Uint8Array(readFileSync(new URL('./tiles-fixtures/extra-14-6218-9266.mvt', import.meta.url)));
@@ -40,6 +40,7 @@ describe('prédios extras (segunda fonte)', () => {
     const a = await areaFromTiles(mid, undefined, 700);
     expect(a).not.toBeNull();
     expect(a!.buildings.length).toBeGreaterThan(300);
+    expect(a!.buildings.length).toBeLessThanOrEqual(EXTRA_MAX + 50);   // o OSM do bloco de teste tem poucos; o resto é o teto do extra
     expect(a!.credit).toMatch(/Google/);
   });
   test('falha ou ausência do arquivo extra não derruba o mapa: segue só com o OSM', async () => {
