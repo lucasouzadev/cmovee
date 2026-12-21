@@ -11,6 +11,8 @@ import { RING_MIN } from './ring';
 // bairro abre mesmo sem sinal. Quem anda ganha o bloco da frente antes de chegar (`warmAhead`).
 // Fonte dos dados: © OpenMapTiles © OpenStreetMap contributors.
 
+/** Segundo arquivo de blocos, só de prédios (pegadas de satélite onde o OSM não tem). Opcional: sem ele o mapa é o de sempre. */
+export const TILES_EXTRA_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_EXTRA_URL ?? null);
 export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null : (import.meta.env.VITE_TILES_URL ?? 'https://mapa.ponto.club/sudeste.pmtiles');
 export const Z = 14;
 export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
@@ -61,6 +63,11 @@ function heightOf(h: unknown, seed: number) {
   return Math.min(150, Math.max(3, m));
 }
 
+/** Pegada da segunda fonte que vale desenhar: não é cópia do OSM (já temos o nosso, mais novo), tem confiança e não é um barraco minúsculo. */
+const EXTRA_MIN_CONF = 0.7, EXTRA_MIN_AREA = 12;
+const extraTrusted = (p: Record<string, number | string | boolean>) =>
+  p.bf_source !== 'osm' && (typeof p.confidence !== 'number' || p.confidence >= EXTRA_MIN_CONF) && (typeof p.area_in_meters !== 'number' || p.area_in_meters >= EXTRA_MIN_AREA);
+
 type Parts = Pick<Area, 'buildings' | 'roads' | 'water' | 'rivers' | 'parks'> & Required<Pick<Area, 'paths' | 'sand' | 'lots' | 'zones' | 'pitches' | 'names'>>;
 export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], rivers: [], parks: [], paths: [], sand: [], lots: [], zones: [], pitches: [], names: [] });
 
@@ -68,7 +75,7 @@ export const emptyParts = (): Parts => ({ buildings: [], roads: [], water: [], r
  * Um bloco (MVT já descomprimido) → peças do bairro em metros, relativas a `center`. Só fica o que está a
  * até `radius` metros de você; o resto do bloco (a maior parte) é descartado já aqui, sem virar objeto.
  */
-export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_RADIUS): Parts {
+export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_RADIUS, kind: 'osm' | 'extra' = 'osm'): Parts {
   const out = emptyParts();
   const tile = new VectorTile(new PbfReader(data));
   const lon0 = lonAt(t.z, t.x), lonW = lonAt(t.z, t.x + 1) - lon0;
@@ -92,6 +99,18 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     if (l) for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(f, f.properties); }
   };
 
+  if (kind === 'extra') {
+    // Bloco da segunda fonte: só prédios. A camada tem outro nome (ex.: goog_msft_osm_building_footprints) e não traz altura.
+    const name = Object.keys(tile.layers).find(n => /building/.test(n));
+    if (!name) return out;
+    const l = tile.layers[name];
+    for (let i = 0; i < l.length; i++) {
+      const f = l.feature(i), p = f.properties;
+      if (f.type !== 3 || !extraTrusted(p)) continue;
+      for (const r of polys(f)) out.buildings.push({ ring: r, h: heightOf(undefined, Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))) });
+    }
+    return out;
+  }
   each('building', (f, p) => {
     if (f.type !== 3) return;
     for (const r of polys(f)) out.buildings.push({ ring: r, h: heightOf(p.render_height, Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))) });
@@ -162,6 +181,38 @@ function dedupe<T>(list: T[], key: (v: T) => string): T[] {
 }
 const rk = (r: Ring) => `${r.length}:${r[0][0]},${r[0][1]}`;
 
+type Bld = { ring: Ring; h: number };
+const bbox = (r: Ring) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of r) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return { a, b, c, d }; };
+const centroid = (r: Ring): [number, number] => [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length];
+function inside(pt: [number, number], r: Ring) {
+  let w = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) w = !w;
+  }
+  return w;
+}
+/**
+ * Tira da segunda fonte a pegada que já existe no OSM (uma em cima da outra): o centro de uma dentro da outra, ou caixas que
+ * se cobrem em boa parte. O que sobra é o que o OSM não tem. Grade de 40 m para não comparar tudo com tudo.
+ */
+export function dropCovered(extra: Bld[], osm: Bld[]): Bld[] {
+  if (!osm.length) return extra;
+  const CELL = 40, grid = new Map<string, { b: Bld; box: ReturnType<typeof bbox>; c: [number, number] }[]>();
+  const cells = (bx: ReturnType<typeof bbox>) => { const o: string[] = []; for (let x = Math.floor(bx.a / CELL); x <= Math.floor(bx.c / CELL); x++) for (let y = Math.floor(bx.b / CELL); y <= Math.floor(bx.d / CELL); y++) o.push(`${x},${y}`); return o; };
+  for (const b of osm) { const box = bbox(b.ring), e = { b, box, c: centroid(b.ring) }; for (const k of cells(box)) (grid.get(k) ?? grid.set(k, []).get(k)!).push(e); }
+  return extra.filter(x => {
+    const box = bbox(x.ring), c = centroid(x.ring), area = (box.c - box.a) * (box.d - box.b);
+    for (const k of cells(box)) for (const o of grid.get(k) ?? []) {
+      if (inside(c, o.b.ring) || inside(o.c, x.ring)) return false;
+      const w = Math.min(box.c, o.box.c) - Math.max(box.a, o.box.a), h = Math.min(box.d, o.box.d) - Math.max(box.b, o.box.b);
+      const small = Math.min(area, (o.box.c - o.box.a) * (o.box.d - o.box.b));
+      if (w > 0 && h > 0 && small > 0 && (w * h) / small > 0.4) return false;
+    }
+    return true;
+  });
+}
+
 /** Teto de nomes por tipo: ruas e lugares são muitos e, juntos, expulsariam bairro e avenida da lista (cada tipo tem a sua cota). */
 const NAME_CAP: Record<Label['k'], number> = { bairro: 60, agua: 60, verde: 60, morro: 60, via: 60, rua: 80, lugar: 120 };
 function pickNames(all: Label[]): Label[] {
@@ -200,10 +251,11 @@ const flying = new Map<string, Promise<Uint8Array | null>>();
 const keyOf = (t: Tile) => `${t.z}/${t.x}/${t.y}`;
 
 let pm: PMTiles | null = null;
-let override: Getter | null = null;
-/** Para testes: troca a rede por uma função. `null` volta ao normal. */
-export function useTileGetter(g: Getter | null) { override = g; mem.clear(); flying.clear(); }
+let override: Getter | null = null, overrideExtra: Getter | null = null;
+/** Para testes: troca a rede por uma função (a do arquivo extra é o 2º argumento). `null` volta ao normal. */
+export function useTileGetter(g: Getter | null, extra: Getter | null = null) { override = g; overrideExtra = extra; mem.clear(); flying.clear(); }
 export const tilesOn = () => !!override || !!TILES_URL;
+const extraOn = () => !!overrideExtra || !!TILES_EXTRA_URL;
 
 const DB = 'bussola.blocos.v1';
 let db: Promise<IDBDatabase | null> | undefined;
@@ -233,22 +285,24 @@ async function keep(k: string, data: Uint8Array | null) {
   for (const old of all.sort((a, b) => b.at - a.at).slice(KEEP)) await tx(d, 'readwrite', s => s.delete(old.k));
 }
 
-async function fromNet(t: Tile, signal?: AbortSignal): Promise<Uint8Array | null> {
-  if (override) return override(t, signal);
-  pm ??= new PMTiles(TILES_URL!);
-  const r = await pm.getZxy(t.z, t.x, t.y, signal);
+let pmExtra: PMTiles | null = null;
+async function fromNet(t: Tile, signal?: AbortSignal, extra = false): Promise<Uint8Array | null> {
+  if (extra ? overrideExtra : override) return (extra ? overrideExtra : override)!(t, signal);
+  let src = extra ? pmExtra : pm;
+  if (!src) { src = new PMTiles(extra ? TILES_EXTRA_URL! : TILES_URL!); if (extra) pmExtra = src; else pm = src; }
+  const r = await src.getZxy(t.z, t.x, t.y, signal);
   return r ? new Uint8Array(r.data) : null;      // sem bloco: fora da região do arquivo (ou mar aberto)
 }
 
 /** Bytes do bloco: memória → aparelho → rede. `null` = não há bloco ali. */
-export function tileData(t: Tile, signal?: AbortSignal): Promise<Uint8Array | null> {
-  const k = keyOf(t);
+export function tileData(t: Tile, signal?: AbortSignal, extra = false): Promise<Uint8Array | null> {
+  const k = (extra ? 'x/' : '') + keyOf(t);
   if (mem.has(k)) { const v = mem.get(k)!; mem.delete(k); mem.set(k, v); return Promise.resolve(v); }
   let p = flying.get(k);
   if (!p) {
     p = (async () => {
       let v = await stored(k);
-      if (v === undefined) { v = await fromNet(t, signal); void keep(k, v); }
+      if (v === undefined) { v = await fromNet(t, signal, extra); void keep(k, v); }
       mem.set(k, v);
       if (mem.size > 12) mem.delete(mem.keys().next().value!);
       return v;
@@ -267,7 +321,16 @@ export async function areaFromTiles(center: Fix, signal?: AbortSignal, radius = 
   const got = await Promise.all(want.map(t => tileData(t, signal)));
   const parts = got.map((d, i) => (d ? parseTile(d, want[i], center, radius) : null)).filter((p): p is Parts => !!p);
   if (!parts.length) return null;
+  // Segunda fonte (opcional): prédios que o OSM não tem. Se falhar ou não houver, o mapa segue só com o OSM.
+  let more = 0;
+  if (extraOn()) {
+    const ex = await Promise.all(want.map(t => tileData(t, signal, true).catch(() => null)));
+    const osm = parts.flatMap(p => p.buildings);
+    const add = dropCovered(ex.flatMap((d, i) => (d ? parseTile(d, want[i], center, radius, 'extra').buildings : [])), osm);
+    if (add.length) { parts.push({ ...emptyParts(), buildings: add }); more = add.length; }
+  }
   const area = merge(parts, center, Date.now(), radius);
+  if (more) area.credit = 'OpenMapTiles · Google · Microsoft · VIDA';
   if (!area.buildings.length && !area.roads.length) return null;
   area.info = `mapa.ponto.club: ${want.length} ${want.length > 1 ? 'blocos' : 'bloco'}`;
   return area;
