@@ -23,7 +23,7 @@
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
   import { blendHex, inkOn, mixHex } from './tint';
   import { edgeDir, rayToBox, screenDir } from './edgePin';
-  import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig } from './mapView';
+  import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig, nameId } from './mapView';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
@@ -55,7 +55,7 @@
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
   let where = $state<{ bairro: string; perto: string }>({ bairro: '', perto: '' });
-  let names = $state.raw<Label[]>([]);
+  let names = $state.raw<(Label & { id: string })[]>([]);
   let namedAt: ViewSig | null = null, namedPool: Label[] | null = null;   // vista e lista de nomes da última vez que os nomes foram feitos
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number; d: number; reach: number }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
@@ -342,13 +342,13 @@
   const SEE = 900, NGAP = 84;
   function placeNames(c: NonNullable<typeof city>, v: Pos) {
     const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância
-    const out: Label[] = [], count: Partial<Record<Label['k'], number>> = {};
+    const out: (Label & { id: string })[] = [], count: Partial<Record<Label['k'], number>> = {};
     for (const n of all) {
       if ((count[n.k] ?? 0) >= SHOW_MAX[n.k]) continue;
       const q = c.project(n.x, n.y);
       if (!q.front || q.x < 24 || q.x > (canvas?.clientWidth ?? 0) - 24 || q.y < 90 || q.y > (canvas?.clientHeight ?? 0) - 120) continue;
       if (out.some(o => Math.abs(o.x - q.x) < NGAP * (o.t.length + n.t.length) / 24 && Math.abs(o.y - q.y) < 16)) continue;
-      out.push({ t: n.t, k: n.k, x: q.x, y: q.y }); count[n.k] = (count[n.k] ?? 0) + 1;
+      out.push({ id: nameId(n), t: n.t, k: n.k, x: q.x, y: q.y }); count[n.k] = (count[n.k] ?? 0) + 1;
       if (out.length >= 14) break;
     }
     return out;
@@ -505,7 +505,7 @@
     {#if where.bairro}
       <div class="where" role="status" bind:this={whereEl}><b>{where.bairro}</b>{#if where.perto}<small>{where.perto}</small>{/if}</div>
     {/if}
-    {#each names as n (n.k + n.t)}
+    {#each names as n (n.id)}
       <span class="nm {n.k}" style="left:{n.x}px;top:{n.y}px" aria-hidden="true">{n.t}</span>
     {/each}
     {#each pins as pin (pin.id)}
