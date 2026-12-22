@@ -1,5 +1,7 @@
 <script lang="ts" module>
   import { panel } from './panel';
+  import AddressSearch from './AddressSearch.svelte';
+  import type { Hit } from './geocode';
   import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
   import type { Area, Label } from './osm';
@@ -30,12 +32,12 @@
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; path?: Pos[] | null; next?: Located | null; doneIds?: string[];
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void; onplace?: (at: Pos) => void;
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void; onplace?: (at: Pos) => void; onfound?: (h: Hit) => void;
     /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
     pick?: ((at: Pos) => void) | null;
     bright?: boolean;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, onplace, pick = null, bright = false }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, onplace, onfound, pick = null, bright = false }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -585,6 +587,9 @@
     <button onclick={() => city && zoomTo(Math.min(40, city.dist / 0.75))} aria-label={msg.zoom_out()}>−</button>
   </div>
 
+  <!-- No computador há espaço e teclado: buscar um endereço abre o lugar novo já preenchido. -->
+  {#if panel && onfound && !pick}<div class="seek on-dark"><AddressSearch near={area?.center} onpick={onfound} /></div>{/if}
+
   {#if sel}
     <div class="panel" bind:this={panelEl} transition:rise style="--c:{sel.color}">
       <div class="head">
@@ -651,6 +656,8 @@
   .card { position: fixed; z-index: 7; inset: calc(8px + env(safe-area-inset-top)) 10px calc(26px + env(safe-area-inset-bottom)); border-radius: 44px; overflow: hidden;
     background: #111; clip-path: inset(0 round 44px); }
   @media (min-width: 820px) { .card { inset: 24px 24px 40px; max-width: 1100px; margin: 0 auto; } .credit { bottom: 14px; } }
+  /* No computador o mapa usa a janela toda. */
+  @media (min-width: 820px) and (hover: hover) and (pointer: fine) { .card { inset: 16px 16px 36px; max-width: none; } }
   .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; will-change: transform; }
   /* Botões e faixa entram depois que o círculo abriu e somem logo ao fechar (o vidro deles só é refeito no fim). */
   .top, .hud, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
@@ -713,6 +720,9 @@
   .hud button { width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, #000 62%, transparent); color: #f1f1f1; font-size: 18px; line-height: 1; box-shadow: inset 0 0 0 1px #fff2; }
   .hud button:hover { background: color-mix(in srgb, #000 82%, transparent); }
   @media (hover: hover) and (pointer: fine) { .hud { display: grid; } }
+  .seek { position: absolute; z-index: 3; top: 76px; left: 20px; width: min(340px, calc(100% - 100px)); --field: #000b; }
+  .seek :global(.field) { background: #161616f2; }
+  .seek :global(.group) { background: #111e; border-radius: 16px; padding: 4px; }
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
   .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }

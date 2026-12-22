@@ -1,23 +1,31 @@
-import { getLocale } from '../paraglide/runtime.js';
 import type { Fix } from './geo';
 
 export type Hit = { label: string; lat: number; lon: number };
+type Feature = { geometry?: { coordinates?: unknown }; properties?: Record<string, string | undefined> };
 
-/** Resposta do Nominatim → até 5 endereços. Puro: ignora o que vier sem coordenada. */
-export function parseNominatim(json: unknown): Hit[] {
-  if (!Array.isArray(json)) return [];
-  return json.flatMap((r: { display_name?: string; lat?: string; lon?: string }) => {
-    const lat = parseFloat(r.lat ?? ''), lon = parseFloat(r.lon ?? '');
-    return Number.isFinite(lat) && Number.isFinite(lon) && r.display_name ? [{ label: r.display_name, lat, lon }] : [];
+/** Resposta do Photon → até 5 endereços. Puro: ignora o que vier sem coordenada ou sem nada para mostrar. */
+export function parsePhoton(json: unknown): Hit[] {
+  const list = (json as { features?: Feature[] } | null)?.features;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(f => {
+    const [lon, lat] = (Array.isArray(f.geometry?.coordinates) ? f.geometry.coordinates : []) as number[];
+    const p = f.properties ?? {};
+    const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+    const label = [...new Set([p.name, street, p.district, p.city, p.state, p.country].filter(Boolean))].join(', ');
+    return Number.isFinite(lat) && Number.isFinite(lon) && label ? [{ label, lat, lon }] : [];
   }).slice(0, 5);
 }
 
-/** Busca um endereço no Nominatim (OpenStreetMap). Só no toque em Buscar: a regra de uso deles é 1 pedido por segundo e sem autocompletar.
- *  Com `near`, resultados perto de você vêm primeiro (viewbox sem "bounded": prefere, não obriga). */
+/** Endereço do pedido. Com `near`, o que fica perto vem primeiro; a posição vai arredondada (≈1 km), o bastante para isso. */
+export function photonUrl(q: string, near?: Fix) {
+  const p = new URLSearchParams({ q, limit: '5' });
+  if (near) { p.set('lat', near.lat.toFixed(2)); p.set('lon', near.lon.toFixed(2)); }
+  return `https://photon.komoot.io/api/?${p}`;
+}
+
+/** Sugestões enquanto se digita, pelo Photon (OpenStreetMap), feito para isso. Uso justo: quem chama espera a pausa na digitação. */
 export async function searchAddress(q: string, near?: Fix, signal?: AbortSignal): Promise<Hit[]> {
-  const p = new URLSearchParams({ format: 'jsonv2', q, limit: '5', 'accept-language': getLocale() });
-  if (near) { const d = 0.4; p.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`); }
-  const res = await fetch(`https://nominatim.openstreetmap.org/search?${p}`, { signal });
-  if (!res.ok) throw new Error(`nominatim ${res.status}`);
-  return parseNominatim(await res.json());
+  const res = await fetch(photonUrl(q, near), { signal });
+  if (!res.ok) throw new Error(`photon ${res.status}`);
+  return parsePhoton(await res.json());
 }

@@ -3,7 +3,7 @@ import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHi
 import { readHeading } from './heading';
 import { buildGraph, findRoute, remaining } from './route';
 import { apply, decay, learn, NO_BIAS } from './bias';
-import { parseNominatim } from './geocode';
+import { parsePhoton, photonUrl } from './geocode';
 import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
@@ -240,16 +240,25 @@ suite('bairro (OpenStreetMap)', () => {
 });
 
 suite('endereço', () => {
-  test('lê o Nominatim e ignora lixo', () => {
-    const hits = parseNominatim([
-      { display_name: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: '-23.5505', lon: '-46.6333' },
-      { display_name: 'sem coordenada' },
-      { lat: '1', lon: '2' },
-      { display_name: 'Outro', lat: 'x', lon: '2' },
+  test('lê o Photon, monta o endereço e ignora lixo', () => {
+    const f = (properties: object, coordinates: unknown = [-46.6333, -23.5505]) => ({ geometry: { coordinates }, properties });
+    const hits = parsePhoton({ features: [
+      f({ name: 'Restaurante do Zé', street: 'Rua A', housenumber: '10', district: 'Centro', city: 'São Paulo', state: 'São Paulo', country: 'Brasil' }),
+      f({ street: 'Rua B', city: 'Santos' }),
+      f({ name: 'sem coordenada' }, null),
+      f({}),
+    ] });
+    expect(hits).toEqual([
+      { label: 'Restaurante do Zé, Rua A 10, Centro, São Paulo, Brasil', lat: -23.5505, lon: -46.6333 },
+      { label: 'Rua B, Santos', lat: -23.5505, lon: -46.6333 },
     ]);
-    expect(hits).toEqual([{ label: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: -23.5505, lon: -46.6333 }]);
-    expect(parseNominatim({ erro: 1 })).toEqual([]);
-    expect(parseNominatim(Array.from({ length: 9 }, () => ({ display_name: 'x', lat: '1', lon: '2' })))).toHaveLength(5);
+    expect(parsePhoton({ erro: 1 })).toEqual([]);
+    expect(parsePhoton({ features: Array.from({ length: 9 }, (_, i) => f({ name: `x${i}` })) })).toHaveLength(5);
+  });
+  test('o pedido leva o texto e só a posição aproximada', () => {
+    const u = new URL(photonUrl('rua das flores', { lat: -22.979512, lon: -43.359881 }));
+    expect(u.searchParams.get('q')).toBe('rua das flores');
+    expect([u.searchParams.get('lat'), u.searchParams.get('lon')]).toEqual(['-22.98', '-43.36']);
   });
 });
 

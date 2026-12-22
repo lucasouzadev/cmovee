@@ -27,6 +27,7 @@
   import Icon from './lib/Icon.svelte';
   import { panel } from './lib/panel';
   import EmptyArt from './lib/EmptyArt.svelte';
+  import AddressSearch from './lib/AddressSearch.svelte';
   import MissionForm, { type Keep } from './lib/MissionForm.svelte';
   import IconPicker from './lib/IconPicker.svelte';
   import ColorPicker from './lib/ColorPicker.svelte';
@@ -433,6 +434,10 @@
     draft = blank();
     stack = [...stack.slice(0, -1), { ...t, keep }]; push({ k: 'placeNew' });
   }
+  function placeFrom(h: { label: string; lat: number; lon: number }) {
+    draft = { ...blank(), name: h.label.split(',')[0], address: h.label, at: { lat: h.lat, lon: h.lon } };
+    dir = 1; stack = top?.k === 'places' ? [...stack, { k: 'placeNew' }] : [{ k: 'placeNew' }];
+  }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
   function removePlace(id: string) {
     const before = $state.snapshot({ defs, stored });
@@ -714,6 +719,7 @@
 
     {:else if top.k === 'places'}
       <p class="status"><i class="d {dot}"></i>{status}</p>
+      <div class="find"><AddressSearch near={fix ?? undefined} onpick={placeFrom} /></div>
       {#if saved.length}
         <div class="group">
           {#each saved as d (d.id)}
@@ -823,6 +829,7 @@
 
 {#if mapOpen}
   <MapCard bright={light} {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
+    onfound={placeFrom}
     onplace={a => { if (!area) return; draft = { ...blank(), at: toFix(a, area.center) }; dir = 1; stack = [{ k: 'placeNew' }]; }}
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
@@ -910,6 +917,7 @@
 
   .status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 400; color: var(--dim); }
   .status .d { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+  .find { margin-bottom: 14px; }
   .empty { padding: 12px 0 4px; text-align: center; }
   .empty p { color: var(--dim); font-weight: 400; font-size: 15px; margin-bottom: 18px; }
   .empty .btn { width: 100%; }
