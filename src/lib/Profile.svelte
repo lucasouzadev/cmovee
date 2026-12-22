@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panel } from './panel';
   import { getLocale, setLocale, locales } from '../paraglide/runtime.js';
   import { m as msg } from '../paraglide/messages.js';
   import GlassTabs from './ui/GlassTabs.svelte';
@@ -135,7 +136,7 @@
     <div class="group tasks">
       <button class="row" onclick={ontasks}>
         <i><Icon name="check" /></i>
-        <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? msg.see_follow() : msg.create_one()}</small></span>
+        <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? (panel ? msg.see_edit() : msg.see_follow()) : msg.create_one()}</small></span>
         <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="--c:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
       </button>
     </div>

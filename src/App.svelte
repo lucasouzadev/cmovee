@@ -25,6 +25,7 @@
   import { glass, refreshGlass, remeasureGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
   import Icon from './lib/Icon.svelte';
+  import { panel } from './lib/panel';
   import MissionForm, { type Keep } from './lib/MissionForm.svelte';
   import IconPicker from './lib/IconPicker.svelte';
   import ColorPicker from './lib/ColorPicker.svelte';
@@ -439,6 +440,7 @@
     say({ title: msg.n_place_removed(), body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); } });
   }
   function start(m: Mission) {
+    if (panel) return;
     missions.forEach(x => { if (x.status === 'active') x.status = 'open'; });
     m.status = 'active';
     closeAll();
@@ -458,7 +460,7 @@
   const alerted = new Set<string>();
   $effect(() => {
     void now;
-    const list = startAlerts(missions, world, alerted);
+    const list = panel ? [] : startAlerts(missions, world, alerted);
     untrack(() => {
       for (const { m, kind } of list) {
         const p = def(m.placeId);
@@ -472,7 +474,7 @@
   const inside = new Map<string, number>();   // desde quando cada missão está dentro do raio
   $effect(() => {
     void now;
-    const list = auto ? arrivedNow(missions, world, fix?.acc ?? Infinity) : [];
+    const list = auto && !panel ? arrivedNow(missions, world, fix?.acc ?? Infinity) : [];
     untrack(() => {
       const ids = new Set(list.map(m => m.id));
       for (const id of [...inside.keys()]) if (!ids.has(id)) inside.delete(id);
@@ -485,6 +487,7 @@
   });
   /** Fecha a missão: concluir (XP cheio) ou desistir (metade perto do objetivo, senão nada). Puxa a próxima da trilha. */
   async function close(m: Mission, quit = false, byArrival = false) {
+    if (panel) return;
     const before = m.status, level = lv.level;
     const shut = new Set(open.filter(x => locked(x, world)).map(x => x.id));
     const at = Date.now();
@@ -687,12 +690,12 @@
                 {/each}
                 {#if off}<p class="cond">{msg.missing({ what: missing(m, world) })}</p>{/if}
                 <div class="acts tiles">
-                  {#if !off}
+                  {#if !off && !panel}
                     {#if m.placeId || m.status === 'active'}<button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? msg.stop() : msg.follow()}</button>{/if}
                     <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />{msg.finish({ xp: xpFor(m, now) })}</button>
                   {/if}
                   <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label={msg.edit_aria({ title: m.title })}><Icon name="pencil-simple" />{msg.edit()}</button>
-                  {#if m.status === 'active'}
+                  {#if m.status === 'active' && !panel}
                     {@const q = quitXp(m, placeOf(m)?.distance, now)}
                     <button class="tile-btn quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)} aria-label={msg.quit_aria({ title: m.title })}><Icon name="flag" />{quitting === m.id ? msg.cancel() : msg.quit()}</button>
                   {/if}

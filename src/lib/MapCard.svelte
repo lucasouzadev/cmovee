@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { panel } from './panel';
   import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
   import type { Area, Label } from './osm';
@@ -596,7 +597,7 @@
           <div class="acts">
             {#if off}
               <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
-            {:else}
+            {:else if !panel}
               {#if m.status !== 'active'}<button class="chip" onclick={() => onstart(m)}>{msg.follow()}</button>{/if}
               <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
               {#if m.status === 'active' && onquit}

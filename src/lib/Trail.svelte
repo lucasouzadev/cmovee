@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panel } from './panel';
   import { m as msg } from '../paraglide/messages.js';
   import { locked, missing, trailOf, timeLeft, type Mission, type PlaceDef, type World } from './missions';
   import Icon from './Icon.svelte';
@@ -36,7 +37,7 @@
           <button onclick={() => ontrail(m, 'down')} disabled={i === trail.length - 1} aria-label={msg.trail_down()}><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
           <button onclick={() => ontrail(m, 'drop')} aria-label={msg.trail_drop()}><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
         </GlassButtonGroup></span>
-        {#if !off && m.placeId}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+        {#if !panel && !off && m.placeId}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </li>
     {/each}
   </ol>

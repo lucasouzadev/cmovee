@@ -1,6 +1,6 @@
 # Spec: modo painel no computador
 
-**Estado: proposta, aguarda o "sim" do dono.** Pedido (2026-12-22): telas grandes sem mobilidade não iniciam missões e afins; o app vira algo visual, um painel.
+**Estado: aprovado pelo dono em 2026-12-22.** Pedido (2026-12-22): telas grandes sem mobilidade não iniciam missões e afins; o app vira algo visual, um painel.
 
 ## Objetivo
 No computador, a pessoa acompanha; quem age é o celular.
@@ -9,7 +9,8 @@ No computador, a pessoa acompanha; quem age é o celular.
 1. "Computador" = aparelho com mouse (`(hover: hover) and (pointer: fine)`), não a largura da janela. Tablet e celular seguem iguais.
 2. No painel não há: iniciar, parar ou concluir missão, trilha, rota até um lugar, pedir localização em movimento, avisos de chegada.
 3. Ficam: mapa (com os controles de girar e zoom), lista de missões e lugares, progresso/nível/selos, perfil, tema.
-4. Criar e editar missões e lugares: **em aberto**.
+4. Criar e editar missões e lugares: **pode**.
+5. Juntar os dados do celular com o computador: fora deste trabalho.
 
 ## Limite importante
 Os dados ficam só no aparelho (`localStorage`). O painel no computador **não mostra o que foi feito no celular** sem conta e sincronização, que são outro projeto (servidor, login, privacidade).
