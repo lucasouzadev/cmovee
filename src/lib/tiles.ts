@@ -63,6 +63,9 @@ function heightOf(h: unknown, seed: number) {
   return Math.min(150, Math.max(3, m));
 }
 
+/** A segunda fonte não sabe a altura: desenha baixo (1 pavimento, 3 a 4,2 m) em vez de inventar andares. */
+const extraHeight = (seed: number) => 3 + (seed % 3) * 0.6;
+
 /** Pegada da segunda fonte que vale desenhar: não é cópia do OSM (já temos o nosso, mais novo), tem confiança e não é um barraco minúsculo. */
 const EXTRA_MIN_CONF = 0.7, EXTRA_MIN_AREA = 12;
 /** Quantas pegadas extras entram por bairro (as mais perto). Desenhar milhares custa quadros no celular; medido em docs/specs/medidas-mapa-extra.md. */
@@ -109,7 +112,7 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     for (let i = 0; i < l.length; i++) {
       const f = l.feature(i), p = f.properties;
       if (f.type !== 3 || !extraTrusted(p)) continue;
-      for (const r of polys(f)) out.buildings.push({ ring: r, h: heightOf(undefined, Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))) });
+      for (const r of polys(f)) out.buildings.push({ ring: r, h: extraHeight(Math.abs(Math.round(r[0][0] * 7 + r[0][1] * 13))) });
     }
     return out;
   }
