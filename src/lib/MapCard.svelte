@@ -30,12 +30,12 @@
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; path?: Pos[] | null; next?: Located | null; doneIds?: string[];
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void; onplace?: (at: Pos) => void;
     /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
     pick?: ((at: Pos) => void) | null;
     bright?: boolean;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null, bright = false }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, onplace, pick = null, bright = false }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
@@ -299,6 +299,13 @@
       // Toque duplo (dois toques perto no tempo e no espaço): aproxima; já bem perto, volta ao zoom inicial.
       const n = performance.now();
       if (city && n - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        // No computador o zoom tem roda e botões: o duplo clique cria um lugar onde você apontou.
+        if (panel && !pick && onplace && canvas) {
+          const r = canvas.getBoundingClientRect(), at = city.unproject(e.clientX - r.left, e.clientY - r.top);
+          lastTap = { t: 0, x: 0, y: 0 };
+          if (at) onplace(at);
+          return;
+        }
         const to = city.dist > 8 ? city.dist * 0.55 : fit();
         zoomTo(Math.min(40, Math.max(4, to)));
         lastTap = { t: 0, x: 0, y: 0 };
@@ -591,13 +598,14 @@
         {@const off = locked(m, world)}
         <div class="m">
           <!-- O título só aparece na trilha (onde a ordem importa) ou quando a missão está travada; fora disso repetiria o lugar. -->
-          {#if m.step || off}
+          {#if m.step || off || panel}
             <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
           {/if}
+          {#if off || !panel}
           <div class="acts">
             {#if off}
               <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
-            {:else if !panel}
+            {:else}
               {#if m.status !== 'active'}<button class="chip" onclick={() => onstart(m)}>{msg.follow()}</button>{/if}
               <button class="chip on" style="--c:var(--home)" onclick={() => oncomplete(m)}>{msg.finish({ xp: xpFor(m, now) })}</button>
               {#if m.status === 'active' && onquit}
@@ -605,6 +613,7 @@
               {/if}
             {/if}
           </div>
+          {/if}
           {#if !off && m.status === 'active' && onquit && quitting === m.id}
             {@const q = quitXp(m, sel.distance, now)}
             <div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>

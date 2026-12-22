@@ -103,6 +103,7 @@
   const pop = () => { dir = -1; stack = stack.slice(0, -1); };
   const closeAll = () => (stack = []);
   let openId = $state<string | null>(null);
+  const saved = $derived(defs.filter(d => !d.until));   // lugares de "só hoje" não entram na lista
   const wideQ = matchMedia('(min-width: 820px)');
   let wide = $state(wideQ.matches);
   let mapFrom = $state<DOMRect | null>(null), mapOpen = $state(false);
@@ -169,7 +170,7 @@
   const pinMix = $derived(blendHex(spots.filter(s => s.missions.length).map(s => s.place.color)));
   const glassTone = (c: string | null) => (c ? { tintColor: light ? mixHex(c, '#ffffff', 0.55) : mixHex(c, '#000000', 0.58) } : undefined);
   const turn = $derived(goal ? delta(heading, goal.bearing) : 0);
-  const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
+  const hint = $derived<[string, string]>(panel || sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
   const arrived = $derived(!!goal && goal.distance <= ARRIVED);
   const label = $derived(
     active ? (goal ? (arrived ? msg.pill_arrived({ name: goal.name }) : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
@@ -588,7 +589,7 @@
     switch (top.k) {
       case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? msg.head_missions(), sub: here ? meters(here.distance) : `${shown.length}` };
       case 'trail': { const n = trailOf(missions).length; return { title: msg.head_trail(), sub: n ? `${n}` : undefined }; }
-      case 'places': return { title: msg.head_places(), sub: defs.length ? `${defs.length}` : undefined };
+      case 'places': return { title: msg.head_places(), sub: saved.length ? `${saved.length}` : undefined };
       case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? msg.head_place(), sub: p ? meters(p.distance) : undefined }; }
       case 'placeNew': return { title: msg.place_new() };
       case 'pName': return { title: msg.head_name() };
@@ -712,9 +713,9 @@
 
     {:else if top.k === 'places'}
       <p class="status"><i class="d {dot}"></i>{status}</p>
-      {#if defs.length}
+      {#if saved.length}
         <div class="group">
-          {#each defs.filter(d => !d.until) as d (d.id)}
+          {#each saved as d (d.id)}
             {@const p = located(d.id)}
             {@const n = open.filter(m => m.placeId === d.id).length}
             <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'place', id: d.id })}>
@@ -821,6 +822,7 @@
 
 {#if mapOpen}
   <MapCard bright={light} {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
+    onplace={a => { if (!area) return; draft = { ...blank(), at: toFix(a, area.center) }; dir = 1; stack = [{ k: 'placeNew' }]; }}
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
