@@ -12,7 +12,8 @@
   import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
-  import { distTo, glide, meters, type Pos } from './geo';
+  import { delta, distTo, glide, meters, type Pos } from './geo';
+  import { streetAxis } from './streetAxis';
   import { placeAlong, rimLength, rimParam, rimPath } from './rim';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
@@ -40,6 +41,14 @@
   let ready = $state(false);
   let spin = $state(0);                          // quanto girei à mão, somado ao rumo do sensor (0 = segue o sensor)
   const turned = $derived(heading + spin);
+  // Ao abrir, vira o mapa para a rua mais perto (no sentido que o aparelho já aponta): a rua aparece em pé, não atravessada.
+  // Depois disso o mapa continua girando com o aparelho; o botão do norte volta a seguir só o sensor.
+  let aligned = false;
+  $effect(() => {
+    if (aligned || !area) return;
+    aligned = true;
+    untrack(() => { const a = streetAxis(area!.roads, areaPos, heading); if (a !== null) spin = delta(heading, a); });
+  });
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
   let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
