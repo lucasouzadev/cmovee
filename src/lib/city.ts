@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pal, paint as terrain, TERRAIN, tone } from './palette';
 import { buildArea, disposeGroup, drawWindow, S } from './areaMesh';
+import { fadeEdge, newEdge, setDiscs } from './edgeFade';
 import type { Area } from './osm';
 import type { Pos } from './geo';
 
@@ -79,6 +80,14 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(terrain('haze'));
   scene.fog = new THREE.Fog(terrain('haze'), 10, 22);
+  const edge = newEdge((scene.fog as THREE.Fog).color);   // borda redonda (só no mapa grande; ver edgeFade.ts)
+  const groundOff = { value: new THREE.Vector2() };
+  /** Discos carregados (bairro + ilhas) no sistema do bairro. Sem bairro real não há borda para escurecer. */
+  let discs: { x: number; z: number; r: number }[] = [];
+  const refreshEdge = (a: Area | null, isles: { area: Area; x: number; y: number }[]) => {
+    discs = [...(a ? [{ x: 0, z: 0, r: (a.radius ?? 550) * S }] : []), ...isles.map(i => ({ x: i.x * S, z: -i.y * S, r: (i.area.radius ?? 550) * S }))].slice(0, 8);
+    setDiscs(edge, discs); edge.on.value = map && a ? 1 : 0;
+  };
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 80);
   camera.position.set(0, 7.6, 7.4);
   camera.lookAt(0, 0, 0.1);
@@ -118,7 +127,7 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     return mesh;
   };
 
-  const ground = lambert(0x3a3a3a);
+  const ground = fadeEdge(lambert(0x3a3a3a), edge, groundOff, 0.7);
   city.add(new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), ground));
   const pave = new THREE.MeshBasicMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
   const line = new THREE.MeshBasicMaterial({ color: 0x3d3d3d, side: THREE.DoubleSide });
@@ -309,7 +318,8 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     /** Troca a cidade de exemplo pelo bairro real (ou volta ao exemplo com null). */
     setArea(area: Area | null) {
       if (main) { disposeGroup(main); main = null; }
-      if (area) osm.add((main = buildArea(area, spark, windows)));
+      if (area) osm.add((main = buildArea(area, spark, windows, edge)));
+      refreshEdge(area, lastIsles);
       // A faixa de poeira do desenho original volta também no bairro real, com a névoa mais fraca para não apagar as ruas.
       demo.visible = !area && !map;
       band.visible = !map;
@@ -322,12 +332,14 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
     /** Ilhas: `x`/`y` = centro da ilha em metros a partir do centro do bairro. Só monta as novas e solta as que saíram. */
     setIslands(list: { key: string; area: Area; x: number; y: number }[]) {
       lastIsles = list;
+      refreshEdge(lastArea, list);
       const want = new Set(list.map(i => i.key));
       for (const [k, g] of isleOf) if (!want.has(k)) { disposeGroup(g); isleOf.delete(k); }
       for (const i of list) {
         if (isleOf.has(i.key)) continue;
-        const g = buildArea(i.area, spark, windows);
+        const g = buildArea(i.area, spark, windows, edge);
         g.position.set(i.x * S, 0, -i.y * S);
+        g.userData.off.value.set(i.x * S, -i.y * S);
         isles.add(g); isleOf.set(i.key, g);
       }
       draw();
@@ -343,7 +355,7 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
         const r = -city.rotation.y, sx = light.tx * 1.4, sz = light.ty * 1.4;
         band.position.set(sx * Math.cos(r) + sz * Math.sin(r), 0, -sx * Math.sin(r) + sz * Math.cos(r));
       }
-      if (pos) osm.position.set((-pos.x * S) / 0.7, 0, (pos.y * S) / 0.7);
+      if (pos) { osm.position.set((-pos.x * S) / 0.7, 0, (pos.y * S) / 0.7); groundOff.value.set(-0.7 * osm.position.x, -0.7 * osm.position.z); }
       if (band.visible) drift(fine, dust, COUNT, t);
       if (airy.visible) drift(airy, loose, SPREAD, t);
       draw();
@@ -355,7 +367,7 @@ export function createCity(canvas: HTMLCanvasElement, opts: { map?: boolean } = 
       walk(scene, m => { if (m.color && m.userData.dark !== undefined) m.color.set(tone(m.userData.dark, m.userData.light)); });
       hemi.intensity = light ? 0.75 : 0.42; back.intensity = light ? 0.7 : 1.25; fill.intensity = light ? 0.3 : 0.35;
       if (main) { disposeGroup(main); main = null; }
-      if (lastArea) osm.add((main = buildArea(lastArea, spark, windows)));
+      if (lastArea) osm.add((main = buildArea(lastArea, spark, windows, edge)));
       const keep = lastIsles;
       for (const [, g] of isleOf) disposeGroup(g);
       isleOf.clear();
