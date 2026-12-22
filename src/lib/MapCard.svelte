@@ -83,7 +83,7 @@
   function measure() {
     if (!card) return;
     const o = card.getBoundingClientRect();
-    blocks = [...card.querySelectorAll('.top button, .where')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
+    blocks = [...card.querySelectorAll('.top button, .hud button, .where')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
   }
   $effect(() => { void where.bairro; void where.perto; void canvas; requestAnimationFrame(measure); });
   $effect(() => { void where.bairro; void where.perto; whereBottom = whereEl ? whereEl.offsetTop + whereEl.offsetHeight : 0; });
@@ -569,6 +569,13 @@
       <Icon name="crosshair" />
     </button>
   </div>
+  <!-- Mouse e touchpad não têm dois dedos para girar: estes botões fazem o giro e o zoom (só com ponteiro fino). -->
+  <div class="hud">
+    <button onclick={() => (spin = (spin + 15) % 360)} aria-label={msg.rotate_left()}>↺</button>
+    <button onclick={() => (spin = (spin - 15) % 360)} aria-label={msg.rotate_right()}>↻</button>
+    <button onclick={() => city && zoomTo(Math.max(4, city.dist * 0.75))} aria-label={msg.zoom_in()}>+</button>
+    <button onclick={() => city && zoomTo(Math.min(40, city.dist / 0.75))} aria-label={msg.zoom_out()}>−</button>
+  </div>
 
   {#if sel}
     <div class="panel" bind:this={panelEl} transition:rise style="--c:{sel.color}">
@@ -636,8 +643,8 @@
   @media (min-width: 820px) { .card { inset: 24px 24px 40px; max-width: 1100px; margin: 0 auto; } .credit { bottom: 14px; } }
   .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; will-change: transform; }
   /* Botões e faixa entram depois que o círculo abriu e somem logo ao fechar (o vidro deles só é refeito no fim). */
-  .top, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
-  .closing .top, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
+  .top, .hud, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
+  .closing .top, .closing .hud, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: #d4d4d4; font-size: 14px; pointer-events: none; }
@@ -692,6 +699,10 @@
     background: radial-gradient(60% 18% at 64% 0%, #b39a7620, transparent), linear-gradient(#00000070, transparent 22%, transparent 70%, #00000080);
     border-radius: inherit; }
   /* Longe da curva do canto (raio 44): os botões não são cortados. */
+  .hud { display: none; position: absolute; z-index: 3; top: 76px; right: 24px; gap: 6px; }
+  .hud button { width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, #000 62%, transparent); color: #f1f1f1; font-size: 18px; line-height: 1; box-shadow: inset 0 0 0 1px #fff2; }
+  .hud button:hover { background: color-mix(in srgb, #000 82%, transparent); }
+  @media (hover: hover) and (pointer: fine) { .hud { display: grid; } }
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
   .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }
