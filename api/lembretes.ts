@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { confirmEmail, emailFor, eventEmail, EVENT_KINDS, RESEND_ID, slots, toLang, toTz, validEmail, type EventKind, type Item } from '../src/lib/reminders.js';
 import { confirmToken, proofFor, proofOk, readConfirmToken } from './_proof.js';
+import { report, withSentry } from './_sentry.js';
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status(n: number): Res; json(v: unknown): void; setHeader(k: string, v: string): void };
@@ -33,7 +34,7 @@ export const resetLimits = () => hits.clear();
 /** Resumo do conteúdo para a chave de idempotência: mesma chave só com o mesmo corpo (senão o Resend responde 409). */
 const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('base64url').slice(0, 16);
 
-export default async function handler(req: Req, res: Res) {
+async function handler(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store');
   const t0 = Date.now(), left = () => t0 + BUDGET_MS - Date.now();
   const origin = String(req.headers.origin ?? '');
@@ -74,6 +75,7 @@ export default async function handler(req: Req, res: Res) {
     const r = await call('/emails', { idem: `confirm:${to}:${new Date(now).toISOString().slice(0, 10)}`,
       body: { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text } });
     if (r.ok) mark(`mail:${to}`, DAY, now);
+    else report('resend_confirm_failed', { status: r.status });
     return res.status(r.ok ? 200 : 502).json({ sent: r.ok });
   }
   // 2) Abrir o link: devolve a prova daquele e-mail.
@@ -96,6 +98,7 @@ export default async function handler(req: Req, res: Res) {
     const ref = str(b.ref, 40)?.replace(/[^\w-]/g, '') || String(Math.floor(Date.now() / 36e5));
     const body = { from: FROM, to: [to], reply_to: 'contato@ponto.club', subject: m.subject, html: m.html, text: m.text };
     const r = await call('/emails', { idem: `ev:${kind}:${ref}:${digest(body)}`, body });
+    if (!r.ok) report('resend_event_failed', { status: r.status, kind });
     return res.status(r.ok ? 200 : 502).json({ sent: r.ok });
   }
 
@@ -107,7 +110,7 @@ export default async function handler(req: Req, res: Res) {
   for (const id of cancel) {
     if (left() <= 0) { failed.push(id); continue; }
     const r = await call(`/emails/${id}/cancel`).catch(() => null);
-    if (!r || !(r.ok || [404, 409, 422].includes(r.status))) failed.push(id);
+    if (!r || !(r.ok || [404, 409, 422].includes(r.status))) { failed.push(id); report('resend_cancel_failed', { status: r?.status ?? 0 }); }
   }
 
   // 4) Agendar: só com a prova do e-mail (quem não confirmou não agenda nada).
@@ -131,6 +134,7 @@ export default async function handler(req: Req, res: Res) {
         const r = await call('/emails', { idem: `${s.kind}:g${gen}:${digest(body)}:${it.missionId.slice(0, 40)}`, body });
         const j = (await r.json().catch(() => ({}))) as { id?: string };
         if (r.ok && j.id) ids.push(j.id);
+        else report('resend_schedule_failed', { status: r.status, slot: s.kind });
       }
       if (ids.length === plan.length) booked[it.missionId] = ids;
       // Metade agendada fica fora de `booked`: o app pede de novo e a mesma chave devolve o id que já existe.
@@ -138,6 +142,8 @@ export default async function handler(req: Req, res: Res) {
   }
   res.status(200).json({ booked, cancelled: cancel.length - failed.length, failed });
 }
+
+export default withSentry('lembretes', handler);
 
 function clientIp(h: Req['headers']) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';

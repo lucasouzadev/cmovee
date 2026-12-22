@@ -1,13 +1,15 @@
 // E2E do backend: executa api/lembretes.ts de verdade (TS convertido em ESM temporário) com o Resend simulado.
 // Com --prod, também faz 3 consultas que não enviam nada ao site em produção.
-import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { join } from 'node:path';
 const root = fileURLToPath(new URL('..', import.meta.url)), tmp = join(process.argv[2], 'api-build');
-for (const [src, dst] of [['api', 'api'], ['src/lib', 'src/lib']]) { mkdirSync(join(tmp, dst), { recursive: true });
+for (const [src, dst] of [['api', 'api'], ['src/lib', 'src/lib'], ['src/lib/observability', 'src/lib/observability']]) { mkdirSync(join(tmp, dst), { recursive: true });
   for (const f of readdirSync(join(root, src)).filter(f => /\.ts$/.test(f) && !/test/.test(f))) writeFileSync(join(tmp, dst, f.replace(/\.ts$/, '.js')), stripTypeScriptTypes(readFileSync(join(root, src, f), 'utf8'))); }
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
+// api/_sentry.ts importa @sentry/node: a cópia temporária usa os node_modules do projeto (sem SENTRY_DSN, nada inicia).
+symlinkSync(join(root, 'node_modules'), join(tmp, 'node_modules'), 'dir');
 const { default: handler } = await import(join(tmp, 'api/lembretes.js'));
 const { confirmToken } = await import(join(tmp, 'api/_proof.js'));
 const results = []; const t = async (n, fn) => { try { results.push(['PASS', n, (await fn()) ?? '']); } catch (e) { results.push(['FAIL', n, e.message]); } };

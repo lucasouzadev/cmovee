@@ -7,6 +7,8 @@
 
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { track, trackScreen } from './lib/observability/analytics';
+  import { screenPath } from './lib/observability/events';
   import Compass, { type Spot } from './lib/Compass.svelte';
   import { delta, meters, norm, turnHint, distTo, bearingTo, toMeters, type Fix, type Pos } from './lib/geo';
   import { startGps, type GpsFix } from './lib/gps';
@@ -103,6 +105,9 @@
   const wideQ = matchMedia('(min-width: 820px)');
   let wide = $state(wideQ.matches);
   let mapFrom = $state<DOMRect | null>(null), mapOpen = $state(false);
+  // One `$pageview` per screen: fixed words only (view, map, sheet kind), never a mission or place id.
+  const screen = $derived(screenPath(view, mapOpen, top?.k));
+  $effect(() => trackScreen(screen));
 
   type Draft = { name: string; iconName: string; icon: string; color: string; address?: string; at?: Fix };
   const blank = (): Draft => { const b = BASIC[BASIC.length - 1]; return { name: '', iconName: b.icon, icon: b.path, color: '#b98cff' }; };
@@ -382,6 +387,7 @@
     pop();
     const p = def(m.placeId);
     if (i < 0) {
+      track('mission_created', { source: 'form', priority: m.priority, has_place: !!m.placeId, has_rules: m.conditions.length > 0 });
       if (m.placeId) pop_ = { id: m.placeId, n: (pop_?.n ?? 0) + 1 };
       navigator.vibrate?.(20);
       say({ title: msg.n_created_title(), body: `${m.title}${p ? ` · ${p.name}` : ''} · ${msg.n_worth({ xp: PRIORITIES[m.priority - 1].xp })}`, icon: p?.icon, color: p?.color });
@@ -484,6 +490,7 @@
     const at = Date.now();
     const gain = quit ? quitXp(m, placeOf(m)?.distance, at) : xpFor(m, at);
     m.status = 'done'; m.doneAt = at; m.xp = gain; if (quit) m.quit = true;
+    track('mission_completed', { quit, by_arrival: byArrival, on_time: at <= m.due });
     const freed = quit ? undefined : open.find(x => shut.has(x.id) && !locked(x, world));
     const up = levelOf(totalXp(missions, at)).level;
     const p = def(m.placeId);
@@ -540,6 +547,7 @@
     stored = { ...stored, [id]: quickAt }; savePlaces(stored);
     const m: Mission = { id: uid(), title, notes: '', placeId: id, due: until, conditions: [], status: 'open', priority: 2 };
     missions.push(m); trailAdd(missions, missions.at(-1)!);
+    track('mission_created', { source: 'quick', priority: 2, has_place: true, has_rules: false });
     quick = { title: '', where: null }; quickAt = null;
     say({ title: msg.n_trail_title(), body: title, icon: b.path, color: '#5ad1c8' });
   }

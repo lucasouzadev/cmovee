@@ -62,6 +62,7 @@ Precisa de Node 24 ou mais novo. Abrir o projeto iOS exige Mac com Xcode.
   (O modo Exemplo e a caminhada simulada saíram na rodada 2.)
 - **Ícone junto da seta a menos de 25 m (`HERE`):** nessa distância o rumo até o lugar é ruído do GPS, e o ícone ficaria pulando no aro.
 - **Missões e lugares em `localStorage`, só neste aparelho:** funciona sem internet e sem servidor. O app começa vazio.
+- **Telemetria anônima** (Sentry `cmovee-web`/`cmovee-api` e PostHog), só com as variáveis `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY` e `SENTRY_DSN`: sem título, lugar, coordenada ou e-mail. Eventos em [`docs/analytics.md`](docs/analytics.md).
   A API em Go (fase 8) passa a ser a fonte e o aparelho vira cache. Cada missão concluída guarda `doneAt`, que alimenta o perfil.
 - **Apagar missão tira a condição "depois de" de quem dependia dela:** senão a dependente ficaria travada para sempre.
 - **Vista escolhida pelo ponteiro, não pelo tamanho da tela:** toque (`pointer: coarse`) abre a bússola; mouse ou controle abre o perfil.
