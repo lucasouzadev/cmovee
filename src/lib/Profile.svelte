@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyArt from './EmptyArt.svelte';
   import { panel } from './panel';
   import { getLocale, setLocale, locales } from '../paraglide/runtime.js';
   import { m as msg } from '../paraglide/messages.js';
@@ -163,6 +164,7 @@
           {/each}
         </div>
       {:else}
+        <EmptyArt kind="journal" />
         <p class="empty">{msg.journal_empty()}</p>
       {/each}
       {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>{msg.see_all({ count })}</button>{/if}
@@ -279,7 +281,7 @@
   .log { margin: 0 -10px; }
   .log .row { grid-template-columns: 44px 1fr 0; min-height: 48px; }
   .log time { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
-  .empty { padding: 18px 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
+  .empty { text-align: center; padding: 0 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
   .more { width: 100%; margin-top: 12px; }
   .mail.shut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .mail.shut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

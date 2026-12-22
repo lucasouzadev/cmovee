@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyArt from './EmptyArt.svelte';
   import { panel } from './panel';
   import { m as msg } from '../paraglide/messages.js';
   import { locked, missing, trailOf, timeLeft, type Mission, type PlaceDef, type World } from './missions';
@@ -42,6 +43,7 @@
     {/each}
   </ol>
 {:else}
+  <EmptyArt kind="trail" />
   <p class="intro">{msg.trail_intro()}</p>
 {/if}
 

@@ -26,6 +26,7 @@
   import { blendHex, mixHex } from './lib/tint';
   import Icon from './lib/Icon.svelte';
   import { panel } from './lib/panel';
+  import EmptyArt from './lib/EmptyArt.svelte';
   import MissionForm, { type Keep } from './lib/MissionForm.svelte';
   import IconPicker from './lib/IconPicker.svelte';
   import ColorPicker from './lib/ColorPicker.svelte';
@@ -727,7 +728,7 @@
         </div>
       {:else}
         <div class="empty">
-          <i><Icon name="map-pin" /></i>
+          <EmptyArt kind="places" />
           <p>{msg.places_empty()}</p>
           <button class="btn primary" style="--c:var(--home)" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }}>{msg.save_first_place()}</button>
         </div>
@@ -909,8 +910,7 @@
 
   .status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 400; color: var(--dim); }
   .status .d { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .empty { padding: 12px 0 4px; }
-  .empty > i { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--dim); }
+  .empty { padding: 12px 0 4px; text-align: center; }
   .empty p { color: var(--dim); font-weight: 400; font-size: 15px; margin-bottom: 18px; }
   .empty .btn { width: 100%; }
   /* Topo do lugar: ícone solto na cor do lugar, endereço embaixo. Sem caixa, sem brilho. */

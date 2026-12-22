@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyArt from './EmptyArt.svelte';
   import { panel } from './panel';
   import { m as msg } from '../paraglide/messages.js';
   import { glass } from './glass/action';
@@ -55,7 +56,7 @@
     </button>
 
     {#if ready.length}<span class="glabel">{msg.pending()}<span>{ready.length}</span></span><div class="group" use:highlight={{ item: '.row' }}>{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
-    {#if !todo.length}<p class="empty">{msg.tasks_empty()}</p>{/if}
+    {#if !todo.length}<EmptyArt kind="tasks" /><p class="empty">{msg.tasks_empty()}</p>{/if}
 
     {#if shut.length}
       <span class="glabel">{msg.waiting_cond()}<span>{shut.length}</span></span>
@@ -108,6 +109,6 @@
   .trail-link b { color: var(--ink); }
   .go:active { transform: scale(.94); }
   .row.done { opacity: .75; }
-  .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }
+  .empty { text-align: center; padding: 6px 0; color: var(--dim); font-size: 15px; }
   .why { color: var(--dim); }
 </style>
