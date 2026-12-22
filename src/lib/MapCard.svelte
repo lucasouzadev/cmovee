@@ -95,7 +95,16 @@
   let isles = $state<(Disk & { id: string })[]>([]);
   let isleNames = $state.raw<Label[]>([]);     // nomes das ilhas, já em metros do bairro
   // Todos os nomes numa lista só, sem repetir (a borda de um bloco aparece em dois), calculada quando o bairro ou as ilhas mudam, não a cada quadro.
-  const pool = $derived.by(() => { const seen = new Set<string>(); return [...(area?.names ?? []), ...isleNames].filter(n => { const k = `${n.k}:${n.t}`; return !seen.has(k) && !!seen.add(k); }).sort((a, b) => RANK[a.k] - RANK[b.k]); });
+  // Rua e avenida repetem o nome ao longo do trecho; só some a cópia a menos de 100 m de outra igual (mesmo trecho em dois blocos).
+  const pool = $derived.by(() => {
+    const seen = new Set<string>(), kept: Label[] = [];
+    for (const n of [...(area?.names ?? []), ...isleNames]) {
+      if (n.k === 'rua' || n.k === 'via') { if (kept.some(o => o.k === n.k && o.t === n.t && Math.hypot(o.x - n.x, o.y - n.y) < 100)) continue; }
+      else { const k = `${n.k}:${n.t}`; if (seen.has(k)) continue; seen.add(k); }
+      kept.push(n);
+    }
+    return kept.sort((a, b) => RANK[a.k] - RANK[b.k]);
+  });
   $effect(() => {
     void wantSig;   // só refaz quando o conjunto de ilhas muda (não a cada passo do GPS)
     if (!ready || !city) return;
@@ -320,7 +329,7 @@
   // Nomes na tela: o mais importante primeiro (bairro, água, morro, parque, avenida); um nome que cai em cima de outro já escrito some.
   const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4, lugar: 5, rua: 6 };
   // Quantos de cada tipo cabem na tela: rua e lugar são muitos e não podem tomar o lugar de bairro, água e avenida.
-  const SHOW_MAX: Record<Label['k'], number> = { bairro: 3, agua: 3, morro: 2, verde: 3, via: 3, lugar: 5, rua: 5 };
+  const SHOW_MAX: Record<Label['k'], number> = { bairro: 3, agua: 3, morro: 2, verde: 3, via: 4, lugar: 5, rua: 7 };
   const SEE = 900, NGAP = 84;
   function placeNames(c: NonNullable<typeof city>, v: Pos) {
     const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância

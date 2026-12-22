@@ -17,6 +17,8 @@ export const TILES_URL: string | null = import.meta.env.MODE === 'test' ? null :
 export const Z = 14;
 export const TILE_RADIUS = RING_MIN;   // metros ao redor de você parado ou a pé (o anel cresce com a velocidade: ring.ts)
 const MAX = 3000;                 // limite de prédios, ruas e caminhos: celular fraco não engasga
+/** Distância entre repetições do mesmo nome de rua (m). */
+const STREET_GAP = 150, STREET_MIN = 100;
 const NAME_R = 1500;            // nomes valem de mais longe que o desenho: um bairro vizinho é referência mesmo sem prédios
 const KEEP = 24, TTL = 30 * 864e5;  // blocos guardados no aparelho e por quanto tempo
 
@@ -164,6 +166,22 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
     const q = g[Math.floor(g.length / 2)], [x, y] = pt(f.extent, q.x, q.y);
     if (Math.hypot(x, y) <= reach) out.names.push({ t, k, x, y });
   };
+  /** Rua: o nome se repete a cada ~STREET_GAP m ao longo do trecho (e em cada pedaço dele), para o nome não sumir "mais atrás". */
+  const streetLabels = (k: 'rua' | 'via', f: VectorTileFeature, t: string, reach: number) => {
+    for (const g of f.loadGeometry()) {
+      if (g.length < 2) continue;
+      const m = g.map(q => pt(f.extent, q.x, q.y));
+      const total = m.reduce((a, q, i) => a + (i ? Math.hypot(q[0] - m[i - 1][0], q[1] - m[i - 1][1]) : 0), 0);
+      const n = Math.max(1, Math.round(total / STREET_GAP));
+      for (let j = 0; j < n; j++) {
+        let want = ((j + 0.5) / n) * total, i = 1;
+        while (i < m.length - 1 && want > Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1])) { want -= Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]); i++; }
+        const seg = Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]) || 1, u = Math.min(1, want / seg);
+        const x = r1(m[i - 1][0] + (m[i][0] - m[i - 1][0]) * u), y = r1(m[i - 1][1] + (m[i][1] - m[i - 1][1]) * u);
+        if (Math.hypot(x, y) <= reach) out.names.push({ t, k, x, y });
+      }
+    }
+  };
   each('place', (f, p) => { const n = nameOf(p); if (n && BAIRRO.has(String(p.class))) label('bairro', f, n); });
   each('water_name', (f, p) => { const n = nameOf(p); if (n) label('agua', f, n); });
   each('park', (f, p) => { const n = nameOf(p); if (n && f.type === 1) label('verde', f, n); });
@@ -171,7 +189,7 @@ export function parseTile(data: Uint8Array, t: Tile, center: Fix, radius = TILE_
   each('transportation_name', (f, p) => {
     const n = nameOf(p), c = String(p.class);
     if (!n || f.type !== 2 || p.brunnel === 'tunnel') return;
-    if (VIA.has(c)) label('via', f, n); else if (RUA.has(c)) label('rua', f, n, radius);
+    if (VIA.has(c)) streetLabels('via', f, n, Math.max(radius, NAME_R)); else if (RUA.has(c)) streetLabels('rua', f, n, radius);
   });
   // Estabelecimentos: só o que ajuda a se orientar. Ponto de ônibus, bicicletário e banco de praça são ruído.
   each('poi', (f, p) => { const n = nameOf(p); if (n && f.type === 1 && isPlaceClass(String(p.class))) label('lugar', f, n, radius); });
@@ -219,11 +237,17 @@ export function dropCovered(extra: Bld[], osm: Bld[]): Bld[] {
 }
 
 /** Teto de nomes por tipo: ruas e lugares são muitos e, juntos, expulsariam bairro e avenida da lista (cada tipo tem a sua cota). */
-const NAME_CAP: Record<Label['k'], number> = { bairro: 60, agua: 60, verde: 60, morro: 60, via: 60, rua: 80, lugar: 120 };
+const NAME_CAP: Record<Label['k'], number> = { bairro: 60, agua: 60, verde: 60, morro: 60, via: 60, rua: 140, lugar: 120 };
 function pickNames(all: Label[]): Label[] {
   const by = new Map<Label['k'], Label[]>();
-  for (const n of dedupe(all, n => `${n.k}:${n.t}`).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))) {
-    const l = by.get(n.k) ?? []; if (l.length < NAME_CAP[n.k]) { l.push(n); by.set(n.k, l); }
+  const street = (n: Label) => n.k === 'rua' || n.k === 'via';
+  const sorted = [...dedupe(all.filter(n => !street(n)), n => `${n.k}:${n.t}`), ...all.filter(street)]
+    .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  const placed: Label[] = [];
+  for (const n of sorted) {
+    // Rua: o mesmo nome repete, mas nunca a menos de STREET_MIN m de outro igual (o mesmo trecho lido em dois blocos).
+    if (street(n) && placed.some(o => o.k === n.k && o.t === n.t && Math.hypot(o.x - n.x, o.y - n.y) < STREET_MIN)) continue;
+    const l = by.get(n.k) ?? []; if (l.length < NAME_CAP[n.k]) { l.push(n); placed.push(n); by.set(n.k, l); }
   }
   return [...by.values()].flat();
 }

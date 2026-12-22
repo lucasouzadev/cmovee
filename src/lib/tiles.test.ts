@@ -32,10 +32,21 @@ describe('blocos de mapa', () => {
     const m = merge([p, p], c, 0, 3000).names ?? [];
     expect(m.some(n => n.k === 'bairro' && n.t === 'Rio das Pedras')).toBe(true);
     expect(m.some(n => n.k === 'agua' && /Lagoa/.test(n.t))).toBe(true);
-    expect(new Set(m.map(n => `${n.k}:${n.t}`)).size).toBe(m.length);
+    const once = m.filter(n => n.k !== 'rua' && n.k !== 'via');   // ruas repetem o nome ao longo do trecho
+    expect(new Set(once.map(n => `${n.k}:${n.t}`)).size).toBe(once.length);
     for (const n of m) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(3000);
     const sp = merge([parseTile(load('paulista-14-6068-9295.mvt'), paulista, mid(paulista), 900)], mid(paulista), 0, 900).names ?? [];
     expect(sp.some(n => n.k === 'via')).toBe(true);
+  });
+  test('nomes: a rua repete o nome ao longo do trecho, sem amontoar', () => {
+    const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 900);
+    const m = (merge([p], c, 0, 900).names ?? []).filter(n => n.k === 'rua' || n.k === 'via');
+    const by = new Map<string, typeof m>();
+    for (const n of m) by.set(`${n.k}:${n.t}`, [...(by.get(`${n.k}:${n.t}`) ?? []), n]);
+    const repeated = [...by.values()].filter(l => l.length > 1);
+    expect(repeated.length).toBeGreaterThan(0);                       // a mesma rua aparece em mais de um ponto
+    for (const l of repeated) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++)
+      expect(Math.hypot(l[i].x - l[j].x, l[i].y - l[j].y)).toBeGreaterThanOrEqual(100);   // mas nunca colado
   });
   test('nomes: ruas pequenas e estabelecimentos aparecem, sem afogar bairros e avenidas', () => {
     const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 900);
@@ -43,11 +54,12 @@ describe('blocos de mapa', () => {
     const ruas = m.filter(n => n.k === 'rua'), lugares = m.filter(n => n.k === 'lugar');
     expect(ruas.length).toBeGreaterThan(10);              // minor/tertiary/service, não só as avenidas
     expect(lugares.length).toBeGreaterThan(10);           // academia, farmácia, restaurante…
-    expect(ruas.length).toBeLessThanOrEqual(80); expect(lugares.length).toBeLessThanOrEqual(120);
+    expect(ruas.length).toBeLessThanOrEqual(140); expect(lugares.length).toBeLessThanOrEqual(120);
     expect(m.some(n => n.k === 'via')).toBe(true);        // avenidas continuam
     expect(m.some(n => n.k === 'bairro')).toBe(true);     // e bairros não foram expulsos pelo volume
     for (const n of lugares) expect(Math.hypot(n.x, n.y)).toBeLessThanOrEqual(900);
-    expect(new Set(m.map(n => `${n.k}:${n.t}`)).size).toBe(m.length);
+    const once = m.filter(n => n.k !== 'rua' && n.k !== 'via');
+    expect(new Set(once.map(n => `${n.k}:${n.t}`)).size).toBe(once.length);
   });
   test('nomes de lugar: só o que ajuda a se orientar (sem ponto de ônibus nem bicicletário)', () => {
     const c = mid(paulista), p = parseTile(load('paulista-14-6068-9295.mvt'), paulista, c, 900);
