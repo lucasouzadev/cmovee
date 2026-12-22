@@ -227,6 +227,7 @@ await t('UI 5f · rota: seguindo, a linha vai pelas ruas na bússola e no mapa; 
   const nc = (await p.locator('polyline.road').first().getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
   ok(nc >= 3, 'bússola sem rota pelas ruas: ' + nc + ' pontos');
   await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .north').click(); await p.waitForTimeout(1200);   // o mapa abre virado para a rua; o teste mede com o norte em cima
   const nm = (await p.locator('.card polyline.road').getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
   ok(nm >= 3, 'mapa sem rota: ' + nm + ' pontos'); ok(await p.locator('.card line.route').count() === 0, 'linha reta ainda aparece');
   ok(await p.locator('.card .pin svg.drop').count() === await p.locator('.card .pin').count(), 'pino sem gota 3D');
@@ -555,6 +556,7 @@ await t('UI 10d · abas do Perfil: arrastar leva a lente até a aba, e o texto n
 await t('UI 11a · o "+XP" que voa até o avatar sai do DOM no fim (não fica preso no vidro)', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .north').click(); await p.waitForTimeout(1200);   // o mapa abre virado para a rua; o teste mede com o norte em cima
   await p.locator('.card .pin[aria-label^="Trabalho"]').click(); await p.waitForTimeout(700);
   await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(300);
   ok(await p.locator('.xpfly').count() === 1, 'sem +XP voando');
