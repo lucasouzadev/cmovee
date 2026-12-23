@@ -25,6 +25,9 @@
   import { glass, refreshGlass, remeasureGlass } from './lib/glass/action';
   import { blendHex, mixHex } from './lib/tint';
   import Icon from './lib/Icon.svelte';
+  import { panel } from './lib/panel';
+  import EmptyArt from './lib/EmptyArt.svelte';
+  import AddressSearch from './lib/AddressSearch.svelte';
   import MissionForm, { type Keep } from './lib/MissionForm.svelte';
   import IconPicker from './lib/IconPicker.svelte';
   import ColorPicker from './lib/ColorPicker.svelte';
@@ -102,6 +105,7 @@
   const pop = () => { dir = -1; stack = stack.slice(0, -1); };
   const closeAll = () => (stack = []);
   let openId = $state<string | null>(null);
+  const saved = $derived(defs.filter(d => !d.until));   // lugares de "só hoje" não entram na lista
   const wideQ = matchMedia('(min-width: 820px)');
   let wide = $state(wideQ.matches);
   let mapFrom = $state<DOMRect | null>(null), mapOpen = $state(false);
@@ -168,7 +172,7 @@
   const pinMix = $derived(blendHex(spots.filter(s => s.missions.length).map(s => s.place.color)));
   const glassTone = (c: string | null) => (c ? { tintColor: light ? mixHex(c, '#ffffff', 0.55) : mixHex(c, '#000000', 0.58) } : undefined);
   const turn = $derived(goal ? delta(heading, goal.bearing) : 0);
-  const hint = $derived<[string, string]>(sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
+  const hint = $derived<[string, string]>(panel || sensor === 'missing' || sensor === 'denied' ? [msg.hint_drag_1(), msg.hint_drag_2()] : [msg.hint_turn_1(), msg.hint_turn_2()]);
   const arrived = $derived(!!goal && goal.distance <= ARRIVED);
   const label = $derived(
     active ? (goal ? (arrived ? msg.pill_arrived({ name: goal.name }) : `${turnHint(turn)} · ${meters(goal.distance)}`) : active.title)
@@ -430,6 +434,10 @@
     draft = blank();
     stack = [...stack.slice(0, -1), { ...t, keep }]; push({ k: 'placeNew' });
   }
+  function placeFrom(h: { label: string; lat: number; lon: number }) {
+    draft = { ...blank(), name: h.label.split(',')[0], address: h.label, at: { lat: h.lat, lon: h.lon } };
+    dir = 1; stack = top?.k === 'places' ? [...stack, { k: 'placeNew' }] : [{ k: 'placeNew' }];
+  }
   const newMission = (preset = '') => push({ k: 'edit', mission: null, preset });
   function removePlace(id: string) {
     const before = $state.snapshot({ defs, stored });
@@ -439,6 +447,7 @@
     say({ title: msg.n_place_removed(), body: before.defs.find(d => d.id === id)?.name, undo: () => { defs = before.defs; stored = before.stored; savePlaces(before.stored); } });
   }
   function start(m: Mission) {
+    if (panel) return;
     missions.forEach(x => { if (x.status === 'active') x.status = 'open'; });
     m.status = 'active';
     closeAll();
@@ -458,7 +467,7 @@
   const alerted = new Set<string>();
   $effect(() => {
     void now;
-    const list = startAlerts(missions, world, alerted);
+    const list = panel ? [] : startAlerts(missions, world, alerted);
     untrack(() => {
       for (const { m, kind } of list) {
         const p = def(m.placeId);
@@ -472,7 +481,7 @@
   const inside = new Map<string, number>();   // desde quando cada missão está dentro do raio
   $effect(() => {
     void now;
-    const list = auto ? arrivedNow(missions, world, fix?.acc ?? Infinity) : [];
+    const list = auto && !panel ? arrivedNow(missions, world, fix?.acc ?? Infinity) : [];
     untrack(() => {
       const ids = new Set(list.map(m => m.id));
       for (const id of [...inside.keys()]) if (!ids.has(id)) inside.delete(id);
@@ -485,6 +494,7 @@
   });
   /** Fecha a missão: concluir (XP cheio) ou desistir (metade perto do objetivo, senão nada). Puxa a próxima da trilha. */
   async function close(m: Mission, quit = false, byArrival = false) {
+    if (panel) return;
     const before = m.status, level = lv.level;
     const shut = new Set(open.filter(x => locked(x, world)).map(x => x.id));
     const at = Date.now();
@@ -585,7 +595,7 @@
     switch (top.k) {
       case 'missions': return { title: here?.name ?? def(listPlace)?.name ?? msg.head_missions(), sub: here ? meters(here.distance) : `${shown.length}` };
       case 'trail': { const n = trailOf(missions).length; return { title: msg.head_trail(), sub: n ? `${n}` : undefined }; }
-      case 'places': return { title: msg.head_places(), sub: defs.length ? `${defs.length}` : undefined };
+      case 'places': return { title: msg.head_places(), sub: saved.length ? `${saved.length}` : undefined };
       case 'place': { const p = located(top.id); return { title: def(top.id)?.name ?? msg.head_place(), sub: p ? meters(p.distance) : undefined }; }
       case 'placeNew': return { title: msg.place_new() };
       case 'pName': return { title: msg.head_name() };
@@ -687,12 +697,12 @@
                 {/each}
                 {#if off}<p class="cond">{msg.missing({ what: missing(m, world) })}</p>{/if}
                 <div class="acts tiles">
-                  {#if !off}
+                  {#if !off && !panel}
                     {#if m.placeId || m.status === 'active'}<button class="tile-btn" onclick={() => (m.status === 'active' ? (m.status = 'open') : start(m))}><Icon name={m.status === 'active' ? 'stop' : 'navigation-arrow'} />{m.status === 'active' ? msg.stop() : msg.follow()}</button>{/if}
                     <button class="tile-btn primary btn-done" style="--c:var(--home)" onclick={() => complete(m)}><Icon name="check" />{msg.finish({ xp: xpFor(m, now) })}</button>
                   {/if}
                   <button class="tile-btn" onclick={() => push({ k: 'edit', mission: m, preset: '' })} aria-label={msg.edit_aria({ title: m.title })}><Icon name="pencil-simple" />{msg.edit()}</button>
-                  {#if m.status === 'active'}
+                  {#if m.status === 'active' && !panel}
                     {@const q = quitXp(m, placeOf(m)?.distance, now)}
                     <button class="tile-btn quit" class:arm={quitting === m.id} aria-expanded={quitting === m.id} onclick={() => quit(m)} aria-label={msg.quit_aria({ title: m.title })}><Icon name="flag" />{quitting === m.id ? msg.cancel() : msg.quit()}</button>
                   {/if}
@@ -709,9 +719,10 @@
 
     {:else if top.k === 'places'}
       <p class="status"><i class="d {dot}"></i>{status}</p>
-      {#if defs.length}
+      <div class="find"><AddressSearch near={fix ?? undefined} onpick={placeFrom} /></div>
+      {#if saved.length}
         <div class="group">
-          {#each defs.filter(d => !d.until) as d (d.id)}
+          {#each saved as d (d.id)}
             {@const p = located(d.id)}
             {@const n = open.filter(m => m.placeId === d.id).length}
             <button class="row" style="--c:{d.color}" onclick={() => push({ k: 'place', id: d.id })}>
@@ -723,7 +734,7 @@
         </div>
       {:else}
         <div class="empty">
-          <i><Icon name="map-pin" /></i>
+          <EmptyArt kind="places" />
           <p>{msg.places_empty()}</p>
           <button class="btn primary" style="--c:var(--home)" onclick={() => { draft = blank(); push({ k: 'placeNew' }); }}>{msg.save_first_place()}</button>
         </div>
@@ -818,6 +829,8 @@
 
 {#if mapOpen}
   <MapCard bright={light} {area} {areaPos} {me} {heading} {places} missions={open} {world} {now} route={goal ?? null} path={path?.pts ?? null} next={nextPlace} doneIds={doneToday} from={mapFrom}
+    onfound={placeFrom}
+    onplace={a => { if (!area) return; draft = { ...blank(), at: toFix(a, area.center) }; dir = 1; stack = [{ k: 'placeNew' }]; }}
     pick={picking ? quickPicked : null} onclose={() => { mapOpen = false; picking = false; }} onstart={m => start(m)} oncomplete={complete} onquit={m => close(m, true)} onnew={id => { dir = 1; stack = [{ k: 'edit', mission: null, preset: id }]; }} />
 {/if}
 
@@ -904,8 +917,8 @@
 
   .status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 400; color: var(--dim); }
   .status .d { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .empty { padding: 12px 0 4px; }
-  .empty > i { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--dim); }
+  .find { margin-bottom: 14px; }
+  .empty { padding: 12px 0 4px; text-align: center; }
   .empty p { color: var(--dim); font-weight: 400; font-size: 15px; margin-bottom: 18px; }
   .empty .btn { width: 100%; }
   /* Topo do lugar: ícone solto na cor do lugar, endereço embaixo. Sem caixa, sem brilho. */

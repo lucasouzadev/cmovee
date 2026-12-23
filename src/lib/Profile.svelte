@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyArt from './EmptyArt.svelte';
+  import { panel } from './panel';
   import { getLocale, setLocale, locales } from '../paraglide/runtime.js';
   import { m as msg } from '../paraglide/messages.js';
   import GlassTabs from './ui/GlassTabs.svelte';
@@ -135,7 +137,7 @@
     <div class="group tasks">
       <button class="row" onclick={ontasks}>
         <i><Icon name="check" /></i>
-        <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? msg.see_follow() : msg.create_one()}</small></span>
+        <span><b>{todo.length ? msg.tasks_n({ count: todo.length }) : msg.no_tasks()}</b><small>{todo.length ? (panel ? msg.see_edit() : msg.see_follow()) : msg.create_one()}</small></span>
         <span class="end"><span class="minis">{#each minis as p (p.id)}<i style="--c:{p.color}"><Icon d={p.icon} /></i>{/each}</span><span class="chev"></span></span>
       </button>
     </div>
@@ -162,6 +164,7 @@
           {/each}
         </div>
       {:else}
+        <EmptyArt kind="journal" />
         <p class="empty">{msg.journal_empty()}</p>
       {/each}
       {#if !more && count > 12}<button class="btn more" onclick={() => (more = true)}>{msg.see_all({ count })}</button>{/if}
@@ -210,7 +213,7 @@
   .autorow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 15px; color: var(--ink); }
   /* Pontos: a mesma trama (4 px) em barras, selos e colunas. */
   .profile { --dot: repeating-conic-gradient(rgb(var(--w) / 0.16) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
-    position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; -webkit-user-select: text; user-select: text; background: var(--bg); }
+    position: relative; z-index: 0; isolation: isolate; height: 100svh; overflow-y: auto; overflow-x: hidden; background: var(--bg); }
   .back { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
   .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Cover de ponta a ponta; o avatar sobe sobre a borda de baixo dele. */
@@ -278,7 +281,7 @@
   .log { margin: 0 -10px; }
   .log .row { grid-template-columns: 44px 1fr 0; min-height: 48px; }
   .log time { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
-  .empty { padding: 18px 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
+  .empty { text-align: center; padding: 0 0 6px; color: var(--dim); font-weight: 400; font-size: 15px; }
   .more { width: 100%; margin-top: 12px; }
   .mail.shut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .mail.shut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

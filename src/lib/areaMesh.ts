@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paint } from './palette';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Area, Ring } from './osm';
+import { fadeEdge, type Edge } from './edgeFade';
 
 /** Escala: 1 unidade de cena = 32 m, então o disco mostra ~150 m ao redor. */
 export const S = 1 / 32;
@@ -132,15 +133,19 @@ function buildings(list: Area['buildings']) {
 }
 
 /** Bairro → um grupo (chão, ruas, caminhos, árvores, prédios, postes). Centro do bairro = origem do grupo. */
-export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Texture): THREE.Group {
+export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Texture, rim?: Edge): THREE.Group {
   const group = new THREE.Group();
+  // Deslocamento do grupo no sistema do bairro (as ilhas ficam longe do centro): quem monta a ilha o preenche em `userData.off`.
+  const off = { value: new THREE.Vector2() };
+  group.userData.off = off;
+  const fade = <M extends THREE.Material>(m: M): M => (rim ? fadeEdge(m, rim, off) : m);
   const put = (geoms: THREE.BufferGeometry[], mat: THREE.Material) => {
     const g = merge(geoms);
     if (g) group.add(new THREE.Mesh(g, mat));
     return g;
   };
-  const basic = (c: number) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
-  const thin = (g: THREE.BufferGeometry, color: number, opacity: number) => g.getAttribute('position').count && group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
+  const basic = (c: number) => fade(new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+  const thin = (g: THREE.BufferGeometry, color: number, opacity: number) => g.getAttribute('position').count && group.add(new THREE.LineSegments(g, fade(new THREE.LineBasicMaterial({ color, transparent: true, opacity }))));
   const zones = area.zones ?? [], sand = area.sand ?? [], lots = area.lots ?? [], pitches = area.pitches ?? [], paths = area.paths ?? [], trees = area.trees ?? [];
 
   // Chão: areia, parques, estacionamentos e quadras, cada um num tom; contornos finos separam um do outro.
@@ -169,7 +174,7 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
         new THREE.CylinderGeometry(0.15 * S, 0.25 * S, 4 * S, 4).translate(x * S, 2 * S, -y * S).toNonIndexed());
     }
     const g = merge(crowns);
-    if (g) { g.computeVertexNormals(); group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: paint('tree') }))); }
+    if (g) { g.computeVertexNormals(); group.add(new THREE.Mesh(g, fade(new THREE.MeshLambertMaterial({ color: paint('tree') })))); }
   }
 
   const b = buildings(area.buildings);
@@ -178,8 +183,8 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: facade ?? null, vertexColors: true, side: THREE.DoubleSide })));
-    put(b.roofs, new THREE.MeshLambertMaterial({ color: paint('roof'), side: THREE.DoubleSide }));
+    group.add(new THREE.Mesh(g, fade(new THREE.MeshBasicMaterial({ map: facade ?? null, vertexColors: true, side: THREE.DoubleSide }))));
+    put(b.roofs, fade(new THREE.MeshLambertMaterial({ color: paint('roof'), side: THREE.DoubleSide })));
     const l = new THREE.BufferGeometry();
     l.setAttribute('position', new THREE.Float32BufferAttribute(b.lines, 3));
     thin(l, paint('roofLine'), 0.3);
@@ -204,7 +209,7 @@ export function buildArea(area: Area, spark?: THREE.Texture, facade?: THREE.Text
       if (!xyz.length) return;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
-      const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: spark, size, color, transparent: true, opacity, depthWrite: false }));
+      const pts = new THREE.Points(g, fade(new THREE.PointsMaterial({ map: spark, size, color, transparent: true, opacity, depthWrite: false })));
       pts.frustumCulled = false;
       group.add(pts);
     };

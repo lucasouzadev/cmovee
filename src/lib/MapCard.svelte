@@ -1,4 +1,7 @@
 <script lang="ts" module>
+  import { panel } from './panel';
+  import AddressSearch from './AddressSearch.svelte';
+  import type { Hit } from './geocode';
   import { m as msg } from '../paraglide/messages.js';
   import type { createCity as Create } from './city';
   import type { Area, Label } from './osm';
@@ -12,7 +15,8 @@
   import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { creditOf } from './osm';
-  import { distTo, glide, meters, type Pos } from './geo';
+  import { delta, distTo, glide, meters, type Pos } from './geo';
+  import { streetAxis } from './streetAxis';
   import { placeAlong, rimLength, rimParam, rimPath } from './rim';
   import { ARRIVED, arcSpan, locked, quitXp, timeLeft, PRIORITIES, xpFor, type Located, type Mission, type World } from './missions';
   import Icon from './Icon.svelte';
@@ -22,31 +26,39 @@
   import { clampView, ISLE, ISLE_COUNT, ISLE_MAX, isleKey, loadIsle, toFix, trimIsle, type Disk } from './islands';
   import { blendHex, inkOn, mixHex } from './tint';
   import { edgeDir, rayToBox, screenDir } from './edgePin';
-  import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig } from './mapView';
+  import { FAR_K, pinMode, viewMoved, viewReach, type PinMode, type ViewSig, nameId } from './mapView';
 
   // Mapa grande. A tela vira um cartão: ele nasce do disco da bússola e cresce até quase a tela toda,
   // com uma borda escura em volta (não é tela cheia; é a própria tela "virando" cartão).
   type Props = {
     area: Area | null; areaPos: Pos; me: Pos; heading: number; places: Located[]; missions: Mission[]; world: World; now: number; route: Located | null; path?: Pos[] | null; next?: Located | null; doneIds?: string[];
-    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void;
+    from: DOMRect | null; onclose: () => void; onstart: (m: Mission) => void; oncomplete: (m: Mission) => void; onquit?: (m: Mission) => void; onnew: (placeId: string) => void; onplace?: (at: Pos) => void; onfound?: (h: Hit) => void;
     /** Modo marcar: tocar no mapa escolhe um ponto (metros do bairro) e o botão confirma. */
     pick?: ((at: Pos) => void) | null;
     bright?: boolean;
   };
-  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, pick = null, bright = false }: Props = $props();
+  let { area, areaPos, me, heading, places, missions, world, now, route, path = null, next = null, doneIds = [], from, onclose, onstart, oncomplete, onquit, onnew, onplace, onfound, pick = null, bright = false }: Props = $props();
 
   let card: HTMLDivElement, stage: HTMLDivElement, dim: HTMLDivElement, host: HTMLDivElement, canvas: HTMLCanvasElement | undefined;
   let city: ReturnType<typeof Create> | undefined;
   let ready = $state(false);
   let spin = $state(0);                          // quanto girei à mão, somado ao rumo do sensor (0 = segue o sensor)
   const turned = $derived(heading + spin);
+  // Ao abrir, vira o mapa para a rua mais perto (no sentido que o aparelho já aponta): a rua aparece em pé, não atravessada.
+  // Depois disso o mapa continua girando com o aparelho; o botão do norte volta a seguir só o sensor.
+  let aligned = false;
+  $effect(() => {
+    if (aligned || !area) return;
+    aligned = true;
+    untrack(() => { const a = streetAxis(area!.roads, areaPos, heading); if (a !== null) spin = delta(heading, a); });
+  });
   let pan = $state<Pos>({ x: 0, y: 0 });         // quanto arrastei, em metros (0 = centrado em mim)
   let picked = $state<string | null>(null);
   let spot = $state<Pos | null>(null), spotAt = $state<{ x: number; y: number; front: boolean } | null>(null);
   // Cada lugar: onde cai na tela (x, y; front = diante da câmera) e para que lado fica a partir do centro (ux, uy).
   let roadPts = $state('');
   let where = $state<{ bairro: string; perto: string }>({ bairro: '', perto: '' });
-  let names = $state.raw<Label[]>([]);
+  let names = $state.raw<(Label & { id: string })[]>([]);
   let namedAt: ViewSig | null = null, namedPool: Label[] | null = null;   // vista e lista de nomes da última vez que os nomes foram feitos
   let pins = $state<{ id: string; x: number; y: number; front: boolean; ux: number; uy: number; d: number; reach: number }[]>([]);
   let cen = $state({ x: 0, y: 0 });              // centro da vista na tela (de onde saem as direções)
@@ -74,7 +86,7 @@
   function measure() {
     if (!card) return;
     const o = card.getBoundingClientRect();
-    blocks = [...card.querySelectorAll('.top button, .where')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
+    blocks = [...card.querySelectorAll('.top button, .hud button, .where, .seek .pill')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
   }
   $effect(() => { void where.bairro; void where.perto; void canvas; requestAnimationFrame(measure); });
   $effect(() => { void where.bairro; void where.perto; whereBottom = whereEl ? whereEl.offsetTop + whereEl.offsetHeight : 0; });
@@ -95,7 +107,16 @@
   let isles = $state<(Disk & { id: string })[]>([]);
   let isleNames = $state.raw<Label[]>([]);     // nomes das ilhas, já em metros do bairro
   // Todos os nomes numa lista só, sem repetir (a borda de um bloco aparece em dois), calculada quando o bairro ou as ilhas mudam, não a cada quadro.
-  const pool = $derived.by(() => { const seen = new Set<string>(); return [...(area?.names ?? []), ...isleNames].filter(n => { const k = `${n.k}:${n.t}`; return !seen.has(k) && !!seen.add(k); }).sort((a, b) => RANK[a.k] - RANK[b.k]); });
+  // Rua e avenida repetem o nome ao longo do trecho; só some a cópia a menos de 100 m de outra igual (mesmo trecho em dois blocos).
+  const pool = $derived.by(() => {
+    const seen = new Set<string>(), kept: Label[] = [];
+    for (const n of [...(area?.names ?? []), ...isleNames]) {
+      if (n.k === 'rua' || n.k === 'via') { if (kept.some(o => o.k === n.k && o.t === n.t && Math.hypot(o.x - n.x, o.y - n.y) < 100)) continue; }
+      else { const k = `${n.k}:${n.t}`; if (seen.has(k)) continue; seen.add(k); }
+      kept.push(n);
+    }
+    return kept.sort((a, b) => RANK[a.k] - RANK[b.k]);
+  });
   $effect(() => {
     void wantSig;   // só refaz quando o conjunto de ilhas muda (não a cada passo do GPS)
     if (!ready || !city) return;
@@ -280,6 +301,13 @@
       // Toque duplo (dois toques perto no tempo e no espaço): aproxima; já bem perto, volta ao zoom inicial.
       const n = performance.now();
       if (city && n - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        // No computador o zoom tem roda e botões: o duplo clique cria um lugar onde você apontou.
+        if (panel && !pick && onplace && canvas) {
+          const r = canvas.getBoundingClientRect(), at = city.unproject(e.clientX - r.left, e.clientY - r.top);
+          lastTap = { t: 0, x: 0, y: 0 };
+          if (at) onplace(at);
+          return;
+        }
         const to = city.dist > 8 ? city.dist * 0.55 : fit();
         zoomTo(Math.min(40, Math.max(4, to)));
         lastTap = { t: 0, x: 0, y: 0 };
@@ -320,17 +348,17 @@
   // Nomes na tela: o mais importante primeiro (bairro, água, morro, parque, avenida); um nome que cai em cima de outro já escrito some.
   const RANK: Record<Label['k'], number> = { bairro: 0, agua: 1, morro: 2, verde: 3, via: 4, lugar: 5, rua: 6 };
   // Quantos de cada tipo cabem na tela: rua e lugar são muitos e não podem tomar o lugar de bairro, água e avenida.
-  const SHOW_MAX: Record<Label['k'], number> = { bairro: 3, agua: 3, morro: 2, verde: 3, via: 3, lugar: 5, rua: 5 };
+  const SHOW_MAX: Record<Label['k'], number> = { bairro: 3, agua: 3, morro: 2, verde: 3, via: 4, lugar: 5, rua: 7 };
   const SEE = 900, NGAP = 84;
   function placeNames(c: NonNullable<typeof city>, v: Pos) {
     const all = pool.filter(n => distTo(n, v) < SEE);   // `pool` já vem na ordem de importância
-    const out: Label[] = [], count: Partial<Record<Label['k'], number>> = {};
+    const out: (Label & { id: string })[] = [], count: Partial<Record<Label['k'], number>> = {};
     for (const n of all) {
       if ((count[n.k] ?? 0) >= SHOW_MAX[n.k]) continue;
       const q = c.project(n.x, n.y);
       if (!q.front || q.x < 24 || q.x > (canvas?.clientWidth ?? 0) - 24 || q.y < 90 || q.y > (canvas?.clientHeight ?? 0) - 120) continue;
       if (out.some(o => Math.abs(o.x - q.x) < NGAP * (o.t.length + n.t.length) / 24 && Math.abs(o.y - q.y) < 16)) continue;
-      out.push({ t: n.t, k: n.k, x: q.x, y: q.y }); count[n.k] = (count[n.k] ?? 0) + 1;
+      out.push({ id: nameId(n), t: n.t, k: n.k, x: q.x, y: q.y }); count[n.k] = (count[n.k] ?? 0) + 1;
       if (out.length >= 14) break;
     }
     return out;
@@ -487,7 +515,7 @@
     {#if where.bairro}
       <div class="where" role="status" bind:this={whereEl}><b>{where.bairro}</b>{#if where.perto}<small>{where.perto}</small>{/if}</div>
     {/if}
-    {#each names as n (n.k + n.t)}
+    {#each names as n (n.id)}
       <span class="nm {n.k}" style="left:{n.x}px;top:{n.y}px" aria-hidden="true">{n.t}</span>
     {/each}
     {#each pins as pin (pin.id)}
@@ -551,6 +579,16 @@
       <Icon name="crosshair" />
     </button>
   </div>
+  <!-- Mouse e touchpad não têm dois dedos para girar: estes botões fazem o giro e o zoom (só com ponteiro fino). -->
+  <div class="hud">
+    <button onclick={() => (spin = (spin + 15) % 360)} aria-label={msg.rotate_left()}>↺</button>
+    <button onclick={() => (spin = (spin - 15) % 360)} aria-label={msg.rotate_right()}>↻</button>
+    <button onclick={() => city && zoomTo(Math.max(4, city.dist * 0.75))} aria-label={msg.zoom_in()}>+</button>
+    <button onclick={() => city && zoomTo(Math.min(40, city.dist / 0.75))} aria-label={msg.zoom_out()}>−</button>
+  </div>
+
+  <!-- No computador há espaço e teclado: buscar um endereço abre o lugar novo já preenchido. -->
+  {#if panel && onfound && !pick}<div class="seek on-dark"><AddressSearch near={area?.center} onpick={onfound} look={{ tint: 0.15, optics: tone, backdrop: '.card' }} /></div>{/if}
 
   {#if sel}
     <div class="panel" bind:this={panelEl} transition:rise style="--c:{sel.color}">
@@ -565,9 +603,10 @@
         {@const off = locked(m, world)}
         <div class="m">
           <!-- O título só aparece na trilha (onde a ordem importa) ou quando a missão está travada; fora disso repetiria o lugar. -->
-          {#if m.step || off}
+          {#if m.step || off || panel}
             <div class="mt"><b>{m.title}</b><small><span class:late={m.due < now}>{timeLeft(m.due, now)}</span> · <span data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</span></small></div>
           {/if}
+          {#if off || !panel}
           <div class="acts">
             {#if off}
               <span class="lock" title={msg.not_unlocked()}><Icon name="lock-simple" /></span>
@@ -579,6 +618,7 @@
               {/if}
             {/if}
           </div>
+          {/if}
           {#if !off && m.status === 'active' && onquit && quitting === m.id}
             {@const q = quitXp(m, sel.distance, now)}
             <div class="slidewrap"><SlideConfirm label={q ? msg.slide_quit_xp({ xp: q }) : msg.slide_quit_0()} onconfirm={() => { quitting = null; onquit(m); }} /></div>
@@ -616,10 +656,12 @@
   .card { position: fixed; z-index: 7; inset: calc(8px + env(safe-area-inset-top)) 10px calc(26px + env(safe-area-inset-bottom)); border-radius: 44px; overflow: hidden;
     background: #111; clip-path: inset(0 round 44px); }
   @media (min-width: 820px) { .card { inset: 24px 24px 40px; max-width: 1100px; margin: 0 auto; } .credit { bottom: 14px; } }
+  /* No computador o mapa usa a janela toda. */
+  @media (min-width: 820px) and (hover: hover) and (pointer: fine) { .card { inset: 16px 16px 36px; max-width: none; } }
   .stage { position: absolute; inset: 0; touch-action: none; cursor: grab; will-change: transform; }
   /* Botões e faixa entram depois que o círculo abriu e somem logo ao fechar (o vidro deles só é refeito no fim). */
-  .top, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
-  .closing .top, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
+  .top, .hud, .far, .hint { animation: fade .2s .44s backwards; transition: opacity .12s; }
+  .closing .top, .closing .hud, .closing .far, .closing .hint, .closing .panel { opacity: 0; }
   .stage:active { cursor: grabbing; }
   .gl, .gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; color: #d4d4d4; font-size: 14px; pointer-events: none; }
@@ -674,6 +716,19 @@
     background: radial-gradient(60% 18% at 64% 0%, #b39a7620, transparent), linear-gradient(#00000070, transparent 22%, transparent 70%, #00000080);
     border-radius: inherit; }
   /* Longe da curva do canto (raio 44): os botões não são cortados. */
+  .hud { display: none; position: absolute; z-index: 3; top: 76px; right: 24px; gap: 6px; }
+  .hud button { width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, #000 62%, transparent); color: #f1f1f1; font-size: 18px; line-height: 1; box-shadow: inset 0 0 0 1px #fff2; }
+  .hud button:hover { background: color-mix(in srgb, #000 82%, transparent); }
+  @media (hover: hover) and (pointer: fine) { .hud { display: grid; } }
+  /* Busca do computador: no topo e no centro, na linha do voltar; o norte e o chip "onde estou" descem para baixo dela. */
+  .seek { position: absolute; z-index: 3; top: 20px; left: 50%; translate: -50% 0; width: min(340px, calc(100% - 160px)); }
+  .seek :global(.pill) { border-radius: 999px; background: #161616e6; box-shadow: inset 0 0 0 1px #ffffff24; }
+  .seek :global(.field) { display: block; min-height: 48px; padding: 0 20px; border-radius: 999px; background: transparent; color: #f4f4f4; }
+  .seek :global(.field::placeholder) { color: #cfcfcf; }
+  .seek :global(.group) { margin-top: 52px; background: #111e; border-radius: 16px; padding: 4px; }
+  .seek :global(.msg:not(.approx)) { margin-top: 52px; text-align: center; }
+  .card:has(.seek) .north { translate: 0 56px; }
+  .card:has(.seek) .where { top: calc(env(safe-area-inset-top, 0px) + 118px); }
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
   .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }

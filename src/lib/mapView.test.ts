@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { FAR_K, PIN_COVER_M, pinMode, viewMoved, viewReach } from './mapView';
+import { describe, expect, it, test } from 'vitest';
+import { FAR_K, PIN_COVER_M, nameId, pinMode, viewMoved, viewReach } from './mapView';
 
 describe('pinos e vista do mapa (lote 6, M4)', () => {
   const at = { distance: 300, arrivedHere: false, d: 100, reach: viewReach(20), onScreen: true };
@@ -25,5 +25,13 @@ describe('pinos e vista do mapa (lote 6, M4)', () => {
     expect(viewMoved({ ...v, turn: 359.8 }, { ...v, turn: 0.1 })).toBe(false);   // cruzar o norte não é giro grande
     expect(viewMoved(v, { ...v, pitch: 51 })).toBe(true);
     expect(viewMoved(v, { ...v, w: 391 })).toBe(true);
+  });
+});
+
+describe('nameId', () => {
+  it('a mesma rua em dois pontos tem chaves diferentes (chave repetida travava todos os nomes na tela)', () => {
+    const a = { k: 'rua', t: 'Rua A', x: 0, y: 0 }, b = { ...a, x: 150 };
+    expect(nameId(a)).not.toBe(nameId(b));
+    expect(nameId(a)).toBe(nameId({ ...a }));
   });
 });

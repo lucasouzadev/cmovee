@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = (() => { const r = createRequire(import.meta.url); try { return r('playwright'); } catch { return createRequire('/opt/node22/lib/node_modules/')('playwright'); } })();
 const URL = process.argv[2] ?? 'http://localhost:5199/', RATE = Number(process.env.THROTTLE ?? 1), SPEED = Number(process.env.SPEED ?? 0);   // SPEED (m/s): anel maior
-const LUGARES = { Copacabana: [-22.9711, -43.1822], Tijuca: [-22.9249, -43.2326], Barra: [-23.0004, -43.3659] };
+const LUGARES = process.env.LUGARES ? JSON.parse(process.env.LUGARES) : { Copacabana: [-22.9711, -43.1822], Tijuca: [-22.9249, -43.2326], Barra: [-23.0004, -43.3659] };   // LUGARES='{"Nome":[lat,lon]}' troca a lista
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const rows = ['| Lugar | Velocidade | CPU | Mapa pronto (ms) | FPS parado | FPS arrastando | Heap JS (MB) |', '|---|---|---|---|---|---|---|'];
 for (const [nome, [lat, lon]] of Object.entries(LUGARES)) {

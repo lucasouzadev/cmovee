@@ -24,3 +24,6 @@ export function viewMoved(a: ViewSig | null, b: ViewSig) {
   const turn = Math.abs((((b.turn - a.turn) % 360) + 540) % 360 - 180);
   return Math.hypot(b.x - a.x, b.y - a.y) >= MOVE_M || turn >= TURN_DEG || a.pitch !== b.pitch || a.dist !== b.dist || a.w !== b.w || a.h !== b.h;
 }
+
+/** Chave de um nome na tela. A rua repete o nome ao longo do trecho: só o texto não serve (chave repetida derruba a lista toda). */
+export const nameId = (n: { k: string; t: string; x: number; y: number }) => `${n.k}:${n.t}:${n.x},${n.y}`;

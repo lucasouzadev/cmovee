@@ -227,6 +227,7 @@ await t('UI 5f · rota: seguindo, a linha vai pelas ruas na bússola e no mapa; 
   const nc = (await p.locator('polyline.road').first().getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
   ok(nc >= 3, 'bússola sem rota pelas ruas: ' + nc + ' pontos');
   await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .north').click(); await p.waitForTimeout(1200);   // o mapa abre virado para a rua; o teste mede com o norte em cima
   const nm = (await p.locator('.card polyline.road').getAttribute('points').catch(() => '') || '').trim().split(/\s+/).length;
   ok(nm >= 3, 'mapa sem rota: ' + nm + ' pontos'); ok(await p.locator('.card line.route').count() === 0, 'linha reta ainda aparece');
   ok(await p.locator('.card .pin svg.drop').count() === await p.locator('.card .pin').count(), 'pino sem gota 3D');
@@ -555,6 +556,7 @@ await t('UI 10d · abas do Perfil: arrastar leva a lente até a aba, e o texto n
 await t('UI 11a · o "+XP" que voa até o avatar sai do DOM no fim (não fica preso no vidro)', async () => {
   const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed })); await lembretes(ctx);
   await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  await p.locator('.card .north').click(); await p.waitForTimeout(1200);   // o mapa abre virado para a rua; o teste mede com o norte em cima
   await p.locator('.card .pin[aria-label^="Trabalho"]').click(); await p.waitForTimeout(700);
   await p.getByRole('button', { name: /^Concluir/ }).first().click(); await p.waitForTimeout(300);
   ok(await p.locator('.xpfly').count() === 1, 'sem +XP voando');
@@ -700,6 +702,55 @@ await t('UI 15a · missão programada: em espera com a hora, e libera sozinha qu
   const avisos = await p.locator('.notice').allInnerTexts();
   ok(avisos.some(x => /Hora de começar|Perto de/.test(x)), 'faltou o aviso na hora marcada; vi: ' + JSON.stringify(avisos));
   await ctx.close();
+});
+const ruaFalsa = { lat: String(me.latitude), lon: String(me.longitude), name: 'Avenida das Lagoas', address: { road: 'Avenida das Lagoas', neighbourhood: 'Vila Nova Esperança', suburb: 'Gardênia Azul', city: 'Rio de Janeiro', state: 'Rio de Janeiro', postcode: '22765-000' } };
+// ---------- 20. computador: barra de busca do mapa ----------
+await t('UI 20a · computador: a busca do mapa fica no topo, no centro, em vidro, e o N desce', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed }), { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }); await lembretes(ctx);
+  await ctx.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({ json: [ruaFalsa] }));
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const box = s => p.locator(s).first().boundingBox();
+  const card = await box('[role=dialog]'), field = await box('.seek .field'), back = await box('.card .top .round'), north = await box('.card .north');
+  const off = Math.abs((field.x + field.width / 2) - (card.x + card.width / 2)); ok(off <= 2, 'barra fora do centro: ' + off.toFixed(0) + ' px');
+  const dy = Math.abs((field.y + field.height / 2) - (back.y + back.height / 2)); ok(dy <= 2, 'barra fora da linha do voltar: ' + dy.toFixed(0) + ' px');
+  ok(north.y >= field.y + field.height, 'N sobre a barra');
+  ok(await p.locator('.seek [data-glass-host] .field').count() === 1, 'barra sem vidro');
+  await p.locator('.seek .field').fill('avenida das lagoas, 135'); await p.locator('.seek .field').press('Enter'); await p.locator('.seek .row').first().waitFor({ timeout: 5000 });
+  const hits = await box('.seek .group'); ok(hits.y >= field.y + field.height && hits.y + 1 >= north.y + north.height, 'sugestões sobre a barra ou o N');
+  await p.screenshot({ path: OUT + '/e20a-search.png' }); await ctx.close();
+});
+await t('UI 20b · celular: busca só ao tocar em Buscar; resultado com endereço completo, sem cortar', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  let pedidos = 0;
+  await ctx.route('**/nominatim.openstreetmap.org/**', r => { pedidos++; return r.fulfill({ json: [ruaFalsa] }); });
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600); await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.list [role=option]').last().click(); await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /Onde fica/ }).click(); await p.waitForTimeout(600);
+  await p.getByLabel('Endereço', { exact: true }).pressSequentially('avenida das lagoas, 135', { delay: 30 }); await p.waitForTimeout(900);
+  ok(pedidos === 0, 'pediu enquanto digitava: ' + pedidos);
+  await p.getByRole('button', { name: 'Buscar', exact: true }).click();
+  const row = p.locator('.hits .row').first(); await row.waitFor({ timeout: 5000 });
+  const text = await row.innerText(); for (const x of ['Avenida das Lagoas 135', 'Gardênia Azul', 'Rio de Janeiro', '22765-000']) ok(text.includes(x), 'faltou ' + x + ': ' + text);
+  ok(await row.locator('small').evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'endereço cortado');
+  ok(/ponto marcado é o da rua/.test(await p.locator('.approx').innerText()), 'sem aviso de ponto aproximado');
+  await p.screenshot({ path: OUT + '/e20b-address.png' }); await ctx.close();
+});
+await t('UI 20c · CEP colado com número: endereço do CEP, sem lugar aleatório', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  let cep = { cep: '22765-455', logradouro: 'Avenida das Lagoas', bairro: 'Gardênia Azul', localidade: 'Rio de Janeiro', uf: 'RJ' };
+  await ctx.route('**/viacep.com.br/**', r => r.fulfill({ json: cep }));
+  await ctx.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({ json: [ruaFalsa] }));
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600); await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.list [role=option]').last().click(); await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /Onde fica/ }).click(); await p.waitForTimeout(600);
+  const field = p.getByLabel('Endereço', { exact: true });
+  await field.fill('22765455 135'); await field.press('Enter');
+  const row = p.locator('.hits .row').first(); await row.waitFor({ timeout: 5000 });
+  const text = await row.innerText(); ok(text.includes('Avenida das Lagoas 135') && text.includes('22765-455'), 'resultado: ' + text);
+  cep = { erro: true }; await field.fill('22765000'); await field.press('Enter');
+  await p.getByText('CEP não encontrado').waitFor({ timeout: 5000 }); await ctx.close();
 });
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');

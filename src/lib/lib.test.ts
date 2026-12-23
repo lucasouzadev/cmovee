@@ -3,7 +3,8 @@ import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHi
 import { readHeading } from './heading';
 import { buildGraph, findRoute, remaining } from './route';
 import { apply, decay, learn, NO_BIAS } from './bias';
-import { parseNominatim } from './geocode';
+import { parseNominatim, readQuery, searchAddress } from './geocode';
+import { normalizePath } from './observability/privacy';
 import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
@@ -239,17 +240,69 @@ suite('bairro (OpenStreetMap)', () => {
   });
 });
 
-suite('endereço', () => {
-  test('lê o Nominatim e ignora lixo', () => {
-    const hits = parseNominatim([
-      { display_name: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: '-23.5505', lon: '-46.6333' },
-      { display_name: 'sem coordenada' },
-      { lat: '1', lon: '2' },
-      { display_name: 'Outro', lat: 'x', lon: '2' },
-    ]);
-    expect(hits).toEqual([{ label: 'Restaurante do Zé, Rua A, 10, São Paulo', lat: -23.5505, lon: -46.6333 }]);
+suite('busca de endereço (Nominatim)', () => {
+  const rua = { lat: '-22.96', lon: '-43.36', name: 'Avenida das Lagoas', address: { road: 'Avenida das Lagoas', neighbourhood: 'Vila Nova Esperança', suburb: 'Gardênia Azul', city: 'Rio de Janeiro', state: 'Rio de Janeiro', postcode: '22765-000' } };
+  test('mostra rua, número, bairro, cidade e CEP', () => {
+    const [h] = parseNominatim([{ ...rua, address: { ...rua.address, house_number: '135' } }], 'avenida das lagoas, 135');
+    expect(h.label).toBe('Avenida das Lagoas 135, Vila Nova Esperança, Gardênia Azul, Rio de Janeiro, 22765-000');
+    expect(h.approx).toBeFalsy();
+  });
+  test('sem número no mapa, usa o digitado e marca o ponto como aproximado', () => {
+    for (const q of ['avenida das lagoas, 135', 'avenida das lagoas 135', 'av das lagoas, nº 135, rio']) {
+      const [h] = parseNominatim([rua], q);
+      expect(h.label.split(',')[0]).toBe('Avenida das Lagoas 135');
+      expect(h.approx).toBe('rua');
+    }
+  });
+  test('não confunde CEP nem número do nome da rua com número da porta', () => {
+    expect(parseNominatim([rua], 'avenida das lagoas 22765-000')[0].label.split(',')[0]).toBe('Avenida das Lagoas');
+    expect(parseNominatim([{ ...rua, name: 'Rua 10', address: { road: 'Rua 10' } }], 'rua 10')[0].label).toBe('Rua 10');
+  });
+  test('estabelecimento vem com o nome e o endereço; lixo é ignorado', () => {
+    expect(parseNominatim([{ ...rua, name: 'Padaria Sol' }])[0].label.startsWith('Padaria Sol, Avenida das Lagoas, ')).toBe(true);
+    expect(parseNominatim([{ lat: '1', lon: '2', display_name: 'Só o texto' }])[0].label).toBe('Só o texto');
     expect(parseNominatim({ erro: 1 })).toEqual([]);
     expect(parseNominatim(Array.from({ length: 9 }, () => ({ display_name: 'x', lat: '1', lon: '2' })))).toHaveLength(5);
+  });
+});
+
+suite('busca por CEP e endereço escrito de qualquer jeito', () => {
+  const via = { cep: '22765-455', logradouro: 'Avenida das Lagoas', bairro: 'Gardênia Azul', localidade: 'Rio de Janeiro', uf: 'RJ' };
+  const ponto = [{ lat: '-22.96', lon: '-43.36', address: { road: 'Avenida das Lagoas', suburb: 'Gardênia Azul', city: 'Rio de Janeiro' } }];
+  const servidor = (cep: unknown, mapa: unknown[] = [ponto]) => {
+    const urls: URL[] = [], fila = [...mapa];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(new URL(u)); return { ok: true, json: async () => (u.includes('viacep') ? cep : fila.length > 1 ? fila.shift() : fila[0]) }; }));
+    return urls;
+  };
+  test('reconhece o CEP em qualquer formato, com ou sem número', () => {
+    for (const q of ['22765455', '22765-455', '22765 455', '22.765-455', 'CEP 22765455', 'cep: 22765-455']) expect(readQuery(q)).toMatchObject({ cep: '22765455', number: undefined });
+    for (const q of ['22765455 135', '22765-455, 135', '22765-455 nº 135', '22765455, número 135', '135, 22765-455', 'av das lagoas 135 22765-455', '22765-455 135 apto 301'])
+      expect(readQuery(q), q).toMatchObject({ cep: '22765455', number: '135' });
+  });
+  test('sem CEP, abre abreviações e tira "nº" e complementos', () => {
+    expect(readQuery('av. das lagoas, nº 135, apto 301')).toEqual({ cep: undefined, number: '135', text: 'avenida das lagoas, 135' });
+    expect(readQuery('r das flores 10 bloco B').text).toBe('rua das flores 10');
+    expect(readQuery('Casa Shopping').text).toBe('Casa Shopping');
+  });
+  test('CEP traz o endereço do ViaCEP e o ponto do mapa, só no Brasil', async () => {
+    const urls = servidor(via);
+    const [h] = await searchAddress('22765455 135');
+    expect(h).toEqual({ label: 'Avenida das Lagoas 135, Gardênia Azul, Rio de Janeiro, RJ, 22765-455', lat: -22.96, lon: -43.36, approx: 'rua' });
+    expect(urls[0].href).toBe('https://viacep.com.br/ws/22765455/json/');
+    expect(urls[1].searchParams.get('countrycodes')).toBe('br');
+    expect(urls[1].searchParams.get('q')).toBe('Avenida das Lagoas, Rio de Janeiro, RJ');
+  });
+  test('rua fora do mapa: cai no bairro e avisa', async () => {
+    servidor(via, [[], ponto]);
+    expect((await searchAddress('22765455'))[0].approx).toBe('bairro');
+  });
+  test('CEP inexistente nunca vira lugar de outro país', async () => {
+    const urls = servidor({ erro: 'true' });
+    await expect(searchAddress('22765000')).rejects.toThrow('cep');
+    expect(urls).toHaveLength(1);
+  });
+  test('o CEP não vai para a telemetria', () => {
+    expect(normalizePath('https://viacep.com.br/ws/22765455/json/')).not.toContain('22765455');
   });
 });
 

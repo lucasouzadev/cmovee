@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyArt from './EmptyArt.svelte';
+  import { panel } from './panel';
   import { m as msg } from '../paraglide/messages.js';
   import { glass } from './glass/action';
   import { locked, missing, trailOf, PRIORITIES, timeLeft, xpFor, type Mission, type PlaceDef, type World } from './missions';
@@ -42,7 +44,7 @@
           <span><b>{m.title}</b><small>{on ? msg.following() : ''}{d?.name ?? msg.no_place()} · {#if off}<em class="why">{msg.why_missing({ what: missing(m, world).toLowerCase() })}</em>{:else}<em data-p={m.priority}>{PRIORITIES[m.priority - 1].label}</em>{/if}</small></span>
           <span class="end" class:late={m.due < now}>{timeLeft(m.due, now)}</span>
         </button>
-        {#if !off && m.placeId}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
+        {#if !panel && !off && m.placeId}<button class="go" class:on onclick={() => (on ? onstop(m) : onstart(m))} aria-label={on ? msg.follow_stop_aria() : msg.follow()}><Icon name={on ? 'stop' : 'navigation-arrow'} /></button>{/if}
       </div>
     {/snippet}
 
@@ -54,7 +56,7 @@
     </button>
 
     {#if ready.length}<span class="glabel">{msg.pending()}<span>{ready.length}</span></span><div class="group" use:highlight={{ item: '.row' }}>{#each ready as m (m.id)}{@render line(m)}{/each}</div>{/if}
-    {#if !todo.length}<p class="empty">{msg.tasks_empty()}</p>{/if}
+    {#if !todo.length}<EmptyArt kind="tasks" /><p class="empty">{msg.tasks_empty()}</p>{/if}
 
     {#if shut.length}
       <span class="glabel">{msg.waiting_cond()}<span>{shut.length}</span></span>
@@ -107,6 +109,6 @@
   .trail-link b { color: var(--ink); }
   .go:active { transform: scale(.94); }
   .row.done { opacity: .75; }
-  .empty { padding: 6px 0; color: var(--dim); font-size: 15px; }
+  .empty { text-align: center; padding: 6px 0; color: var(--dim); font-size: 15px; }
   .why { color: var(--dim); }
 </style>
