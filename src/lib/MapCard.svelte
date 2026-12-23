@@ -726,7 +726,7 @@
   .seek :global(.field) { display: block; min-height: 48px; padding: 0 20px; border-radius: 999px; background: transparent; color: #f4f4f4; }
   .seek :global(.field::placeholder) { color: #cfcfcf; }
   .seek :global(.group) { margin-top: 52px; background: #111e; border-radius: 16px; padding: 4px; }
-  .seek :global(.msg) { margin-top: 52px; text-align: center; }
+  .seek :global(.msg:not(.approx)) { margin-top: 52px; text-align: center; }
   .card:has(.seek) .north { translate: 0 56px; }
   .card:has(.seek) .where { top: calc(env(safe-area-inset-top, 0px) + 118px); }
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }

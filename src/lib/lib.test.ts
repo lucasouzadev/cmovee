@@ -3,7 +3,7 @@ import { bearingTo, delta, distTo, follow, glide, toMeters, norm, SMOOTH, turnHi
 import { readHeading } from './heading';
 import { buildGraph, findRoute, remaining } from './route';
 import { apply, decay, learn, NO_BIAS } from './bias';
-import { parsePhoton, photonUrl } from './geocode';
+import { parseNominatim } from './geocode';
 import { buildArea } from './areaMesh';
 import { creditOf, loadArea, parseOverpass, query } from './osm';
 import { dayLabel, journal, summary } from './profile';
@@ -239,26 +239,29 @@ suite('bairro (OpenStreetMap)', () => {
   });
 });
 
-suite('endereço', () => {
-  test('lê o Photon, monta o endereço e ignora lixo', () => {
-    const f = (properties: object, coordinates: unknown = [-46.6333, -23.5505]) => ({ geometry: { coordinates }, properties });
-    const hits = parsePhoton({ features: [
-      f({ name: 'Restaurante do Zé', street: 'Rua A', housenumber: '10', district: 'Centro', city: 'São Paulo', state: 'São Paulo', country: 'Brasil' }),
-      f({ street: 'Rua B', city: 'Santos' }),
-      f({ name: 'sem coordenada' }, null),
-      f({}),
-    ] });
-    expect(hits).toEqual([
-      { label: 'Restaurante do Zé, Rua A 10, Centro, São Paulo, Brasil', lat: -23.5505, lon: -46.6333 },
-      { label: 'Rua B, Santos', lat: -23.5505, lon: -46.6333 },
-    ]);
-    expect(parsePhoton({ erro: 1 })).toEqual([]);
-    expect(parsePhoton({ features: Array.from({ length: 9 }, (_, i) => f({ name: `x${i}` })) })).toHaveLength(5);
+suite('busca de endereço (Nominatim)', () => {
+  const rua = { lat: '-22.96', lon: '-43.36', name: 'Avenida das Lagoas', address: { road: 'Avenida das Lagoas', neighbourhood: 'Vila Nova Esperança', suburb: 'Gardênia Azul', city: 'Rio de Janeiro', state: 'Rio de Janeiro', postcode: '22765-000' } };
+  test('mostra rua, número, bairro, cidade e CEP', () => {
+    const [h] = parseNominatim([{ ...rua, address: { ...rua.address, house_number: '135' } }], 'avenida das lagoas, 135');
+    expect(h.label).toBe('Avenida das Lagoas 135, Vila Nova Esperança, Gardênia Azul, Rio de Janeiro, 22765-000');
+    expect(h.approx).toBeFalsy();
   });
-  test('o pedido leva o texto e só a posição aproximada', () => {
-    const u = new URL(photonUrl('rua das flores', { lat: -22.979512, lon: -43.359881 }));
-    expect(u.searchParams.get('q')).toBe('rua das flores');
-    expect([u.searchParams.get('lat'), u.searchParams.get('lon')]).toEqual(['-22.98', '-43.36']);
+  test('sem número no mapa, usa o digitado e marca o ponto como aproximado', () => {
+    for (const q of ['avenida das lagoas, 135', 'avenida das lagoas 135', 'av das lagoas, nº 135, rio']) {
+      const [h] = parseNominatim([rua], q);
+      expect(h.label.split(',')[0]).toBe('Avenida das Lagoas 135');
+      expect(h.approx).toBe(true);
+    }
+  });
+  test('não confunde CEP nem número do nome da rua com número da porta', () => {
+    expect(parseNominatim([rua], 'avenida das lagoas 22765-000')[0].label.split(',')[0]).toBe('Avenida das Lagoas');
+    expect(parseNominatim([{ ...rua, name: 'Rua 10', address: { road: 'Rua 10' } }], 'rua 10')[0].label).toBe('Rua 10');
+  });
+  test('estabelecimento vem com o nome e o endereço; lixo é ignorado', () => {
+    expect(parseNominatim([{ ...rua, name: 'Padaria Sol' }])[0].label.startsWith('Padaria Sol, Avenida das Lagoas, ')).toBe(true);
+    expect(parseNominatim([{ lat: '1', lon: '2', display_name: 'Só o texto' }])[0].label).toBe('Só o texto');
+    expect(parseNominatim({ erro: 1 })).toEqual([]);
+    expect(parseNominatim(Array.from({ length: 9 }, () => ({ display_name: 'x', lat: '1', lon: '2' })))).toHaveLength(5);
   });
 });
 

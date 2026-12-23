@@ -12,7 +12,7 @@ Ship PR #14. Scope asked and approved by the owner on 2026-12-22: map fixes, ext
 - Map: street names repeat; circular edge fade; opens aligned to the nearest street; frozen labels fixed; native browser menu/selection/zoom blocked.
 - Extra buildings pilot `public/pilot.pmtiles`; `VITE_TILES_EXTRA_URL` set in Vercel Preview and Production (takes effect in production after merge).
 - Desktop (mouse): view, create and edit; no start/stop/finish/quit (`src/lib/panel.ts`). Rotate/zoom buttons; double-click creates a place; full-window map.
-- Address search with suggestions via Photon (`src/lib/geocode.ts`, `src/lib/AddressSearch.svelte`); empty-state art (`src/lib/EmptyArt.svelte`).
+- Address search on button/Enter via Nominatim, full address in results (`src/lib/geocode.ts`, `src/lib/AddressSearch.svelte`); empty-state art (`src/lib/EmptyArt.svelte`).
 
 ## Not run
 Owner's real devices since the last commits; search against the real Photon (only mocked); `npm run e2e:layout`.
@@ -22,7 +22,7 @@ Wait for the owner's test of the preview (PR #14). Desktop: search, double-click
 
 ## Decisions already made (do not reopen)
 - "Desktop" = `(hover: hover) and (pointer: fine)`, not window width, so tablets stay complete.
-- Photon instead of Google (paid, must show on Google's map) or Nominatim (forbids autocomplete). Query and position rounded to ~1 km are sent.
+- 2026-12-23: no autocomplete. Photon failed from the app on the owner's phone; owner kept production's Nominatim button search (autocomplete is forbidden there). Desktop map bar: top center, liquid glass, Enter.
 - Extra buildings are served from the repo/Vercel (VPS upload was not possible). Heights lowered to 3–4.2 m.
 - E2E tests 5f and 11a tap the north button first; no assertion was removed.
 

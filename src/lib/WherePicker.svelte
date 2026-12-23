@@ -4,7 +4,7 @@
   import type { Hit } from './geocode';
   import type { GpsFix } from './gps';
 
-  // Onde fica (sub-folha): endereço com sugestões enquanto se digita, ou o ponto em que você está agora.
+  // Onde fica (sub-folha): endereço pela busca do OpenStreetMap, ou o ponto em que você está agora.
   let { fix, onpick }: { fix: GpsFix | null; onpick: (h: Hit, here: boolean) => void } = $props();
 </script>
 

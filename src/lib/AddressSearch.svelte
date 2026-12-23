@@ -5,35 +5,38 @@
   import { glass } from './glass/action';
   import type { GlassLayerProps } from './glass/layer';
 
-  // Busca com sugestões: espera uma pausa na digitação e cancela o pedido anterior.
+  // Busca no toque em Buscar ou Enter (o Nominatim não permite pedir a cada letra).
   let { near, onpick, autofocus = false, look }: { near?: Fix; onpick: (h: Hit) => void; autofocus?: boolean; look?: GlassLayerProps } = $props();
-  let text = $state(''), hits = $state<Hit[]>([]), note = $state('');
-  let timer = 0, ctl: AbortController | null = null;
+  let text = $state(''), hits = $state<Hit[]>([]), note = $state(''), searching = $state(false);
+  let ctl: AbortController | null = null;
 
-  function typed() {
-    clearTimeout(timer); ctl?.abort(); note = '';
+  function typed() { ctl?.abort(); searching = false; hits = []; note = ''; }
+  async function search() {
     const q = text.trim();
-    if (q.length < 3) { hits = []; return; }
-    timer = window.setTimeout(async () => {
-      const c = (ctl = new AbortController());
-      try {
-        const found = await searchAddress(q, near, c.signal);
-        if (c.signal.aborted) return;
-        hits = found;
-        if (!found.length) note = msg.addr_none();
-      } catch { if (!c.signal.aborted) { hits = []; note = msg.addr_fail(); } }
-    }, 350);
+    if (q.length < 3 || searching) return;
+    searching = true; hits = []; note = '';
+    const c = (ctl = new AbortController());
+    try {
+      const found = await searchAddress(q, near, c.signal);
+      if (c.signal.aborted) return;
+      hits = found;
+      if (!found.length) note = msg.addr_none();
+    } catch { if (!c.signal.aborted) note = msg.addr_fail(); }
+    if (!c.signal.aborted) searching = false;
   }
   function choose(h: Hit) { text = ''; hits = []; onpick(h); }
-  $effect(() => () => { clearTimeout(timer); ctl?.abort(); });
+  $effect(() => () => ctl?.abort());
 </script>
 
 {#snippet input()}
   <!-- svelte-ignore a11y_autofocus -->
   <input class="field" type="search" enterkeyhint="search" autocomplete="off" bind:value={text} oninput={typed} placeholder={msg.addr_ph()} maxlength="120" aria-label={msg.addr_aria()} {autofocus} />
 {/snippet}
-<!-- `look`: a barra vira uma pílula de vidro (usada sobre o mapa; nas folhas não há vidro). -->
-{#if look}<div class="pill" use:glass={look}>{@render input()}</div>{:else}{@render input()}{/if}
+<!-- `look`: a barra vira uma pílula de vidro (usada sobre o mapa; nas folhas não há vidro e há o botão Buscar). -->
+<form class="search" onsubmit={e => { e.preventDefault(); search(); }}>
+  {#if look}<div class="pill" use:glass={look}>{@render input()}</div>
+  {:else}{@render input()}<button class="btn" disabled={searching || text.trim().length < 3}>{searching ? '…' : msg.search()}</button>{/if}
+</form>
 {#if note}<p class="note msg" role="status">{note}</p>{/if}
 {#if hits.length}
   <div class="group hits">
@@ -44,9 +47,15 @@
       </button>
     {/each}
   </div>
+  {#if hits.some(h => h.approx)}<p class="note msg approx">{msg.addr_approx()}</p>{/if}
 {/if}
 
 <style>
+  .search { display: flex; gap: 8px; }
+  .search .pill { flex: 1; }
+  .search .btn { flex: none; }
+  /* Endereço inteiro: quebra em linhas em vez de cortar com reticências. */
+  .hits .row b, .hits .row small { white-space: normal; }
   .msg { margin: 10px 4px 0; }
   .hits { margin-top: 8px; }
   .row i svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
