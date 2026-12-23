@@ -2,9 +2,11 @@
   import { m as msg } from '../paraglide/messages.js';
   import { searchAddress, type Hit } from './geocode';
   import type { Fix } from './geo';
+  import { glass } from './glass/action';
+  import type { GlassLayerProps } from './glass/layer';
 
   // Busca com sugestões: espera uma pausa na digitação e cancela o pedido anterior.
-  let { near, onpick, autofocus = false }: { near?: Fix; onpick: (h: Hit) => void; autofocus?: boolean } = $props();
+  let { near, onpick, autofocus = false, look }: { near?: Fix; onpick: (h: Hit) => void; autofocus?: boolean; look?: GlassLayerProps } = $props();
   let text = $state(''), hits = $state<Hit[]>([]), note = $state('');
   let timer = 0, ctl: AbortController | null = null;
 
@@ -26,8 +28,12 @@
   $effect(() => () => { clearTimeout(timer); ctl?.abort(); });
 </script>
 
-<!-- svelte-ignore a11y_autofocus -->
-<input class="field" type="search" enterkeyhint="search" autocomplete="off" bind:value={text} oninput={typed} placeholder={msg.addr_ph()} maxlength="120" aria-label={msg.addr_aria()} {autofocus} />
+{#snippet input()}
+  <!-- svelte-ignore a11y_autofocus -->
+  <input class="field" type="search" enterkeyhint="search" autocomplete="off" bind:value={text} oninput={typed} placeholder={msg.addr_ph()} maxlength="120" aria-label={msg.addr_aria()} {autofocus} />
+{/snippet}
+<!-- `look`: a barra vira uma pílula de vidro (usada sobre o mapa; nas folhas não há vidro). -->
+{#if look}<div class="pill" use:glass={look}>{@render input()}</div>{:else}{@render input()}{/if}
 {#if note}<p class="note msg" role="status">{note}</p>{/if}
 {#if hits.length}
   <div class="group hits">

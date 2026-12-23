@@ -86,7 +86,7 @@
   function measure() {
     if (!card) return;
     const o = card.getBoundingClientRect();
-    blocks = [...card.querySelectorAll('.top button, .hud button, .where')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
+    blocks = [...card.querySelectorAll('.top button, .hud button, .where, .seek .pill')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top }; });
   }
   $effect(() => { void where.bairro; void where.perto; void canvas; requestAnimationFrame(measure); });
   $effect(() => { void where.bairro; void where.perto; whereBottom = whereEl ? whereEl.offsetTop + whereEl.offsetHeight : 0; });
@@ -588,7 +588,7 @@
   </div>
 
   <!-- No computador há espaço e teclado: buscar um endereço abre o lugar novo já preenchido. -->
-  {#if panel && onfound && !pick}<div class="seek on-dark"><AddressSearch near={area?.center} onpick={onfound} /></div>{/if}
+  {#if panel && onfound && !pick}<div class="seek on-dark"><AddressSearch near={area?.center} onpick={onfound} look={{ tint: 0.15, optics: tone, backdrop: '.card' }} /></div>{/if}
 
   {#if sel}
     <div class="panel" bind:this={panelEl} transition:rise style="--c:{sel.color}">
@@ -720,9 +720,15 @@
   .hud button { width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, #000 62%, transparent); color: #f1f1f1; font-size: 18px; line-height: 1; box-shadow: inset 0 0 0 1px #fff2; }
   .hud button:hover { background: color-mix(in srgb, #000 82%, transparent); }
   @media (hover: hover) and (pointer: fine) { .hud { display: grid; } }
-  .seek { position: absolute; z-index: 3; top: 76px; left: 20px; width: min(340px, calc(100% - 100px)); --field: #000b; }
-  .seek :global(.field) { background: #161616f2; }
-  .seek :global(.group) { background: #111e; border-radius: 16px; padding: 4px; }
+  /* Busca do computador: no topo e no centro, na linha do voltar; o norte e o chip "onde estou" descem para baixo dela. */
+  .seek { position: absolute; z-index: 3; top: 20px; left: 50%; translate: -50% 0; width: min(340px, calc(100% - 160px)); }
+  .seek :global(.pill) { border-radius: 999px; background: #161616e6; box-shadow: inset 0 0 0 1px #ffffff24; }
+  .seek :global(.field) { display: block; min-height: 48px; padding: 0 20px; border-radius: 999px; background: transparent; color: #f4f4f4; }
+  .seek :global(.field::placeholder) { color: #cfcfcf; }
+  .seek :global(.group) { margin-top: 52px; background: #111e; border-radius: 16px; padding: 4px; }
+  .seek :global(.msg) { margin-top: 52px; text-align: center; }
+  .card:has(.seek) .north { translate: 0 56px; }
+  .card:has(.seek) .where { top: calc(env(safe-area-inset-top, 0px) + 118px); }
   .top { position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
   .g { pointer-events: auto; transition: opacity .2s; color: #f4f4f4; }
   .g :global(svg) { width: 22px; height: 22px; }

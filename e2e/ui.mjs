@@ -703,6 +703,21 @@ await t('UI 15a · missão programada: em espera com a hora, e libera sozinha qu
   ok(avisos.some(x => /Hora de começar|Perto de/.test(x)), 'faltou o aviso na hora marcada; vi: ' + JSON.stringify(avisos));
   await ctx.close();
 });
+// ---------- 20. computador: barra de busca do mapa ----------
+await t('UI 20a · computador: a busca do mapa fica no topo, no centro, em vidro, e o N desce', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.missoes.v1': trailSeed }), { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }); await lembretes(ctx);
+  await ctx.route('**/photon.komoot.io/**', r => r.fulfill({ json: { features: [{ geometry: { coordinates: [me.longitude, me.latitude] }, properties: { name: 'Avenida Paulista', city: 'São Paulo' } }] } }));
+  await p.goto(URL); await p.waitForSelector('.mapbtn', { timeout: 30000 }); await p.waitForTimeout(1500); await p.locator('.mapbtn').click(); await p.waitForTimeout(3500);
+  const box = s => p.locator(s).first().boundingBox();
+  const card = await box('[role=dialog]'), field = await box('.seek .field'), back = await box('.card .top .round'), north = await box('.card .north');
+  const off = Math.abs((field.x + field.width / 2) - (card.x + card.width / 2)); ok(off <= 2, 'barra fora do centro: ' + off.toFixed(0) + ' px');
+  const dy = Math.abs((field.y + field.height / 2) - (back.y + back.height / 2)); ok(dy <= 2, 'barra fora da linha do voltar: ' + dy.toFixed(0) + ' px');
+  ok(north.y >= field.y + field.height, 'N sobre a barra');
+  ok(await p.locator('.seek [data-glass-host] .field').count() === 1, 'barra sem vidro');
+  await p.locator('.seek .field').pressSequentially('paulista', { delay: 40 }); await p.locator('.seek .row').first().waitFor({ timeout: 5000 });
+  const hits = await box('.seek .group'); ok(hits.y >= field.y + field.height && hits.y + 1 >= north.y + north.height, 'sugestões sobre a barra ou o N');
+  await p.screenshot({ path: OUT + '/e20a-search.png' }); await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);
