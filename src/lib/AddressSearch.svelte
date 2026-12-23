@@ -21,7 +21,7 @@
       if (c.signal.aborted) return;
       hits = found;
       if (!found.length) note = msg.addr_none();
-    } catch { if (!c.signal.aborted) note = msg.addr_fail(); }
+    } catch (e) { if (!c.signal.aborted) note = e instanceof Error && e.message === 'cep' ? msg.addr_cep() : msg.addr_fail(); }
     if (!c.signal.aborted) searching = false;
   }
   function choose(h: Hit) { text = ''; hits = []; onpick(h); }
@@ -47,7 +47,7 @@
       </button>
     {/each}
   </div>
-  {#if hits.some(h => h.approx)}<p class="note msg approx">{msg.addr_approx()}</p>{/if}
+  {#if hits.some(h => h.approx)}<p class="note msg approx">{hits.some(h => h.approx === 'bairro') ? msg.addr_approx_area() : msg.addr_approx()}</p>{/if}
 {/if}
 
 <style>

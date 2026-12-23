@@ -736,6 +736,22 @@ await t('UI 20b · celular: busca só ao tocar em Buscar; resultado com endereç
   ok(/ponto marcado é o da rua/.test(await p.locator('.approx').innerText()), 'sem aviso de ponto aproximado');
   await p.screenshot({ path: OUT + '/e20b-address.png' }); await ctx.close();
 });
+await t('UI 20c · CEP colado com número: endereço do CEP, sem lugar aleatório', async () => {
+  const { ctx, p } = await ctxWith(base({ 'bussola.vista.v1': 'perfil', 'bussola.missoes.v1': [] })); await lembretes(ctx);
+  let cep = { cep: '22765-455', logradouro: 'Avenida das Lagoas', bairro: 'Gardênia Azul', localidade: 'Rio de Janeiro', uf: 'RJ' };
+  await ctx.route('**/viacep.com.br/**', r => r.fulfill({ json: cep }));
+  await ctx.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({ json: [ruaFalsa] }));
+  await p.goto(URL); await p.waitForTimeout(2000); await p.locator('.tasks .row').click(); await p.waitForTimeout(400);
+  await p.locator('.add').click(); await p.waitForTimeout(600); await p.getByRole('button', { name: /^Lugar:/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.list [role=option]').last().click(); await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /Onde fica/ }).click(); await p.waitForTimeout(600);
+  const field = p.getByLabel('Endereço', { exact: true });
+  await field.fill('22765455 135'); await field.press('Enter');
+  const row = p.locator('.hits .row').first(); await row.waitFor({ timeout: 5000 });
+  const text = await row.innerText(); ok(text.includes('Avenida das Lagoas 135') && text.includes('22765-455'), 'resultado: ' + text);
+  cep = { erro: true }; await field.fill('22765000'); await field.press('Enter');
+  await p.getByText('CEP não encontrado').waitFor({ timeout: 5000 }); await ctx.close();
+});
 await b.close();
 for (const [s, n, x] of results) console.log(s.padEnd(4), n, x ? '— ' + x : '');
 console.log(`\n${results.filter(r => r[0] === 'PASS').length}/${results.length} PASS`);

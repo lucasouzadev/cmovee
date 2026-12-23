@@ -22,7 +22,7 @@ Wait for the owner's test of the preview (PR #14). Desktop: search, double-click
 
 ## Decisions already made (do not reopen)
 - "Desktop" = `(hover: hover) and (pointer: fine)`, not window width, so tablets stay complete.
-- 2026-12-23: no autocomplete. Photon failed from the app on the owner's phone; owner kept production's Nominatim button search (autocomplete is forbidden there). Desktop map bar: top center, liquid glass, Enter.
+- 2026-12-23: no autocomplete. Photon failed from the app on the owner's phone; owner kept production's Nominatim button search (autocomplete is forbidden there). Desktop map bar: top center, liquid glass, Enter. CEP searches go to ViaCEP (street) then Nominatim (point, Brazil only), any format, optional door number.
 - Extra buildings are served from the repo/Vercel (VPS upload was not possible). Heights lowered to 3–4.2 m.
 - E2E tests 5f and 11a tap the north button first; no assertion was removed.
 
